@@ -11,4 +11,5 @@
   },
   "durable_objects": { "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  "routes": [{ "pattern": "christmas.bradenk.dev", "custom_domain": true }],
 }
