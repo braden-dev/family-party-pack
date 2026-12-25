@@ -332,13 +332,13 @@ describe('the authoritative grid, relay and finish', () => {
     expect(g.entries.p7).toBeDefined()
     expect(g.entries.p8).toBeUndefined()
   })
-  it('simulates all bots and their item collisions without a TV or a human pose stream', () => {
+  it('simulates all bots and their item collisions without cutting off slower humans', () => {
     const { r, g, now } = startRace(1, { bots: true })
     let events = 0
     for (let i = 1; i <= 950 && r.phase === 'racing'; i++) events += simulate(r, g, now + i * 100).length
     expect(events).toBeGreaterThan(4)
     expect(g.grid.some((p) => p.bot && g.entries[p.id].driver.finishedAt > 0)).toBe(true)
-    expect(r.phaseEndsAt! - now).toBeLessThan(120000)
+    expect(r.phaseEndsAt! - now).toBe(120000)
   })
 })
 

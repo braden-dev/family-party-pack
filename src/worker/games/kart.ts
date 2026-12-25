@@ -154,18 +154,21 @@ function score(r: Room, g: KartState, now: number) {
   g.standings.sort((a, b) => b.points - a.points || b.gained - a.gained)
   if (r.round < r.rounds) phase(r, 'standings', now, 10)
   else {
+    const botIds = new Set(g.standings.filter((p) => p.bot).map((p) => p.id))
+    const humanEntries = Object.entries(g.stats).filter(([id]) => !botIds.has(id))
+    const awardStats = humanEntries.length ? Object.fromEntries(humanEntries) : g.stats
     const cleanest = Math.min(
-      ...Object.values(g.stats)
+      ...Object.values(awardStats)
         .filter((s) => s.distance > 0)
         .map((s) => s.hits),
     )
-    const clean = Object.keys(g.stats).filter(
-      (id) => g.stats[id].hits === cleanest && g.stats[id].distance > 0,
+    const clean = Object.keys(awardStats).filter(
+      (id) => awardStats[id].hits === cleanest && awardStats[id].distance > 0,
     )
     finish(r, now, [
-      best(g.stats, 'Drift Wizard', (s) => Math.round(s.drift), 'seconds'),
-      best(g.stats, 'Snowball Sniper', (s) => s.shots, 'direct hits'),
-      best(g.stats, 'Boost Junkie', (s) => s.boosts, 'boosts'),
+      best(awardStats, 'Drift Wizard', (s) => Math.round(s.drift), 'seconds'),
+      best(awardStats, 'Snowball Sniper', (s) => s.shots, 'direct hits'),
+      best(awardStats, 'Boost Junkie', (s) => s.boosts, 'boosts'),
       clean.length
         ? {
             title: 'Clean Driver',
@@ -202,7 +205,9 @@ export function next(r: Room, g: KartState, now: number) {
 export function checkFinish(r: Room, g: KartState, now: number) {
   if (r.phase !== 'racing') return
   const finished = (p: Racer) => g.entries[p.id].driver.finishedAt
-  if (g.grid.some(finished)) r.phaseEndsAt = Math.min(r.phaseEndsAt!, now + 15000)
+  const humans = g.grid.filter((p) => !p.bot)
+  if ((humans.length ? humans : g.grid).some(finished))
+    r.phaseEndsAt = Math.min(r.phaseEndsAt!, now + 15000)
   if (g.grid.every((p) => finished(p) || !online(r, p))) score(r, g, now)
 }
 
@@ -316,7 +321,7 @@ export function simulate(r: Room, g: KartState, now: number) {
       const bend = sampleTrack(g.track, before + 0.009).bend
       const lane = Math.sin(before * 32 + i * 4.2) * 3.6 + Math.cos(before * 12 + i) * 1.4
       const pace =
-        0.905 + 0.012 * i + (humans.length ? clamp((leader - before) * 0.95, -0.105, 0.14) : 0)
+        0.84 + 0.012 * i + (humans.length ? clamp((leader - before) * 0.95, -0.105, 0.1) : 0)
       drive(
         d,
         {

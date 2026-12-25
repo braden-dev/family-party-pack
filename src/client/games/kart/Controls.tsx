@@ -58,7 +58,14 @@ export function useKeyboard(session: Session) {
 type MotionSupport = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }
 export function Assist({ session }: { session: Session }) {
   const [assist, setAssist] = useState(session.controls.assist)
-  const [gyro, setGyro] = useState(false)
+  const [gyro, setGyro] = useState(() => {
+    try {
+      const sensor = window.DeviceOrientationEvent as MotionSupport | undefined
+      return !!sensor && !sensor.requestPermission && sessionStorage.getItem('kart-tilt') === 'on'
+    } catch {
+      return false
+    }
+  })
   const [hint, setHint] = useState('')
   const [waiting, setWaiting] = useState(false)
   useEffect(() => {
@@ -68,11 +75,21 @@ export function Assist({ session }: { session: Session }) {
   }, [hint])
   const fallback = () => {
     setGyro(false)
+    try {
+      sessionStorage.setItem('kart-tilt', 'off')
+    } catch {
+      /* private mode */
+    }
     setHint('Tilt unavailable · Use the joystick')
   }
   async function toggle() {
     if (gyro) {
       setGyro(false)
+      try {
+        sessionStorage.setItem('kart-tilt', 'off')
+      } catch {
+        /* private mode */
+      }
       setHint('Joystick steering')
       return
     }
@@ -82,6 +99,11 @@ export function Assist({ session }: { session: Session }) {
     try {
       if (sensor.requestPermission && (await sensor.requestPermission()) !== 'granted') return fallback()
       setGyro(true)
+      try {
+        sessionStorage.setItem('kart-tilt', 'on')
+      } catch {
+        /* private mode */
+      }
       setHint('Hold steady to center tilt')
     } catch {
       fallback()
@@ -103,15 +125,19 @@ export function Assist({ session }: { session: Session }) {
       if (event.beta === null || event.gamma === null) return
       const turn =
         screen.orientation?.angle ?? (window as Window & { orientation?: number }).orientation ?? 0
-      const angle = (turn * Math.PI) / 180
-      const value = event.gamma * Math.cos(angle) + event.beta * Math.sin(angle)
-      if (!Number.isFinite(value)) return
+      const rad = Math.PI / 180
+      const angle = turn * rad
+      // Project gravity laterally so leaning back past vertical on the couch never reverses steering.
+      const lateral =
+        Math.sin(event.gamma * rad) * Math.cos(event.beta * rad) * Math.cos(angle) +
+        Math.sin(event.beta * rad) * Math.sin(angle)
+      if (!Number.isFinite(lateral)) return
       if (zero === undefined) {
-        zero = value
+        zero = lateral
         setHint('Tilt centered · Tip left or right')
       }
-      const delta = ((value - zero + 540) % 360) - 180
-      session.tilt += (steerCurve(delta / 28) - session.tilt) * 0.27
+      const delta = clamp((lateral - zero) / Math.sin(28 * rad), -1, 1)
+      session.tilt += (steerCurve(delta) - session.tilt) * 0.27
     }
     window.addEventListener('deviceorientation', read)
     window.addEventListener('orientationchange', reset)
@@ -251,7 +277,13 @@ export function Controls({ session, time }: { session: Session; time: number }) 
           aria-label="Use item"
           data-item={d.item || ''}
           title={d.item ? itemNames[d.item] : 'Collect a gift'}
-          onClick={() => session.fire(send, now())}
+          onPointerDown={(e) => {
+            e.preventDefault()
+            session.fire(send, now())
+          }}
+          onClick={(e) => {
+            if (e.detail === 0) session.fire(send, now())
+          }}
         >
           {d.item ? (
             <ItemIcon item={rolling ? items[Math.floor(time / 92) % 5] : d.item} />
