@@ -1,0 +1,7 @@
+Noto Emoji illustrations by Google Inc., from @iconify-json/noto.
+https://github.com/googlefonts/noto-emoji
+Distributed under the Apache License, Version 2.0 (noto.txt).
+The selected SVG bodies are packaged with a viewBox for the game.
+
+Fredoka and Nunito are bundled locally from the Google Fonts collection via Fontsource.
+See fredoka.txt and nunito.txt for their authors and SIL Open Font Licenses.

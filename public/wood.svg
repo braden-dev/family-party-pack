@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="140" viewBox="0 0 480 140">
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".009 .14" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".25"/></feComponentTransfer></filter>
+<path fill="#bd7345" d="M0 0h480v140H0z"/>
+<g fill="none" stroke="#633921" stroke-width="2" stroke-opacity=".34" stroke-linecap="round">
+ <path d="M0 8Q85 9 163 15T308 16T480 8M0 18Q96 15 154 22T326 25T480 18M0 48Q116 51 170 46T281 45Q346 49 386 53T480 48M0 79Q146 73 217 90T358 85T480 79M0 115Q124 108 168 115T256 113T372 112T480 115M0 124Q87 119 168 125T361 125T480 124"/>
+ <path d="M184 64Q218 41 288 66Q310 77 258 79T184 64ZM213 65Q222 60 247 64T237 71T213 65Z"/>
+ <path d="M39 54q47 7 106 0m-92 35q60-4 115 2m152-26q56 7 116-1M16 28q45-5 98 3m184 0q45 5 102 1"/>
+</g><path d="M0 0h480v140H0Z" filter="url(#grain)"/>
+</svg>

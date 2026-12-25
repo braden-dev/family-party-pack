@@ -1,0 +1,360 @@
+import { avatars } from '../../shared/catalog'
+import type { GameId } from '../../shared/catalog'
+import type { ReactNode } from 'react'
+
+const ink = '#392324',
+  cream = '#fff8e4',
+  red = '#ef464a',
+  gold = '#ffca4d',
+  mint = '#32b79a'
+function Eyes({ y = 80, x = 50, blink = false }: { y?: number; x?: number; blink?: boolean }) {
+  return (
+    <g stroke="none">
+      {[x, 140 - x].map((cx) => (
+        <g key={cx}>
+          <ellipse
+            cx={cx + (cx > 70 ? 10 : -10)}
+            cy={y + 10}
+            rx="10"
+            ry="6"
+            fill="#ff8e88"
+            opacity=".85"
+          />
+          {blink ? (
+            <path d={`M${cx - 5} ${y} q5 -8 10 0`} fill="none" stroke={ink} strokeWidth="4" />
+          ) : (
+            <>
+              <ellipse cx={cx} cy={y} rx="5.2" ry="7.5" fill={ink} />
+              <circle cx={cx - 1} cy={y - 3} r="1.8" fill="white" />
+            </>
+          )}
+        </g>
+      ))}
+    </g>
+  )
+}
+export function Star({
+  x = 70,
+  y = 70,
+  size = 18,
+  color = gold,
+}: {
+  x?: number
+  y?: number
+  size?: number
+  color?: string
+}) {
+  return (
+    <path
+      transform={`translate(${x} ${y}) scale(${size / 20})`}
+      fill={color}
+      d="M0-20Q2-20 7-7L21-5Q23-4 12 5L14 19Q13 21 0 13L-14 19Q-16 18-12 5L-22-5L-7-7Q-2-20 0-20Z"
+    />
+  )
+}
+function SantaHat() {
+  return (
+    <g transform="rotate(-9 70 45)">
+      <path d="M27 43Q42-2 90 10Q114 11 124 42L107 43 91 31 100 52Z" fill={red} />
+      <path d="M56 22Q70 14 84 17" stroke="#ff8f76" fill="none" strokeWidth="5" />
+      <circle cx="120" cy="45" r="12" fill={cream} />
+      <rect x="18" y="35" width="91" height="22" rx="11" fill={cream} />
+    </g>
+  )
+}
+function Knit({ color = mint }: { color?: string }) {
+  return (
+    <g transform="rotate(8 70 52)">
+      <path d="M27 52Q28 12 70 12T113 52Z" fill={color} />
+      <circle cx="68" cy="13" r="11" fill={cream} />
+      <path d="M38 31L48 37 58 29 68 37 78 29 88 37 98 31" fill="none" stroke={cream} />
+      <rect x="22" y="42" width="96" height="18" rx="8" fill={color} />
+      <path d="M34 49v4m13-4v4m13-4v4m13-4v4m13-4v4m13-4v4" stroke={cream} strokeWidth="3" />
+    </g>
+  )
+}
+export function Character({ index, className = '' }: { index: number; className?: string }) {
+  const face = [
+    '#214351',
+    '#ffd8ac',
+    '#c87534',
+    '#ba6034',
+    '#ffca93',
+    '#fff4db',
+    '#f7ac68',
+    '#f7feff',
+    '#e76533',
+    '#935534',
+    '#c1845a',
+    '#fff5e2',
+  ][index]
+  const animal = [3, 5, 6, 8, 9, 11].includes(index)
+  return (
+    <svg
+      className={`character ${className}`}
+      viewBox="0 0 140 140"
+      role="img"
+      aria-label={avatars[index]}
+      fill={cream}
+      stroke={ink}
+      strokeWidth="4.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {[3, 9].includes(index) &&
+        [1, -1].map((s) => (
+          <g key={s} transform={`translate(70 0) scale(${s} 1)`}>
+            <path
+              d="M29 55Q62 32 48 11M48 35Q33 34 32 19M51 29Q64 33 64 17"
+              stroke={ink}
+              fill="none"
+              strokeWidth="14"
+            />
+            <path
+              d="M29 55Q62 32 48 11M48 35Q33 34 32 19M51 29Q64 33 64 17"
+              stroke="#f4b268"
+              fill="none"
+              strokeWidth="6"
+            />
+            <ellipse cx="51" cy="60" rx="16" ry="9" fill={face} transform="rotate(-35 51 60)" />
+          </g>
+        ))}
+      {[6, 8, 10].includes(index) && (
+        <path d="M23 68L15 17Q15 10 53 37L87 36Q128 10 125 21L118 73Z" fill={face} />
+      )}
+      {[6, 8].includes(index) && (
+        <path d="M30 53L25 33L44 44M110 53L115 33L96 44" stroke="none" fill="#ff9b9a" />
+      )}
+      {index === 5 && (
+        <>
+          <circle cx="25" cy="53" r="16" fill={face} />
+          <circle cx="115" cy="53" r="16" fill={face} />
+        </>
+      )}
+      {index === 11 &&
+        [1, -1].map((s) => (
+          <g key={s} transform={`translate(70 0) scale(${s} 1) rotate(13 25 37)`}>
+            <ellipse cx="24" cy="41" rx="15" ry="37" />
+            <ellipse cx="24" cy="43" rx="7" ry="25" fill="#fa9a9d" stroke="none" />
+          </g>
+        ))}
+      {index === 4 && <path d="M33 67L4 56Q3 94 33 94M107 67L136 56Q137 94 107 94" fill={face} />}
+      <path d="M19 80Q20 30 70 30Q120 30 121 80T70 126Q18 126 19 80" fill={face} />
+      {index === 0 && <path d="M70 74Q40 38 30 82Q26 116 70 119T110 82Q100 38 70 74" stroke="none" />}
+      {index === 1 && (
+        <path d="M24 69Q6 90 19 104Q20 121 41 120Q59 141 76 129Q100 138 108 118Q136 106 115 71Q110 80 100 87L69 92Q34 91 24 69" />
+      )}
+      {index === 4 && (
+        <path d="M25 75L20 48L41 41 100 43 116 75 95 58Q90 84 59 59Q48 77 38 61Z" fill="#a94c1b" />
+      )}
+      {index === 8 && (
+        <path d="M21 86Q53 72 70 97Q87 72 119 86Q115 121 70 123Q25 122 21 86" stroke="none" />
+      )}
+      {index === 10 && (
+        <>
+          <circle cx="48" cy="77" r="23" />
+          <circle cx="92" cy="77" r="23" />
+        </>
+      )}
+      {animal && index !== 8 && (
+        <ellipse
+          cx="70"
+          cy="102"
+          rx={index === 9 ? 37 : 23}
+          ry={index === 9 ? 21 : 16}
+          stroke="none"
+          fill={index === 9 ? '#ffc892' : cream}
+        />
+      )}
+      <Eyes blink={index === 2 || index === 7} y={index === 1 ? 71 : 78} />
+      {animal && (
+        <>
+          <path d="M70 98v6m-11-2q5 8 11 2 6 6 11-2" fill="none" strokeWidth="3" />
+          <ellipse
+            cx="70"
+            cy="95"
+            rx={index === 3 ? 15 : 8}
+            ry={index === 3 ? 12 : 6}
+            fill={index === 3 ? red : ink}
+            strokeWidth="3"
+          />
+          <ellipse cx="67" cy="92" rx="3" ry="2" stroke="none" />
+        </>
+      )}
+      {(index === 0 || index === 10) && (
+        <path d="M58 90Q70 81 82 90L70 101Z" fill="#ffad3b" strokeWidth="3" />
+      )}
+      {index === 1 && (
+        <>
+          <path d="M70 90Q57 77 35 98Q57 111 70 96Q83 111 105 98Q84 77 70 90" />
+          <ellipse cx="70" cy="84" rx="12" ry="8" stroke="none" fill="#ef946c" />
+        </>
+      )}
+      {index === 2 && (
+        <>
+          <path d="M33 66q6-22 19-12t26-3 26 10" fill="none" stroke={cream} strokeWidth="7" />
+          <path d="M54 94Q70 117 86 94" stroke={cream} fill="none" strokeWidth="6" />
+        </>
+      )}
+      {index === 4 && <path d="M59 92q10 18 22 0Z" fill={red} strokeWidth="3" />}
+      {index === 7 && (
+        <>
+          <path d="M72 81Q63 86 69 93L101 87Z" fill="#ff8d2c" strokeWidth="3" />
+          {[0, 1, 2, 3, 4].map((n) => (
+            <circle
+              key={n}
+              cx={48 + n * 11}
+              cy={101 - (n - 2) ** 2 * 1.7}
+              r="2.9"
+              stroke="none"
+              fill={ink}
+            />
+          ))}
+        </>
+      )}
+      {[0, 1].includes(index) && <SantaHat />}
+      {index === 4 && (
+        <>
+          <path d="M22 46L64 4 119 46Z" fill={mint} />
+          <path d="M18 53l5-17 88-1 10 18-19-6-15 7-17-7-15 7-14-7Z" fill={red} />
+          <circle cx="64" cy="9" r="7" fill={gold} />
+        </>
+      )}
+      {[5, 7].includes(index) && <Knit color={index === 5 ? mint : red} />}
+      {index === 6 && (
+        <path d="M29 93L8 90M30 100L10 105M111 93L132 90M110 100L130 105" strokeWidth="3" />
+      )}
+      {index === 9 && <path d="M48 41Q70 8 91 42" fill={red} />}
+      {[0, 3, 5, 6, 7, 8, 9, 10, 11].includes(index) && (
+        <g>
+          <path d="M36 111Q70 127 104 111L106 125Q70 141 34 125Z" fill={index % 2 ? mint : red} />
+          <path d="M54 121l-2 7m12-5-2 7m28-10 2 6" stroke={cream} strokeWidth="4" />
+        </g>
+      )}
+      {[2, 11].includes(index) && (
+        <g
+          transform={index === 2 ? 'translate(93 26) rotate(20)' : 'translate(36 47) rotate(-25)'}
+          fill={red}
+        >
+          <path d="M0 0Q-35-26-20 9Q-28 24 0 7Q31 22 20-5Q29-24 0 0Z" />
+          <circle cx="0" cy="1" r="7" fill={gold} />
+        </g>
+      )}
+    </svg>
+  )
+}
+export function Bell({ color = gold }: { color?: string }) {
+  return (
+    <g>
+      <rect x="60" y="5" width="20" height="41" rx="9" fill="#b35434" />
+      <path d="M65 14h10" stroke="#ffb273" />
+      <circle cx="70" cy="111" r="15" fill="#f18e29" />
+      <path d="M24 100Q36 80 36 64Q38 33 70 33Q102 33 104 64Q104 80 116 100Z" fill={color} />
+      <path d="M47 68Q48 51 60 48" stroke="#fff6bd" strokeWidth="8" fill="none" />
+      <path
+        d="M78 42Q108 65 84 99L111 99Q103 89 100 63Q97 46 78 42"
+        stroke="none"
+        fill="#d36c27"
+        opacity=".45"
+      />
+      <rect x="18" y="94" width="104" height="19" rx="9" fill={color} />
+      <path d="M30 101h25" stroke="#fff6bd" strokeWidth="5" />
+    </g>
+  )
+}
+function RibbonGift({ x, y, color }: { x: number; y: number; color: string }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect width="39" height="37" rx="4" fill={color} />
+      <path d="M20 3v31M3 13h33" stroke={gold} strokeWidth="6" />
+      <path d="M19 1q-24-7-12-15 8-3 12 15 4-18 12-15 12 8-12 15" fill={gold} />
+    </g>
+  )
+}
+export function GameArt({ game, className = '' }: { game: GameId; className?: string }) {
+  let art: ReactNode
+  switch (game) {
+    case 'doodle':
+      art = (
+        <g transform="rotate(12 70 70)">
+          <path d="M9 124L62 76M11 88L46 68M38 129L71 97" stroke="#ff825e" strokeWidth="9" />
+          <Star x={79} y={61} size={54} />
+          <path d="M68 41l8-16" stroke="#fff4b9" strokeWidth="6" />
+          <g transform="translate(11 -19)">
+            <Eyes x={55} />
+            <path d="M61 92q9 12 18 0" fill="none" />
+          </g>
+          <Star x={26} y={32} size={11} color={cream} />
+        </g>
+      )
+      break
+    case 'snow':
+      return <Character index={7} className={className} />
+    case 'choir':
+      art = (
+        <>
+          <g transform="translate(-18 6) scale(.76) rotate(-24 70 65)">
+            <Bell color="#ff9776" />
+          </g>
+          <g transform="translate(29 14) scale(.83) rotate(23 70 65)">
+            <Bell />
+          </g>
+          <path d="M109 39l17-16M116 51l14-3M65 17l5-10" stroke={ink} />
+        </>
+      )
+      break
+    case 'sleigh':
+      art = (
+        <g transform="rotate(-9 70 70)">
+          <path d="M35 90v23m56-23v23m-76 0h94q20-2 16-21" stroke={ink} strokeWidth="13" fill="none" />
+          <path d="M35 90v23m56-23v23m-76 0h94q20-2 16-21" stroke={gold} strokeWidth="6" fill="none" />
+          <RibbonGift x={23} y={39} color={mint} />
+          <RibbonGift x={62} y={47} color="#e77996" />
+          <path
+            d="M8 55Q32 51 45 75H86Q111 74 108 51Q108 33 120 43Q136 58 121 83Q110 103 65 99H39Q16 98 15 68Z"
+            fill={red}
+          />
+          <path d="M14 58Q31 54 45 77H91Q114 75 110 49" fill="none" stroke={gold} strokeWidth="7" />
+          <circle cx="64" cy="30" r="22" fill={cream} />
+          <path d="M57 24Q59 16 67 19T65 32V34M65 41v1" strokeWidth="6" fill="none" />
+        </g>
+      )
+      break
+    case 'grinch':
+      art = (
+        <g transform="rotate(-12 70 70)">
+          <path d="M14 101L39 55 100 55 126 101 103 124 38 124Z" fill="#594578" />
+          <path d="M27 66Q71 48 113 66Q116 105 89 109L70 99 51 109Q24 105 27 66Z" fill="#23334d" />
+          <path d="M38 75l23 8q-26 15-23-8M102 75L79 83q26 15 23-8" fill="#fff4cc" stroke="none" />
+          <path d="M30 54L45 17Q49 8 68 16Q95 8 98 22L111 54Z" fill="#675483" />
+          <path d="M37 34Q64 41 104 34L108 52 31 52Z" fill={red} />
+          <rect x="9" y="48" width="121" height="16" rx="8" fill="#9b80c6" />
+          <path d="M93 93l33 33" strokeWidth="16" />
+          <circle
+            cx="90"
+            cy="87"
+            r="21"
+            fill="#8aedf6"
+            fillOpacity=".48"
+            stroke={gold}
+            strokeWidth="7"
+          />
+          <path d="M79 84q0-6 8-7" stroke="#fff" />
+        </g>
+      )
+      break
+  }
+  return (
+    <svg
+      viewBox="0 0 140 140"
+      aria-hidden="true"
+      className={`game-art ${className}`}
+      stroke={ink}
+      strokeWidth="4.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {art}
+    </svg>
+  )
+}

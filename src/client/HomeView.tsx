@@ -1,0 +1,211 @@
+import { useState, type FormEvent } from 'react'
+import { ArrowRight, ChevronLeft, PartyPopper, Smartphone, Tv } from 'lucide-react'
+import { avatars, validCode } from '../shared/catalog'
+import { Character } from './art/Characters'
+import { Lodge, Wordmark } from './art/Backdrop'
+import { go, newSeat, saveTicket, status, ticket } from './room'
+import { synth } from './audio/synth'
+
+export function HomeView({ initial = '' }: { initial?: string }) {
+  const [code, setCode] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const previous = ticket()
+  async function host() {
+    if (busy) return
+    setBusy(true)
+    setMessage('')
+    void synth.unlock()
+    try {
+      const res = await fetch('/api/rooms', { method: 'POST', signal: AbortSignal.timeout(10000) })
+      if (!res.ok) throw Error()
+      const { code } = await res.json()
+      go('/tv/' + code)
+    } catch {
+      setMessage('Couldn’t start a party. Check your connection and try again.')
+      setBusy(false)
+    }
+  }
+  async function join(e: FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    const clean = code.trim().toUpperCase()
+    if (!validCode(clean)) {
+      setMessage('Enter the four characters shown on the TV.')
+      return
+    }
+    setMessage('')
+    setBusy(true)
+    try {
+      if (!(await status(clean)).exists) {
+        setMessage('No party found. Check the TV code.')
+        return
+      }
+      go('/play/' + clean)
+    } catch {
+      setMessage('Check your internet connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <main className="home">
+      <div className="home-poster">
+        <Wordmark />
+        <p>Five games for the whole family</p>
+        <Lodge />
+      </div>
+      <section className="ticket home-ticket rise">
+        <div className="ticket-corners" />
+        <div className="icon-circle">
+          <Smartphone size={31} />
+        </div>
+        <h1>Join a Room</h1>
+        <form onSubmit={join}>
+          <label htmlFor="code">Enter the code from the TV</label>
+          <input
+            id="code"
+            name="code"
+            className="code-input"
+            value={code}
+            maxLength={4}
+            autoComplete="off"
+            placeholder="ABCD"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            onChange={(e) => {
+              setMessage('')
+              setCode(
+                e.target.value
+                  .toUpperCase()
+                  .replace(/[^A-Z0-9]/g, '')
+                  .slice(0, 4),
+              )
+            }}
+          />
+          <button type="submit" className="primary full" disabled={busy}>
+            Join <ArrowRight />
+          </button>
+        </form>
+        {message && (
+          <p role="alert" className="error-text">
+            {message}
+          </p>
+        )}
+        {previous && (
+          <button type="button" className="rejoin" onClick={() => go('/play/' + previous.roomCode)}>
+            <Character index={previous.avatar} /> Rejoin {previous.roomCode}
+          </button>
+        )}
+        <div className="divider">
+          <span>OR</span>
+        </div>
+        <button type="button" className="pine-btn full" onClick={host} disabled={busy}>
+          <Tv /> Host on TV
+        </button>
+        <p className="fine">Start a party on your biggest screen</p>
+      </section>
+      <div className="home-friends" aria-hidden="true">
+        <Character index={0} />
+        <Character index={3} />
+        <Character index={2} />
+      </div>
+    </main>
+  )
+}
+
+export function PlayerFields({
+  name,
+  avatar,
+  setAvatar,
+  setName,
+}: {
+  name: string
+  avatar: number
+  setAvatar: (index: number) => void
+  setName: (name: string) => void
+}) {
+  return (
+    <>
+      <div className="avatar-grid">
+        {avatars.map((label, index) => (
+          <button
+            key={label}
+            type="button"
+            aria-label={label}
+            aria-pressed={index === avatar}
+            onClick={() => setAvatar(index)}
+          >
+            <Character index={index} />
+          </button>
+        ))}
+      </div>
+      <label className="name-label" htmlFor="name">
+        Your name <span>optional</span>
+      </label>
+      <input
+        id="name"
+        autoComplete="off"
+        maxLength={18}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder={avatars[avatar]}
+      />
+    </>
+  )
+}
+
+export function JoinView({ code, onJoin }: { code: string; onJoin: () => void }) {
+  const [avatar, setAvatar] = useState(0)
+  const [name, setName] = useState('')
+  const [watch, setWatch] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  async function join(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      if (!(await status(code)).exists) {
+        setMessage('That room has closed. Check the code on the TV.')
+        return
+      }
+      saveTicket({ roomCode: code, playerId: newSeat(), name: name.trim(), avatar, isSpectator: watch })
+      onJoin()
+    } catch {
+      setMessage('Couldn’t reach the party. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <main className="join-page">
+      <form onSubmit={join} className="join-form rise">
+        <div className="join-top">
+          <button className="soft-btn" type="button" onClick={() => go('/')}>
+            <ChevronLeft /> Home
+          </button>
+          <b>ROOM {code}</b>
+        </div>
+        <h1>Pick your pal</h1>
+        <PlayerFields avatar={avatar} name={name} setAvatar={setAvatar} setName={setName} />
+        <div className="segmented">
+          <button type="button" aria-pressed={!watch} onClick={() => setWatch(false)}>
+            <PartyPopper size={21} /> Play
+          </button>
+          <button type="button" aria-pressed={watch} onClick={() => setWatch(true)}>
+            👏 Watch & cheer
+          </button>
+        </div>
+        {message && (
+          <p className="error-text" role="alert">
+            {message}
+          </p>
+        )}
+        <button type="submit" className="primary full" disabled={busy}>
+          Join {code} <ArrowRight />
+        </button>
+      </form>
+    </main>
+  )
+}

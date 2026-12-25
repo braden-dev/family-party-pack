@@ -1,0 +1,282 @@
+import { DurableObject } from 'cloudflare:workers'
+import type { Snapshot, ServerMessage } from '../shared/protocol'
+import { parts } from '../shared/games/snow'
+import { parseMessage } from './commands'
+import { act, buildSnapshotFor, connection, createRoom, deadline, expire, validTurn } from './engine'
+import type { Env } from './index'
+import { seat, type Room, type Viewer } from './state'
+
+const emptyLifetime = 12 * 60 * 60 * 1000
+const heartbeatLimit = 21000
+type Attachment = Viewer & { seen: number }
+const metadata = (ws: WebSocket) => ws.deserializeAttachment() as Attachment
+function send(ws: WebSocket, message: ServerMessage) {
+  try {
+    ws.send(JSON.stringify(message))
+  } catch {
+    try {
+      ws.close(1011, 'Reconnect')
+    } catch {
+      /* close is already in progress */
+    }
+  }
+}
+function visibleArt(snapshot: Snapshot): Set<string> {
+  const g = snapshot.game,
+    ids = new Set<string>()
+  if (g?.id === 'doodle') {
+    if (g.mine) ids.add(g.mine)
+    if (g.draft) ids.add(g.draft)
+    for (const id of Object.values(g.drawings ?? {})) ids.add(id)
+    for (const ornament of g.gallery) if (ornament.art) ids.add(ornament.art)
+  }
+  if (g?.id === 'snow') {
+    for (const item of [...Object.values(g.made), ...Object.values(g.drafts)])
+      if (item?.art) ids.add(item.art)
+    for (const man of g.parade ?? [])
+      for (const part of parts) {
+        const art = man[part].art
+        if (art) ids.add(art)
+      }
+  }
+  return ids
+}
+
+export class GameRoom extends DurableObject<Env> {
+  private room?: Room
+  private images = new Map<string, string>()
+  private readonly sent = new WeakMap<WebSocket, Set<string>>()
+  private readonly rates = new WeakMap<WebSocket, { since: number; count: number }>()
+  private scheduled: number | null = null
+  private emptySince?: number
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    ctx.blockConcurrencyWhile(async () => {
+      const [room, art, alarm, empty] = await Promise.all([
+        ctx.storage.get<Room>('room'),
+        ctx.storage.list<string>({ prefix: 'art' }),
+        ctx.storage.getAlarm(),
+        ctx.storage.get<number>('emptySince'),
+      ])
+      if (room) {
+        room.grace ??= {}
+        if (room.game?.id === 'doodle') room.game.drafts ??= {}
+      }
+      this.room = room
+      this.images = art
+      this.scheduled = alarm
+      this.emptySince = empty
+    })
+  }
+  private sockets() {
+    return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN)
+  }
+  private snapshot(ws: WebSocket) {
+    if (!this.room) return
+    const v = metadata(ws)
+    if (v.role === 'player' && !seat(this.room, v)) return
+    const state = buildSnapshotFor(this.room, v)
+    const known = this.sent.get(ws) ?? new Set<string>()
+    for (const id of visibleArt(state)) {
+      const png = this.images.get(id)
+      if (png && !known.has(id)) {
+        send(ws, { type: 'art', id, png })
+        known.add(id)
+      }
+    }
+    this.sent.set(ws, known)
+    send(ws, { type: 'state', state, now: Date.now() })
+  }
+  private broadcast() {
+    for (const ws of this.sockets()) this.snapshot(ws)
+  }
+  private async save(write = true) {
+    const r = this.room
+    if (!r) return
+    const { storage } = this.ctx
+    const writes: Promise<unknown>[] = []
+    if (write) writes.push(storage.put('room', r))
+    // Images have separate keys. Fast throws and bell taps never rewrite
+    // the picture book. Clear unused entries after redraws and new games.
+    if (this.images.size) {
+      const keep = visibleArt(buildSnapshotFor(r, { role: 'tv' }))
+      if (r.game?.id === 'doodle') for (const key of Object.values(r.game.drafts)) keep.add(key)
+      if (r.game?.id === 'snow')
+        for (const created of [...Object.values(r.game.made), ...Object.values(r.game.drafts)]) {
+          for (const item of Object.values(created)) if (item?.art) keep.add(item.art)
+        }
+      const obsolete = [...this.images.keys()].filter((id) => !keep.has(id))
+      if (obsolete.length) {
+        for (const id of obsolete) this.images.delete(id)
+        writes.push(storage.delete(obsolete))
+      }
+    }
+    const now = Date.now()
+    const online = this.sockets().length > 0
+    if (online && this.emptySince !== undefined) {
+      this.emptySince = undefined
+      writes.push(storage.delete('emptySince'))
+    } else if (!online && this.emptySince === undefined) {
+      this.emptySince = now
+      writes.push(storage.put('emptySince', now))
+    }
+    // Check idle sockets even in a host-paced spoken round. Reuse earlier
+    // watchdog alarms instead of reprogramming an alarm on every ring.
+    const watchdog = online ? now + heartbeatLimit : this.emptySince! + emptyLifetime
+    const alarm = Math.min(deadline(r), watchdog)
+    if (this.scheduled === null || this.scheduled <= now || this.scheduled > alarm) {
+      this.scheduled = alarm
+      writes.push(storage.setAlarm(alarm))
+    }
+    await Promise.all(writes)
+  }
+  async fetch(request: Request) {
+    const url = new URL(request.url)
+    if (url.pathname.startsWith('/init/') && request.method === 'POST') {
+      if (this.room) return new Response(null, { status: 409 })
+      this.room = createRoom(url.pathname.slice(6), crypto.randomUUID())
+      await this.save()
+      return new Response(this.room.tvKey)
+    }
+    const r = this.room
+    if (!r) return Response.json({ exists: false, playerCount: 0 }, { status: 404 })
+    if (url.pathname.endsWith('/status')) {
+      const ownsTV = this.ownsTV(request, r)
+      return Response.json(
+        {
+          exists: true,
+          playerCount: r.players.filter((p) => p.connected && !p.isSpectator).length,
+          ownsTV,
+        },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
+      return new Response('Expected WebSocket', { status: 426 })
+    const role = url.searchParams.get('role'),
+      playerId = url.searchParams.get('playerId')
+    let v: Viewer
+    if (role === 'tv' && this.ownsTV(request, r)) v = { role }
+    else if (
+      role === 'player' &&
+      playerId &&
+      /^[0-9a-f]{32}$|^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(playerId)
+    ) {
+      v = { role, playerId }
+    } else return new Response('Join using the invite link.', { status: 403 })
+    if (this.sockets().length >= 96) return new Response('Room is full.', { status: 429 })
+    const [client, server] = Object.values(new WebSocketPair())
+    const now = Date.now()
+    this.ctx.acceptWebSocket(server)
+    server.serializeAttachment({ ...v, seen: now })
+    let changed = expire(r, now)
+    if (connection(r, v, true, now)) changed = true
+    await this.save(changed)
+    if (changed) this.broadcast()
+    else this.snapshot(server)
+    return new Response(null, { status: 101, webSocket: client })
+  }
+  private ownsTV(request: Request, r: Room) {
+    return request.headers.get('Cookie')?.split(/;\s*/).includes(`tv_${r.code}=${r.tvKey}`) ?? false
+  }
+  async webSocketMessage(ws: WebSocket, input: string | ArrayBuffer) {
+    const r = this.room
+    if (!r || ws.readyState !== WebSocket.OPEN) return
+    const now = Date.now()
+    let budget = this.rates.get(ws)
+    if (!budget || now - budget.since >= 1000) {
+      budget = { since: now, count: 0 }
+      this.rates.set(ws, budget)
+    }
+    if (++budget.count > 32) return
+    const v = metadata(ws)
+    if (now - v.seen >= 3000) ws.serializeAttachment({ ...v, seen: now })
+    const msg = parseMessage(input)
+    if (!msg) return send(ws, { type: 'error', message: 'Check that entry and try again.' })
+    if (expire(r, now)) {
+      await this.save()
+      this.broadcast()
+    }
+    if ('sent' in msg) return send(ws, { type: 'pong', sent: msg.sent, now })
+    if (!validTurn(r, msg.command, msg.turn)) return this.snapshot(ws)
+    const change = act(r, v, msg.command, now)
+    if (change.error) return send(ws, { type: 'error', message: change.error })
+    if (change.ignore) return
+    if (change.privateOnly && msg.command.type === 'join') return this.snapshot(ws)
+    if (change.burst) {
+      // Queue the sound and animation event immediately. The storage output
+      // gate still commits the score before releasing messages to clients.
+      const saving = change.burst.type === 'cheer' ? undefined : this.save()
+      for (const socket of this.sockets()) {
+        const viewer = metadata(socket)
+        if (viewer.role === 'tv' || seat(r, viewer)) send(socket, change.burst)
+      }
+      await saving
+      return
+    }
+    const { art } = change
+    if (art) this.images.set(art.id, art.png)
+    await Promise.all([art && this.ctx.storage.put(art.id, art.png), this.save()])
+    if (change.privateOnly) this.snapshot(ws)
+    else this.broadcast()
+  }
+  private async dropped(ws: WebSocket) {
+    const r = this.room
+    if (!r) return
+    const v = metadata(ws)
+    const another = this.sockets().some((s) => {
+      const a = metadata(s)
+      return s !== ws && v.role === 'player' && a.role === 'player' && a.playerId === v.playerId
+    })
+    const changed = !another && connection(r, v, false, Date.now())
+    await this.save(changed)
+    if (changed) this.broadcast()
+  }
+  async webSocketClose(ws: WebSocket, code: number, reason: string) {
+    try {
+      if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code, reason)
+      else ws.close()
+    } catch {
+      /* peer closed */
+    }
+    await this.dropped(ws)
+  }
+  async webSocketError(ws: WebSocket) {
+    try {
+      ws.close(1011, 'Reconnect')
+    } catch {
+      /* peer closed */
+    }
+    await this.dropped(ws)
+  }
+  async alarm() {
+    this.scheduled = null
+    const r = this.room
+    if (!r) return
+    const now = Date.now()
+    const online = new Set<string>()
+    for (const socket of this.sockets()) {
+      const v = metadata(socket)
+      if (now - v.seen >= heartbeatLimit) {
+        socket.close(4000, 'Please reconnect')
+      } else if (v.role === 'player') online.add(v.playerId)
+    }
+    if (
+      this.emptySince !== undefined &&
+      now - this.emptySince >= emptyLifetime &&
+      !this.sockets().length
+    ) {
+      this.room = undefined
+      this.images.clear()
+      await this.ctx.storage.deleteAll()
+      return
+    }
+    let changed = expire(r, now)
+    for (const playerId of Object.keys(r.credentials)) {
+      if (connection(r, { role: 'player', playerId }, online.has(playerId), now)) changed = true
+    }
+    await this.save(changed)
+    if (changed) this.broadcast()
+  }
+}

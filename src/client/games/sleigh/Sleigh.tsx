@@ -1,0 +1,166 @@
+import type { CSSProperties } from 'react'
+import { Check } from 'lucide-react'
+import { dilemmas, type SleighView } from '../../../shared/games/sleigh'
+import { Character, Star } from '../../art/Characters'
+import { useRoom } from '../../room'
+import { playerById, Prop, ScoreStrip, StatusCount, Wait } from '../../ui'
+import './sleigh.css'
+
+const letters = ['A', 'B', 'C', 'D']
+function HotSeat({ id }: { id: string }) {
+  const { state } = useRoom()
+  const p = playerById(state, id)
+  return (
+    <div className="throne">
+      <svg viewBox="0 0 176 156" stroke="#502325" strokeWidth="4.5" strokeLinejoin="round">
+        <path d="M20 113V45Q20 23 42 22Q84-16 133 22Q155 22 155 45V121Z" fill="#ffc965" />
+        <path d="M32 122V48Q30 34 53 34Q88 4 124 34Q143 34 143 46V126Z" fill="#bd3042" />
+        <circle cx="24" cy="28" r="10" fill="#ffde7d" />
+        <circle cx="152" cy="28" r="10" fill="#ffde7d" />
+        <path d="M13 108H163V139H13Z" fill="#b9233a" />
+        <rect x="6" y="88" width="32" height="60" rx="15" fill="#f15f4e" />
+        <rect x="138" y="88" width="32" height="60" rx="15" fill="#f15f4e" />
+        <Star x={88} y={16} size={14} color="#ffdf82" />
+      </svg>
+      <Character index={p?.avatar ?? 1} />
+    </div>
+  )
+}
+function Card({ g, index: i }: { g: SleighView; index: number }) {
+  const { tv, state, send } = useRoom()
+  const choice = dilemmas[g.question].choices[i]
+  const locked = g.mine !== undefined
+  const pick = g.mine === i
+  const correct = g.answer === i
+  const flipped = g.answer !== undefined
+  const voters = Object.entries(g.guesses ?? {})
+    .filter(([, n]) => n === i)
+    .map(([id]) => playerById(state, id)!)
+  const shown = flipped ? correct : pick
+  const appearance = `choice choice-${i} ${shown ? 'chosen' : ''} ${flipped && !correct ? 'not-picked' : ''}`
+  const style = { '--i': i } as CSSProperties
+  const face = (
+    <>
+      <span className="choice-letter">{letters[i]}</span>
+      <div className="choice-art">
+        <Prop symbol={choice.icon} />
+        <i>✦</i>
+        <i>✦</i>
+      </div>
+      <div className="choice-label">{choice.label}</div>
+      {tv && g.guesses && (
+        <div className="predictors">
+          {voters.slice(0, 6).map((p) => (
+            <Character key={p.id} index={p.avatar} />
+          ))}
+          {voters.length > 6 && <b>+{voters.length - 6}</b>}
+          {voters.length === 0 && <span>—</span>}
+        </div>
+      )}
+      {shown && (
+        <div className="choice-ribbon">
+          <Check strokeWidth={3.5} />
+          {flipped ? (g.santa ? 'Santa’s guess' : 'The pick!') : 'Locked in'}
+        </div>
+      )}
+    </>
+  )
+  return tv ? (
+    <div className={appearance} style={style}>
+      {face}
+    </div>
+  ) : (
+    <button
+      type="button"
+      className={appearance}
+      style={style}
+      aria-label={letters[i] + ' ' + choice.label}
+      aria-pressed={pick}
+      disabled={state.phase !== 'pick' || locked}
+      onClick={() => send({ type: 'choose', index: i })}
+    >
+      {face}
+    </button>
+  )
+}
+export function Sleigh({ game: g }: { game: SleighView }) {
+  const { state, tv, me } = useRoom()
+  const hot = me?.id === g.hotSeat
+  const person = playerById(state, g.hotSeat)?.name ?? 'Santa'
+  const phase = state.phase
+  const guesses = phase === 'guesses'
+  const truth = phase === 'truth'
+  const prompt = hot ? 'You’re in the hot seat!' : `What would ${person} pick?`
+  const outcome = g.santa
+    ? 'Santa’s guess!'
+    : g.bonus === 100 && Object.values(g.guesses ?? {}).every((v) => v !== g.answer)
+      ? `Plot twist! Nobody guessed it. ${person} gets +100`
+      : `${person} gets +${g.bonus} · Correct guesses get +100`
+  if (!tv && !g.roster.includes(me!.id))
+    return (
+      <Wait symbol="🛷" title="Hang tight!">
+        You can guess in the next round.
+      </Wait>
+    )
+  return (
+    <main className={`dilemmas ${tv ? 'stage-cards' : 'phone-cards'} reveal-${phase}`}>
+      <div className="question-heading">
+        <HotSeat id={g.hotSeat} />
+        <div>
+          <p className="kicker">
+            {guesses
+              ? 'The family guessed…'
+              : truth
+                ? g.santa
+                  ? 'Santa filled in'
+                  : `${person} picked…`
+                : prompt}
+          </p>
+          <h2>{dilemmas[g.question].question}</h2>
+        </div>
+      </div>
+      <section className="choice-deck" key={g.question}>
+        {letters.map((letter, i) => (
+          <Card key={letter} index={i} g={g} />
+        ))}
+      </section>
+      <div className="decision-foot">
+        {tv ? (
+          <>
+            {truth ? (
+              <p key="truth" className="result-bonus rise">
+                {outcome}
+              </p>
+            ) : guesses ? (
+              <p>Will they surprise us?</p>
+            ) : (
+              <>
+                <p>{person} chooses in secret. Everyone else predicts!</p>
+                <StatusCount {...g} verb="locked in" />
+              </>
+            )}
+            {truth && <ScoreStrip />}
+          </>
+        ) : (
+          <p>
+            {truth
+              ? hot
+                ? g.santa
+                  ? 'Santa chose for you.'
+                  : `You got +${g.bonus}!`
+                : g.mine === g.answer
+                  ? 'You nailed it! +100'
+                  : 'You never know!'
+              : guesses
+                ? 'Here comes the reveal…'
+                : g.mine !== undefined
+                  ? 'Locked in! Watch the TV.'
+                  : hot
+                    ? 'Pick your own favorite.'
+                    : 'Tap what you think they’ll choose.'}
+          </p>
+        )}
+      </div>
+    </main>
+  )
+}

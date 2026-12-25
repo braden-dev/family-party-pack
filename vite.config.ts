@@ -1,0 +1,50 @@
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { defineConfig, type Plugin } from 'vite'
+import { dilemmas } from './src/shared/games/sleigh.ts'
+import { games, cheers } from './src/shared/catalog.ts'
+import { propKey, extraProps } from './src/shared/props.ts'
+
+// Copy just the illustrations used as card props into the asset pack.
+// No runtime CDN or platform-dependent glyphs on the shared stage.
+function props(): Plugin {
+  let isBuild = false
+  const sources = new Map<string, string>()
+  return {
+    name: 'paper-cut-props',
+    configResolved(config) {
+      isBuild = config.command === 'build'
+    },
+    async buildStart() {
+      const { icons, chars } = await import('@iconify-json/noto')
+      const all = [
+        ...dilemmas.flatMap((d) => d.choices.map((c) => c.icon)),
+        ...Object.values(games).flatMap((g) => g.icons),
+        ...cheers,
+        ...extraProps,
+      ]
+      for (const icon of new Set(all)) {
+        const key = propKey(icon)
+        const entry = icons.icons[chars[key]]
+        if (!entry) throw Error(`Missing illustration: ${icon} ${key}`)
+        const fileName = `props/${key}.svg`
+        const source = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${icons.width} ${icons.height}">${entry.body}</svg>`
+        sources.set('/' + fileName, source)
+        if (isBuild) this.emitFile({ type: 'asset', fileName, source })
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const source = sources.get(req.url ?? '')
+        if (!source) return next()
+        res.setHeader('Content-Type', 'image/svg+xml')
+        res.end(source)
+      })
+    },
+  }
+}
+export default defineConfig({
+  plugins: [react(), tailwindcss(), props()],
+  server: { proxy: { '/api': { target: 'http://localhost:8787', ws: true } } },
+  build: { target: 'es2022', reportCompressedSize: false },
+})

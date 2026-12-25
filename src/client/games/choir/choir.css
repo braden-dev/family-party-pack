@@ -1,0 +1,483 @@
+.choir-prep,
+.choose-role,
+.my-bell,
+.choir-rating {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 2dvh;
+}
+.bell-duet {
+  display: flex;
+  justify-content: center;
+  height: 22dvh;
+  align-items: center;
+}
+.handbell {
+  width: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 4px 0 #3111263b);
+  pointer-events: none;
+}
+.bell-duet .handbell {
+  height: 100%;
+  width: auto;
+  rotate: -12deg;
+  animation: bob 1.5s infinite;
+}
+.bell-duet .handbell:last-of-type {
+  rotate: 17deg;
+  animation-delay: -0.7s;
+}
+.choir-prep .kicker,
+.choir-rating .kicker {
+  font-size: 1em;
+}
+.choir-prep h1,
+.choir-rating h1 {
+  font-size: min(5.8vw, 9dvh);
+  color: #ffe7a8;
+  text-shadow:
+    0 0.055em #895032,
+    0 0.11em #07221b;
+}
+.choir-prep p:not(.kicker),
+.choir-rating p:not(.kicker) {
+  font-size: 1.23em;
+  color: #bff0da;
+}
+.choir-roster {
+  margin-top: 1.6dvh;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.2em;
+  max-height: 22dvh;
+  overflow: auto;
+}
+.choir-roster > div {
+  display: grid;
+  gap: 0.38em;
+  font-size: 1.22em;
+}
+.choir-roster > div > span:last-child {
+  color: var(--gold);
+  font-family: var(--display);
+  font-weight: 600;
+}
+.packs,
+.instrument-name,
+.instrument-choices,
+.concert > header,
+.music-stats,
+.lane-heading,
+.music-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.packs {
+  gap: 0.8em;
+  flex-wrap: wrap;
+}
+.instrument-name {
+  gap: 0.4em;
+  font-family: var(--display);
+  font-weight: 580;
+  line-height: 1.04;
+}
+.instrument-name .prop {
+  font-size: 1.9em;
+}
+.packs .instrument-name {
+  background: var(--paper), #fff3cd;
+  color: var(--cocoa);
+  border-radius: 18px;
+  box-shadow: 0 5px #bc8152;
+  font-size: 1.05em;
+  padding: 0.55em 0.9em;
+}
+.choose-role {
+  gap: 2.2dvh;
+}
+.choose-role h2 {
+  font-size: clamp(1.83rem, 4.2dvh, 2.4rem);
+}
+.instrument-choices {
+  gap: 12px;
+  width: 100%;
+}
+.instrument-choices button {
+  flex: 1;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: flex-start;
+  border-radius: 23px;
+  padding: 14px 6px;
+  background: var(--paper), #fff4e1;
+  color: var(--cocoa);
+  box-shadow: 0 5px #c4a886;
+  font-size: 1.18rem;
+  border: 3px solid #fff4e1;
+}
+.instrument-choices button[aria-pressed='true'],
+.instrument-votes button[aria-pressed='true'] {
+  border-color: #ffbf41;
+  background-color: #ffe29a;
+  box-shadow:
+    0 5px #a86529,
+    0 0 0 3px #0d231b,
+    0 0 0 5px #ffd166;
+}
+.instrument-choices .handbell {
+  height: min(16dvh, 31vw);
+  width: auto;
+}
+.instrument-choices button strong {
+  font-weight: 650;
+}
+.instrument-choices small {
+  font: 860 0.86rem/1.2 var(--body);
+  color: #74462d;
+}
+.instrument-votes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+  width: 100%;
+}
+.instrument-votes button {
+  font-size: 1.02rem;
+  min-height: 64px;
+  border-radius: 16px;
+  padding: 6px 8px;
+  background: var(--paper), #ebfff6;
+  color: var(--spruce);
+  border: 3px solid transparent;
+}
+.instrument-votes button:last-child {
+  grid-column: 1/-1;
+}
+.instrument-votes .prop {
+  font-size: 2.24rem;
+}
+.concert {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  gap: 1.65dvh;
+}
+.concert > header {
+  justify-content: space-between;
+  gap: 1.35em;
+}
+.concert > header h2 {
+  font-size: min(3vw, 5.1dvh);
+}
+.concert .instrument-name {
+  font-size: 1.1em;
+}
+.music-stats {
+  gap: 1.4em;
+}
+.music-stats span {
+  font-size: 1em;
+  color: #c1eedb;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.music-stats b {
+  font: 640 1.6em var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+.music-board {
+  min-height: 0;
+  background: var(--wood);
+  box-shadow:
+    0 0.35em 0 #612a18,
+    0 0.67em 0 #061e19;
+  position: relative;
+  isolation: isolate;
+  border-radius: 2.65dvh;
+  padding: 1.45dvh;
+}
+.choir-lanes {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--lanes), minmax(0, 1fr));
+  background-color: #0e1d2b;
+  border-radius: 1.3dvh;
+  overflow: hidden;
+  box-shadow: 0 0 0 0.22em #51281c;
+}
+.music-lane {
+  display: grid;
+  grid-template-rows: 14% 1fr;
+  min-height: 0;
+  position: relative;
+  border-right: 2px solid #b1ead12b;
+}
+.music-lane:last-child {
+  border: 0;
+}
+.lane-heading {
+  background: var(--paper), var(--lane);
+  gap: 0.65em;
+  color: #252125;
+  padding: 0.28em 0.18em;
+  min-width: 0;
+  position: relative;
+  z-index: 3;
+  box-shadow: 0 0.35em #030f1959;
+}
+.lane-heading .character,
+.lane-heading .prop {
+  height: min(6.2dvh, calc(61vw / var(--lanes)));
+  width: auto;
+}
+.lane-heading > div {
+  min-width: 0;
+  display: grid;
+  text-align: left;
+}
+.lane-heading b {
+  font: 625 min(1.2em, calc(13vw / var(--lanes))) var(--display);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lane-heading span {
+  font-weight: 950;
+  font-size: min(0.89em, calc(11vw / var(--lanes)));
+  color: #17443b;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.lane-track {
+  position: relative;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(0deg, #e8fff70c 0 2px, transparent 2px 12.4%),
+    linear-gradient(180deg, transparent 50%, color-mix(in srgb, var(--lane) 17%, transparent));
+}
+.lane-track:after {
+  position: absolute;
+  content: '';
+  left: 50%;
+  height: 100%;
+  width: 2px;
+  top: 0;
+  background: repeating-linear-gradient(to bottom, #ffffff24 0 9px, transparent 9px 18px);
+}
+.music-note {
+  visibility: hidden;
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  height: 10%;
+  width: 57%;
+  min-width: 42px;
+  max-width: 145px;
+  border-radius: 6em;
+  background: var(--paper), var(--lane);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  box-shadow:
+    0 0.24em color-mix(in srgb, var(--lane) 60%, #5a301f),
+    0 0 1.4em color-mix(in srgb, var(--lane) 32%, transparent);
+  border: 2px solid #fff8;
+  color: #2d2520;
+  font: 670 min(1.55vw, 3dvh) var(--display);
+  z-index: 2;
+}
+.music-note span {
+  color: #3d2247;
+}
+.strike-line {
+  position: absolute;
+  top: 78%;
+  transform: translateY(-50%);
+  width: 100%;
+  height: 1.1dvh;
+  background: #ffdf6e;
+  box-shadow:
+    0 0 1.3em #ffc654,
+    inset 0 2px #fff9b3;
+  z-index: 1;
+}
+.strike-bell {
+  width: min(65%, 12dvh);
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 3;
+}
+.strike-bell .handbell {
+  transform-origin: 50% 15%;
+}
+.elf-lane .strike-bell {
+  opacity: 0.64;
+}
+.ring-grade {
+  position: absolute;
+  bottom: 23%;
+  text-align: center;
+  white-space: nowrap;
+  font: 680 min(2.25vw, 4.5dvh) var(--display);
+  width: 100%;
+  opacity: 0;
+  z-index: 4;
+  color: #ffefb8;
+  -webkit-text-stroke: 0.16em #42211e;
+  paint-order: stroke fill;
+  text-shadow: 0 4px #122219;
+}
+.music-legend {
+  gap: 0.92em;
+  font: 560 1.2em var(--display);
+  color: #ecffe8;
+  margin-top: 0.35em;
+}
+.music-legend span {
+  color: var(--gold);
+}
+.jingle-flash {
+  position: absolute;
+  right: 2%;
+  top: 22%;
+  opacity: 0;
+  color: #ffde83;
+  z-index: 7;
+  font: 650 2.1em var(--display);
+  text-shadow: 0 3px #261510;
+}
+.my-bell {
+  gap: 2.8dvh;
+}
+.my-bell .kicker {
+  font-size: 1rem;
+}
+.my-bell h2 {
+  font-size: clamp(2.1rem, 5.75dvh, 3.3rem);
+}
+.ring-btn {
+  width: min(84vw, 45dvh, 390px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  flex-direction: column;
+  background: var(--paper), radial-gradient(circle at 50% 34%, #fffed3, #ffc04a 75%);
+  color: #6e321b;
+  border: 8px solid #ffe08a;
+  box-shadow:
+    inset 0 0 0 4px #ce7e2e,
+    inset 0 0.9em #fff8,
+    0 0.6em #9b5624,
+    0 1.2em #071e19a8,
+    0 0 4em #ffda5c38;
+  font-size: 1rem;
+  margin: 1dvh auto 2dvh;
+  transition:
+    box-shadow 0.08s,
+    filter 0.08s;
+  touch-action: manipulation;
+}
+.ring-btn.on-beat {
+  box-shadow:
+    inset 0 0 0 4px #fffade,
+    0 0 0 10px #9cf7de,
+    0 0 46px 14px #f6ff83bd;
+  filter: brightness(1.12);
+}
+.ring-btn .handbell {
+  width: 63%;
+  transform-origin: 50% 14%;
+}
+.ring-btn b {
+  font-size: clamp(1.7rem, 4dvh, 2.8rem);
+  font-weight: 690;
+  letter-spacing: 0.05em;
+}
+.beat-help {
+  display: grid;
+  gap: 1.1dvh;
+  width: 100%;
+}
+.beat-help h3 {
+  font-size: 1.65rem;
+}
+.beat-help p {
+  color: var(--mint);
+  font-size: 1.18rem;
+}
+.beat-count {
+  height: 13px;
+  background: #031c18;
+  border-radius: 20px;
+  overflow: hidden;
+  margin: 0 13%;
+}
+.beat-count span {
+  display: block;
+  background: var(--gold);
+  height: 100%;
+  border-radius: 20px;
+}
+.choir-rating > .prop {
+  font-size: min(20dvh, 22vw);
+  animation: bob 2s infinite;
+}
+.choir-rating .score-strip {
+  margin-top: 4dvh;
+}
+.phone .choir-rating h1 {
+  font-size: 2.2rem;
+}
+@media (max-width: 860px) {
+  .music-stats {
+    gap: 0.45em;
+  }
+  .music-stats b {
+    font-size: 1.12em;
+  }
+  .music-stats span {
+    font-size: 0.82em;
+    flex-direction: column;
+  }
+  .concert > header .instrument-name {
+    font-size: 0.95em;
+  }
+  .music-legend {
+    font-size: 1em;
+  }
+  .lane-heading {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .lane-heading .character,
+  .lane-heading .prop {
+    height: 4dvh;
+  }
+  .lane-heading > div {
+    text-align: center;
+  }
+}
+
+.choir-roster:has(> div:nth-child(6)) {
+  gap: 0.66em 1.1em;
+  font-size: 0.91em;
+  max-height: 24dvh;
+}
+.choir-roster:has(> div:nth-child(6)) > div {
+  min-width: 0;
+  max-width: 16vw;
+}
+.choir-roster:has(> div:nth-child(6)) .player-tag {
+  min-width: 0;
+}

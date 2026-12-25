@@ -1,0 +1,99 @@
+import { z } from 'zod'
+import { avatars, cheers, keys } from '../shared/catalog'
+import { encore, songs } from '../shared/games/choir'
+import { parts, tints } from '../shared/games/snow'
+
+const index = (count: number) => z.number().int().min(0).lt(count)
+const seat = z.string().regex(/^p[1-9]\d{0,2}$/)
+const label = (max: number) =>
+  z
+    .string()
+    .max(120)
+    .transform((value) =>
+      value
+        .normalize('NFKC')
+        .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+        .trim()
+        .replace(/\s+/g, ' '),
+    )
+    .pipe(z.string().max(max))
+const playerName = label(300).transform((name) => Array.from(name).slice(0, 18).join(''))
+const png = z
+  .string()
+  .max(20502)
+  .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/)
+  .refine((value) => {
+    // Restrict decoded dimensions as well as the compressed message size.
+    try {
+      const bytes = atob(value.slice(22))
+      return (
+        bytes.length < 15360 &&
+        bytes.startsWith('\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x80\x00\x00\x00\x80') &&
+        bytes.endsWith('IEND\xaeB\x60\x82')
+      )
+    } catch {
+      return false
+    }
+  })
+
+const commands = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('join'),
+    name: playerName,
+    avatar: index(avatars.length),
+    isSpectator: z.boolean(),
+  }),
+  z.object({ type: z.literal('profile'), name: playerName, avatar: index(avatars.length) }),
+  z.object({ type: z.literal('spectate'), watch: z.boolean() }),
+  z.object({ type: z.literal('cheer'), emoji: z.enum(cheers) }),
+  z.object({ type: z.literal('promote'), id: seat }),
+  z.object({ type: z.literal('select'), game: z.enum(keys) }),
+  z.object({ type: z.literal('spoken'), on: z.boolean() }),
+  z.object({ type: z.literal('start') }),
+  z.object({ type: z.literal('next') }),
+  z.object({ type: z.literal('lobby') }),
+  z.object({ type: z.literal('drawing'), png, draft: z.boolean().optional() }),
+  z.object({ type: z.literal('eraseDraft') }),
+  z.object({
+    type: z.literal('throw'),
+    aim: z.number().min(-1).max(1),
+    power: z.number().min(0).max(1),
+    tap: z.boolean(),
+  }),
+  z.object({
+    type: z.literal('make'),
+    draft: z.boolean().optional(),
+    part: z.enum(parts),
+    sticker: index(8),
+    tint: index(tints.length),
+    png: png.optional(),
+  }),
+  z.object({ type: z.literal('snowVote'), index: index(100) }),
+  z.object({ type: z.literal('shaker'), on: z.boolean() }),
+  z.object({ type: z.literal('instrument'), vote: z.enum(encore) }),
+  z.object({ type: z.literal('song'), index: index(songs.length) }),
+  z.object({ type: z.literal('ring'), at: z.number() }),
+  z.object({ type: z.literal('choose'), index: index(4) }),
+  z.object({ type: z.literal('clue'), text: label(42) }),
+  z.object({ type: z.literal('said') }),
+  z.object({ type: z.literal('extend') }),
+  z.object({ type: z.literal('accuse'), id: seat }),
+  z.object({ type: z.literal('steal'), index: index(16) }),
+])
+export type Command = z.infer<typeof commands>
+export type WireMessage = { type: 'ping'; sent: number } | { turn?: number; command: Command }
+export function parseMessage(input: string | ArrayBuffer): WireMessage | null {
+  if (typeof input !== 'string' || input.length > 22000) return null
+  try {
+    const json = JSON.parse(input)
+    if (json?.type === 'ping' && Number.isFinite(json.sent)) return { type: 'ping', sent: json.sent }
+    const parsed = commands.safeParse(json)
+    if (!parsed.success) return null
+    const command = parsed.data
+    if (command.type !== 'join' && command.type !== 'cheer' && !Number.isSafeInteger(json.turn))
+      return null
+    return { turn: json.turn, command }
+  } catch {
+    return null
+  }
+}

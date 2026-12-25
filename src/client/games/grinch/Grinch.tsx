@@ -1,0 +1,413 @@
+import { useEffect, useState } from 'react'
+import { Check, Eye, EyeOff, Mic, Send, ShieldQuestion, ZoomIn, Grid2x2 } from 'lucide-react'
+import { boards, type GrinchView } from '../../../shared/games/grinch'
+import { Character, GameArt } from '../../art/Characters'
+import { useRoom } from '../../room'
+import { Confetti, Dialog, playerById, PlayerTag, Prop, ScoreStrip, StatusCount, Wait } from '../../ui'
+import './grinch.css'
+
+const props = ['📽️', '🧁', '🎁', '⛷️', '🔔', '🧦']
+function Board({ g, choose }: { g: GrinchView; choose?: (index: number) => void }) {
+  const [pending, pick] = useState<number>()
+  const [large, enlarge] = useState(false)
+  const { tv } = useRoom()
+  const { cards } = boards[g.board]
+  return (
+    <>
+      <section className={`word-board ${large ? 'enlarged' : ''}`} aria-label="16-card word board">
+        <i />
+        <i />
+        <i />
+        <i />
+        <div className="word-tiles">
+          {cards.map((word, i) => {
+            const tile = (
+              <>
+                <small>{String(i + 1).padStart(2, '0')}</small>
+                <span>{word}</span>
+                <b>✦</b>
+              </>
+            )
+            return choose ? (
+              <button className="enamel-tile" key={word} aria-label={word} onClick={() => pick(i)}>
+                {tile}
+              </button>
+            ) : (
+              <div className="enamel-tile" key={word}>
+                {tile}
+              </div>
+            )
+          })}
+        </div>
+        {pending !== undefined && choose && (
+          <Dialog title="One chance!" onClose={() => pick(undefined)}>
+            <h2 className="gold">{cards[pending]}</h2>
+            <button
+              className="gold-btn"
+              onClick={() => {
+                choose(pending)
+                pick(undefined)
+              }}
+            >
+              Steal this card
+            </button>
+            <button className="soft-btn" onClick={() => pick(undefined)}>
+              Choose another
+            </button>
+          </Dialog>
+        )}
+      </section>
+      {!tv && (
+        <button type="button" className="soft-btn label-size" onClick={() => enlarge(!large)}>
+          {large ? (
+            <>
+              <Grid2x2 /> Match TV layout
+            </>
+          ) : (
+            <>
+              <ZoomIn /> Bigger labels
+            </>
+          )}
+        </button>
+      )}
+    </>
+  )
+}
+function Secret({ g, compact = false }: { g: GrinchView; compact?: boolean }) {
+  const [open, peek] = useState(false)
+  const bad = g.card?.role === 'grinch'
+  useEffect(() => {
+    if (!open) return
+    const hide = () => peek(false)
+    const id = window.setTimeout(hide, 6000)
+    window.addEventListener('blur', hide)
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      window.clearTimeout(id)
+      window.removeEventListener('blur', hide)
+      document.removeEventListener('visibilitychange', hide)
+    }
+  }, [open])
+  return (
+    <button
+      className={`privacy-card ${compact ? 'peek-small' : ''} ${open ? 'flipped' : ''}`}
+      aria-label={open ? 'Hide role' : 'Peek at role'}
+      aria-pressed={open}
+      onClick={() => peek(!open)}
+    >
+      {open ? (
+        <div className={`role-face ${bad ? 'bluffer' : 'nice'} rise`}>
+          {!compact && (bad ? <GameArt game="grinch" /> : <Prop symbol="🎁" />)}
+          <h3>{bad ? 'You’re the Grinch!' : 'Nice List'}</h3>
+          {g.card?.role === 'nice' ? (
+            <>
+              <span>Secret word</span>
+              <b>{g.card.word}</b>
+            </>
+          ) : (
+            <p>Blend in and figure out the word.</p>
+          )}
+          <small>
+            <EyeOff size={18} /> Tap to hide
+          </small>
+        </div>
+      ) : (
+        <div className="role-back">
+          {!compact && (
+            <div className="seal">
+              <ShieldQuestion size={70} />
+            </div>
+          )}
+          <b>
+            <Eye /> Tap to peek
+          </b>
+          {!compact && <small>Only you should see this.</small>}
+        </div>
+      )}
+    </button>
+  )
+}
+function Notes({ g }: { g: GrinchView }) {
+  const { state } = useRoom()
+  return (
+    <div className="case-notes">
+      {g.roster.map((id) => {
+        const p = playerById(state, id)!
+        const suspected = g.votes?.[id]
+        return (
+          <div className={`case-line ${!p.connected ? 'absent' : ''}`} key={id}>
+            <Character index={p.avatar} />
+            <div>
+              <b>{p.name}</b>
+              {g.votes ? (
+                <p>{suspected ? `→ ${playerById(state, suspected)?.name}` : 'No vote'}</p>
+              ) : g.clues ? (
+                <p>{g.clues[id] || 'No clue'}</p>
+              ) : null}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+export function Verdict({ g }: { g: GrinchView }) {
+  const { tv } = useRoom()
+  const nice = g.result === 'caught'
+  return (
+    <main className="verdict rise">
+      <Confetti />
+      {nice ? <Prop symbol="🏆" /> : <GameArt game="grinch" />}
+      <p className="kicker">
+        {g.result === 'stolen' ? 'The steal worked!' : nice ? 'Caught red-handed!' : 'The bluff worked!'}
+      </p>
+      <h1>{nice ? 'Nice List wins!' : g.culprits?.length === 2 ? 'Grinches win!' : 'Grinch wins!'}</h1>
+      <div className="secret-reveal">
+        <span>The secret word was</span>
+        <b>{g.secret}</b>
+      </div>
+      <div className="culprits">
+        <span>{g.culprits?.length === 2 ? 'Grinches' : 'Grinch'}</span>
+        {g.culprits?.map((id) => (
+          <PlayerTag key={id} id={id} />
+        ))}
+      </div>
+      <h3>
+        {nice
+          ? 'Nice List +100 each'
+          : g.result === 'stolen'
+            ? 'Successful steal +150'
+            : 'Great bluff +200'}
+      </h3>
+      {tv && <ScoreStrip />}
+    </main>
+  )
+}
+function OnTV({ g }: { g: GrinchView }) {
+  const { state } = useRoom()
+  const phase = state.phase
+  const accused = playerById(state, g.accused)
+  const speaking = playerById(state, g.speaker)
+  const two = g.roster.length >= 7
+  return (
+    <main className={`mystery phase-${phase}`}>
+      <section className="board-side">
+        <div className="case-heading">
+          <Prop symbol={props[g.board]} />
+          <h2>{boards[g.board].theme}</h2>
+          <span>{two ? '2 Grinches!' : '1 Grinch'}</span>
+        </div>
+        <Board g={g} />
+      </section>
+      <aside className="detective-note rise" key={state.turn}>
+        {phase === 'deal' && (
+          <>
+            <GameArt game="grinch" />
+            <p className="kicker">Private delivery</p>
+            <h2>Peek at your phone</h2>
+            <p>
+              {two ? 'Two players are bluffing.' : 'One player is bluffing.'} Everyone else sees the same
+              secret word.
+            </p>
+          </>
+        )}
+        {phase === 'clue' &&
+          (g.spoken ? (
+            <>
+              <Mic className="mic" />
+              <h2>One word, out loud!</h2>
+              {speaking && (
+                <>
+                  <Character index={speaking.avatar} />
+                  <h3>{speaking.name}’s turn</h3>
+                </>
+              )}
+              <p>Say your clue, then tap Done.</p>
+            </>
+          ) : (
+            <>
+              <Prop symbol="✏️" />
+              <h2>Give a subtle clue</h2>
+              <p>Type 1–3 words. Leave the card titles out.</p>
+              <StatusCount {...g} verb="clues in" />
+              <p className="quiet">All clues appear together.</p>
+            </>
+          ))}
+        {phase === 'debate' && (
+          <>
+            <p className="kicker">{g.locking ? 'Votes locking in!' : 'Discuss & vote'}</p>
+            <h2>Who’s bluffing?</h2>
+            <Notes g={g} />
+            <StatusCount {...g} verb="votes in" />
+          </>
+        )}
+        {phase === 'unmask' && (
+          <>
+            <p className="kicker">The family accused</p>
+            <h2>{accused?.name ?? 'Nobody'}</h2>
+            <h3>
+              {g.caught ? 'Caught a Grinch!' : accused ? 'On the Nice List!' : 'The trail went cold!'}
+            </h3>
+            <Notes g={g} />
+          </>
+        )}
+        {phase === 'steal' && (
+          <>
+            {accused && <Character index={accused.avatar} />}
+            <p className="kicker">Last-chance steal</p>
+            <h2>One shot, {accused?.name}!</h2>
+            <p>Tap the secret card on your phone to steal the win.</p>
+          </>
+        )}
+      </aside>
+    </main>
+  )
+}
+function Clue({ g }: { g: GrinchView }) {
+  const { send, me, state } = useRoom()
+  const [text, write] = useState('')
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0
+  if (g.spoken) {
+    if (g.speaker !== me?.id)
+      return (
+        <Wait title={`${playerById(state, g.speaker)?.name} is up`} symbol="📣">
+          Listen for the clue.
+        </Wait>
+      )
+    return (
+      <div className="spoken-turn">
+        <Mic />
+        <h2>Your turn!</h2>
+        <p>Say one clue out loud.</p>
+        <button className="gold-btn full" onClick={() => send({ type: 'said' })}>
+          <Check /> Done
+        </button>
+      </div>
+    )
+  }
+  if (g.myClue)
+    return (
+      <div className="saved-clue">
+        <Check />
+        <h3>Clue saved!</h3>
+        <p>“{g.myClue}”</p>
+      </div>
+    )
+  return (
+    <form
+      className="clue-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (words > 0 && words <= 3) send({ type: 'clue', text: text.trim() })
+      }}
+    >
+      <label htmlFor="clue">Give a subtle clue</label>
+      <p>1–3 words. No card titles!</p>
+      <input
+        id="clue"
+        placeholder="Type your clue…"
+        value={text}
+        onChange={(e) => write(e.target.value)}
+        maxLength={42}
+        autoCorrect="off"
+        autoComplete="off"
+      />
+      <button className="gold-btn full" disabled={!words || words > 3}>
+        <Send />
+        {words > 3 ? 'Use 3 words or fewer' : 'Submit clue'}
+      </button>
+    </form>
+  )
+}
+function Debate({ g }: { g: GrinchView }) {
+  const { state, me, send } = useRoom()
+  return (
+    <div className="accusations">
+      <h2>{g.locking ? 'Locking in…' : 'Who’s bluffing?'}</h2>
+      <p>{g.myVote ? 'Tap another name to change your vote.' : 'Tap the person you suspect.'}</p>
+      <div className="suspects">
+        {g.roster
+          .filter((id) => id !== me?.id)
+          .map((id) => {
+            const p = playerById(state, id)!
+            return (
+              <button
+                key={id}
+                aria-label={'Accuse ' + p.name}
+                aria-pressed={id === g.myVote}
+                onClick={() => send({ type: 'accuse', id })}
+              >
+                <Character index={p.avatar} />
+                <span>
+                  <b>
+                    {p.name}
+                    {!p.connected ? ' · away' : ''}
+                  </b>
+                  {g.clues && <small>{g.clues[id] || 'No clue'}</small>}
+                </span>
+                {id === g.myVote && <Check />}
+              </button>
+            )
+          })}
+      </div>
+    </div>
+  )
+}
+function OnPhone({ g }: { g: GrinchView }) {
+  const { state, send, me } = useRoom()
+  const [board, show] = useState(false)
+  if (!g.card)
+    return (
+      <Wait title="Next round is yours" symbol="🔍">
+        Keep an eye out for the bluffer!
+      </Wait>
+    )
+  const phase = state.phase,
+    accused = playerById(state, g.accused)
+  if (phase === 'unmask')
+    return (
+      <Wait title={accused?.name ?? 'No accusation'} symbol={g.caught ? '🔍' : '🎁'}>
+        {g.caught ? 'Caught a Grinch! One last chance to steal.' : 'The Grinch slipped away!'}
+      </Wait>
+    )
+  if (phase === 'steal')
+    return g.accused === me?.id ? (
+      <main className="steal-phone">
+        <p className="kicker">Last-chance steal</p>
+        <h2>Pick the secret word</h2>
+        <p>One guess to win it all!</p>
+        <Board g={g} choose={(index) => send({ type: 'steal', index })} />
+      </main>
+    ) : (
+      <Wait title="Last-chance steal" symbol="🔍">
+        {accused?.name} gets one guess. Keep quiet!
+      </Wait>
+    )
+  return (
+    <main className="mystery-phone">
+      <p className="kicker">
+        {boards[g.board].theme}
+        {g.roster.length >= 7 ? ' · 2 Grinches!' : ''}
+      </p>
+      {phase === 'deal' && <h2>Your secret role</h2>}
+      <Secret g={g} key={state.turn} compact={phase !== 'deal'} />
+      {phase === 'clue' && <Clue g={g} />}
+      {phase === 'debate' && <Debate g={g} />}
+      {phase !== 'deal' && (
+        <button className="soft-btn check-board" onClick={() => show(true)}>
+          See the 16 cards
+        </button>
+      )}
+      {board && (
+        <Dialog title={boards[g.board].theme} onClose={() => show(false)}>
+          <Board g={g} />
+        </Dialog>
+      )}
+    </main>
+  )
+}
+export function Grinch({ game: g }: { game: GrinchView }) {
+  const { state, tv } = useRoom()
+  if (state.phase === 'verdict') return <Verdict g={g} />
+  return tv ? <OnTV g={g} /> : <OnPhone key={state.turn} g={g} />
+}
