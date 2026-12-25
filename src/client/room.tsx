@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { hang } from '../shared/games/doodle'
+import { recordRing } from '../shared/games/choir'
 import type { Burst, Command, Player, Send, ServerMessage, Snapshot } from '../shared/protocol'
 
 export type Ticket = {
@@ -115,29 +115,11 @@ export function useClock(interval = 150) {
   return now()
 }
 export function applyBurst(state: Snapshot, e: Burst): Snapshot {
-  if (e.type === 'cheer' || e.type === 'kartFrame' || e.type === 'kartItem') return state
-  const id = e.type === 'ring' ? e.ring.id : e.path.id
-  const players = state.players.map((p) => (p.id === id ? { ...p, score: e.score } : p))
-  const g = state.game
-  if (e.type === 'ring' && g?.id === 'choir') {
-    const { index, streak } = e.ring
-    return {
-      ...state,
-      players,
-      game: {
-        ...g,
-        hits: index === undefined ? g.hits : [...g.hits, index],
-        streak,
-        best: Math.max(streak, g.best),
-      },
-    }
-  }
-  if (e.type === 'toss' && g?.id === 'doodle') {
-    const { path } = e
-    const gallery = !state.me && path.hit && path.wave === 1 ? hang(g.gallery, path) : g.gallery
-    return { ...state, players, game: { ...g, hits: e.hits, gallery } }
-  }
-  return state
+  if (e.type !== 'ring' || state.game?.id !== 'choir') return state
+  const players = state.players.map((p) => (p.id === e.ring.id ? { ...p, score: e.score } : p))
+  const game = { ...state.game, hits: [...state.game.hits], clanks: { ...state.game.clanks } }
+  recordRing(game, e.ring)
+  return { ...state, players, game }
 }
 export function Party({ code, seat, children }: { code: string; seat?: Ticket; children: ReactNode }) {
   useWakeLock()

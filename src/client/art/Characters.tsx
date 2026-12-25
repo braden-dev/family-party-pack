@@ -301,22 +301,81 @@ export function GameArt({ game, className = '' }: { game: GameId; className?: st
         </g>
       )
       break
-    case 'doodle':
+    case 'sketch':
       art = (
-        <g transform="rotate(12 70 70)">
-          <path d="M9 124L62 76M11 88L46 68M38 129L71 97" stroke="#ff825e" strokeWidth="9" />
-          <Star x={79} y={61} size={54} />
-          <path d="M68 41l8-16" stroke="#fff4b9" strokeWidth="6" />
-          <g transform="translate(11 -19)">
-            <Eyes x={55} />
-            <path d="M61 92q9 12 18 0" fill="none" />
+        <>
+          <g transform="rotate(-11 60 70)">
+            <rect x="18" y="17" width="89" height="112" rx="10" fill="#4fc7af" />
+            <rect x="15" y="12" width="88" height="109" rx="10" fill={cream} />
+            <path d="M31 14v104" stroke="#e9ac8e" strokeWidth="2" />
+            {[29, 47, 65, 83, 101].map((y) => (
+              <g key={y}>
+                <circle cx="22" cy={y} r="3.5" fill={ink} />
+                <path d={`M9 ${y}h13`} stroke="#76553b" strokeWidth="6" />
+              </g>
+            ))}
+            <path d="M65 40L45 68H54L38 92H90L76 68H85Z" fill={mint} stroke="#166a59" />
+            <path d="M63 94v10" strokeWidth="9" stroke="#ad6641" />
+            <Star x={65} y={38} size={13} />
+            <path d="M53 71l21 8M67 59l8 3" stroke={cream} strokeWidth="3" />
+            <circle cx="81" cy="25" r="4" fill={red} stroke="none" />
           </g>
-          <Star x={26} y={32} size={11} color={cream} />
+          <g transform="rotate(23 106 69)">
+            <path d="M96 76Q98 1 107 4Q117 3 117 76Z" fill={red} />
+            <path d="M104 58l2-34" stroke="#ffb194" strokeWidth="3" />
+            <path d="M95 70h23l-1 24H96Z" fill="#9ecad9" />
+            <path d="M97 81h19" stroke="#538cab" strokeWidth="3" />
+            <path d="M96 94Q81 108 88 131Q95 124 109 122Q131 116 117 94Z" fill="#c17445" />
+            <path d="M89 106Q97 115 118 109Q125 119 105 125L87 134Z" fill="#408aea" />
+          </g>
+          <Star x={121} y={53} size={10} />
+        </>
+      )
+      break
+    case 'stocking':
+      art = (
+        <g transform="rotate(9 70 70)">
+          <path d="M107 38Q125 2 132 17Q138 30 111 47" fill="none" stroke={red} strokeWidth="9" />
+          <path
+            d="M48 46L49 75Q43 82 25 85Q-2 92 11 116Q24 142 75 128L108 113Q131 100 111 46Z"
+            fill={red}
+          />
+          <path
+            d="M19 88Q45 98 37 131Q9 129 9 107Q8 94 19 88ZM117 81Q89 81 94 120Q128 107 117 81Z"
+            fill="#39b995"
+          />
+          <path
+            d="M41 119Q83 118 109 99"
+            stroke="#ac2335"
+            strokeWidth="5"
+            fill="none"
+            strokeDasharray="4 8"
+          />
+          <Star x={73} y={88} size={17} />
+          <g transform="translate(42 -8) scale(.54)">
+            <path d="M14 101L39 55 100 55 126 101 103 124 38 124Z" fill="#594578" />
+            <path d="M27 66Q71 48 113 66Q116 105 89 109L70 99 51 109Q24 105 27 66Z" fill="#23334d" />
+            <path d="M38 75l23 8q-26 15-23-8M102 75L79 83q26 15 23-8" fill="#fff4cc" stroke="none" />
+            <path d="M30 54L45 17Q49 8 68 16Q95 8 98 22L111 54Z" fill="#8065b2" />
+            <path d="M17 55h104" stroke={ink} strokeWidth="15" />
+          </g>
+          {[
+            [36, 28, 14],
+            [105, 26, 12],
+            [18, 58, 10],
+          ].map(([x, y, r]) => (
+            <g key={x}>
+              <circle cx={x} cy={y} r={r} fill={gold} />
+              <path d={`M${x - 3} ${y - 4}l6 8`} stroke="#dc7b18" />
+            </g>
+          ))}
+          <path
+            d="M42 46Q49 40 56 45Q66 41 75 46Q87 40 96 45Q119 36 120 53Q125 70 105 65Q96 71 85 65Q74 73 66 66Q58 70 48 65Q29 66 37 49Z"
+            fill={cream}
+          />
         </g>
       )
       break
-    case 'snow':
-      return <Character index={7} className={className} />
     case 'choir':
       art = (
         <>

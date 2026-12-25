@@ -5,6 +5,7 @@ import { Character, GameArt } from './art/Characters'
 import { useRoom } from './room'
 import { CheerBar, Confetti, Dialog, HostControls, PlayerTag, Prop, Timer, Wait } from './ui'
 import { PlayerFields } from './HomeView'
+import { Intro } from './Intro'
 import { GameScreen } from './games'
 
 function HostRemote() {
@@ -103,8 +104,8 @@ function PhoneEnd() {
     (me?.isSpectator
       ? 'Cheer Captain'
       : {
-          doodle: 'North Pole Artist',
-          snow: 'Snow Sculptor',
+          sketch: 'North Pole Artist',
+          stocking: 'Stocking Raider',
           choir: 'Jingle Star',
           sleigh: 'Sleigh Scout',
           grinch: 'Polar Detective',
@@ -140,20 +141,8 @@ export function PhoneView() {
   const kart = state.game?.id === 'kart'
   const race = kart && ['countdown', 'racing'].includes(state.phase)
   const passive =
-    me.isSpectator ||
-    shelf ||
-    [
-      'awards',
-      'intro',
-      'parade',
-      'voting',
-      'crown',
-      'rating',
-      'truth',
-      'verdict',
-      'unmask',
-      'interlude',
-    ].includes(state.phase)
+    state.phase !== 'intro' &&
+    (me.isSpectator || shelf || ['awards', 'rating', 'truth', 'verdict', 'unmask'].includes(state.phase))
   return (
     <div className={`phone phase-${state.phase} phone-${state.selected} ${race ? 'driving' : ''}`}>
       <header className="phone-top">
@@ -174,16 +163,12 @@ export function PhoneView() {
         <GreenRoom />
       ) : state.phase === 'awards' && !kart ? (
         <PhoneEnd />
+      ) : state.phase === 'intro' ? (
+        <Intro />
       ) : me.isSpectator && state.phase !== 'verdict' && state.phase !== 'steal' && !kart ? (
         <Wait title="Cheer squad" symbol="🎉">
           Send a little love to the big screen!
         </Wait>
-      ) : state.phase === 'intro' ? (
-        <main className="phone-intro rise">
-          <GameArt game={state.selected} />
-          <h1>{games[state.selected].title}</h1>
-          <p>Get ready! Watch the TV.</p>
-        </main>
       ) : (
         <GameScreen />
       )}

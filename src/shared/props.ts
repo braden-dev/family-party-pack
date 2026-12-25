@@ -4,6 +4,7 @@ export function propKey(symbol: string) {
     .join('-')
 }
 export const extraProps = [
+  '🪙',
   '✏️',
   '📣',
   '🕵️',

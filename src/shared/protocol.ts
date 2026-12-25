@@ -1,10 +1,10 @@
 import type { GameId, cheers } from './catalog'
 import type { ChoirView, Ring } from './games/choir'
-import type { DoodleView, Throw } from './games/doodle'
+import type { SketchView, SketchMode } from './games/sketch'
 import type { GrinchView } from './games/grinch'
 import type { KartFrame, KartItem, KartView } from './games/kart'
 import type { SleighView } from './games/sleigh'
-import type { SnowView } from './games/snow'
+import type { StockingView } from './games/stocking'
 import type { Command } from '../worker/commands'
 export type { Command }
 export type Player = {
@@ -19,13 +19,13 @@ export type Phase =
   | 'lobby'
   | 'intro'
   | 'awards'
-  | 'sketch'
-  | 'wave'
-  | 'interlude'
-  | 'build'
-  | 'parade'
-  | 'voting'
-  | 'crown'
+  | 'draw'
+  | 'bluff'
+  | 'vote'
+  | 'reveal'
+  | 'pull'
+  | 'decision'
+  | 'wrap'
   | 'setup'
   | 'countdown'
   | 'racing'
@@ -42,7 +42,7 @@ export type Phase =
   | 'steal'
   | 'verdict'
 export type Award = { id: string; title: string; value: string }
-export type GameView = DoodleView | SnowView | ChoirView | SleighView | GrinchView | KartView
+export type GameView = SketchView | StockingView | ChoirView | SleighView | GrinchView | KartView
 export type Snapshot = {
   code: string
   players: Player[]
@@ -50,6 +50,8 @@ export type Snapshot = {
   host?: string
   selected: GameId
   spoken: boolean
+  ready: string[]
+  sketchMode: SketchMode
   turn: number
   phase: Phase
   phaseStartedAt: number
@@ -63,7 +65,6 @@ export type Burst =
   | KartFrame
   | KartItem
   | { type: 'cheer'; id: string; emoji: (typeof cheers)[number] }
-  | { type: 'toss'; path: Throw; score: number; hits: number }
   | { type: 'ring'; ring: Ring; score: number }
 export type ServerMessage =
   | { type: 'state'; state: Snapshot; now: number }

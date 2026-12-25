@@ -428,13 +428,13 @@ describe('wire and audio contracts', () => {
   it('matches all 11 recordings and silences the choir performance', () => {
     const p = party(2)
     expect(soundtrack(p.snapshot())).toBe('/audio/lobby.mp3')
-    for (const selected of ['snow', 'doodle', 'grinch', 'sleigh', 'choir'] as const) {
+    for (const selected of ['stocking', 'sketch', 'grinch', 'sleigh', 'choir'] as const) {
       p.start(selected)
       expect(soundtrack(p.snapshot())).toBe(
         '/audio/' +
           (selected === 'choir'
             ? 'lobby'
-            : selected === 'snow' || selected === 'doodle'
+            : selected === 'stocking' || selected === 'sketch'
               ? 'action'
               : 'sneaky') +
           '.mp3',

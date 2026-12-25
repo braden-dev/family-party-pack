@@ -163,272 +163,6 @@
 .instrument-votes .prop {
   font-size: 2.24rem;
 }
-.concert {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-height: 0;
-  gap: 1.65dvh;
-}
-.concert > header {
-  justify-content: space-between;
-  gap: 1.35em;
-}
-.concert > header h2 {
-  font-size: min(3vw, 5.1dvh);
-}
-.concert .instrument-name {
-  font-size: 1.1em;
-}
-.music-stats {
-  gap: 1.4em;
-}
-.music-stats span {
-  font-size: 1em;
-  color: #c1eedb;
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-}
-.music-stats b {
-  font: 640 1.6em var(--display);
-  font-variant-numeric: tabular-nums;
-  color: var(--gold);
-}
-.music-board {
-  min-height: 0;
-  background: var(--wood);
-  box-shadow:
-    0 0.35em 0 #612a18,
-    0 0.67em 0 #061e19;
-  position: relative;
-  isolation: isolate;
-  border-radius: 2.65dvh;
-  padding: 1.45dvh;
-}
-.choir-lanes {
-  height: 100%;
-  display: grid;
-  grid-template-columns: repeat(var(--lanes), minmax(0, 1fr));
-  background-color: #0e1d2b;
-  border-radius: 1.3dvh;
-  overflow: hidden;
-  box-shadow: 0 0 0 0.22em #51281c;
-}
-.music-lane {
-  display: grid;
-  grid-template-rows: 14% 1fr;
-  min-height: 0;
-  position: relative;
-  border-right: 2px solid #b1ead12b;
-}
-.music-lane:last-child {
-  border: 0;
-}
-.lane-heading {
-  background: var(--paper), var(--lane);
-  gap: 0.65em;
-  color: #252125;
-  padding: 0.28em 0.18em;
-  min-width: 0;
-  position: relative;
-  z-index: 3;
-  box-shadow: 0 0.35em #030f1959;
-}
-.lane-heading .character,
-.lane-heading .prop {
-  height: min(6.2dvh, calc(61vw / var(--lanes)));
-  width: auto;
-}
-.lane-heading > div {
-  min-width: 0;
-  display: grid;
-  text-align: left;
-}
-.lane-heading b {
-  font: 625 min(1.2em, calc(13vw / var(--lanes))) var(--display);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lane-heading span {
-  font-weight: 950;
-  font-size: min(0.89em, calc(11vw / var(--lanes)));
-  color: #17443b;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.lane-track {
-  position: relative;
-  overflow: hidden;
-  background:
-    repeating-linear-gradient(0deg, #e8fff70c 0 2px, transparent 2px 12.4%),
-    linear-gradient(180deg, transparent 50%, color-mix(in srgb, var(--lane) 17%, transparent));
-}
-.lane-track:after {
-  position: absolute;
-  content: '';
-  left: 50%;
-  height: 100%;
-  width: 2px;
-  top: 0;
-  background: repeating-linear-gradient(to bottom, #ffffff24 0 9px, transparent 9px 18px);
-}
-.music-note {
-  visibility: hidden;
-  position: absolute;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  height: 10%;
-  width: 57%;
-  min-width: 42px;
-  max-width: 145px;
-  border-radius: 6em;
-  background: var(--paper), var(--lane);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25em;
-  box-shadow:
-    0 0.24em color-mix(in srgb, var(--lane) 60%, #5a301f),
-    0 0 1.4em color-mix(in srgb, var(--lane) 32%, transparent);
-  border: 2px solid #fff8;
-  color: #2d2520;
-  font: 670 min(1.55vw, 3dvh) var(--display);
-  z-index: 2;
-}
-.music-note span {
-  color: #3d2247;
-}
-.strike-line {
-  position: absolute;
-  top: 78%;
-  transform: translateY(-50%);
-  width: 100%;
-  height: 1.1dvh;
-  background: #ffdf6e;
-  box-shadow:
-    0 0 1.3em #ffc654,
-    inset 0 2px #fff9b3;
-  z-index: 1;
-}
-.strike-bell {
-  width: min(65%, 12dvh);
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
-  z-index: 3;
-}
-.strike-bell .handbell {
-  transform-origin: 50% 15%;
-}
-.elf-lane .strike-bell {
-  opacity: 0.64;
-}
-.ring-grade {
-  position: absolute;
-  bottom: 23%;
-  text-align: center;
-  white-space: nowrap;
-  font: 680 min(2.25vw, 4.5dvh) var(--display);
-  width: 100%;
-  opacity: 0;
-  z-index: 4;
-  color: #ffefb8;
-  -webkit-text-stroke: 0.16em #42211e;
-  paint-order: stroke fill;
-  text-shadow: 0 4px #122219;
-}
-.music-legend {
-  gap: 0.92em;
-  font: 560 1.2em var(--display);
-  color: #ecffe8;
-  margin-top: 0.35em;
-}
-.music-legend span {
-  color: var(--gold);
-}
-.jingle-flash {
-  position: absolute;
-  right: 2%;
-  top: 22%;
-  opacity: 0;
-  color: #ffde83;
-  z-index: 7;
-  font: 650 2.1em var(--display);
-  text-shadow: 0 3px #261510;
-}
-.my-bell {
-  gap: 2.8dvh;
-}
-.my-bell .kicker {
-  font-size: 1rem;
-}
-.my-bell h2 {
-  font-size: clamp(2.1rem, 5.75dvh, 3.3rem);
-}
-.ring-btn {
-  width: min(84vw, 45dvh, 390px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  flex-direction: column;
-  background: var(--paper), radial-gradient(circle at 50% 34%, #fffed3, #ffc04a 75%);
-  color: #6e321b;
-  border: 8px solid #ffe08a;
-  box-shadow:
-    inset 0 0 0 4px #ce7e2e,
-    inset 0 0.9em #fff8,
-    0 0.6em #9b5624,
-    0 1.2em #071e19a8,
-    0 0 4em #ffda5c38;
-  font-size: 1rem;
-  margin: 1dvh auto 2dvh;
-  transition:
-    box-shadow 0.08s,
-    filter 0.08s;
-  touch-action: manipulation;
-}
-.ring-btn.on-beat {
-  box-shadow:
-    inset 0 0 0 4px #fffade,
-    0 0 0 10px #9cf7de,
-    0 0 46px 14px #f6ff83bd;
-  filter: brightness(1.12);
-}
-.ring-btn .handbell {
-  width: 63%;
-  transform-origin: 50% 14%;
-}
-.ring-btn b {
-  font-size: clamp(1.7rem, 4dvh, 2.8rem);
-  font-weight: 690;
-  letter-spacing: 0.05em;
-}
-.beat-help {
-  display: grid;
-  gap: 1.1dvh;
-  width: 100%;
-}
-.beat-help h3 {
-  font-size: 1.65rem;
-}
-.beat-help p {
-  color: var(--mint);
-  font-size: 1.18rem;
-}
-.beat-count {
-  height: 13px;
-  background: #031c18;
-  border-radius: 20px;
-  overflow: hidden;
-  margin: 0 13%;
-}
-.beat-count span {
-  display: block;
-  background: var(--gold);
-  height: 100%;
-  border-radius: 20px;
-}
 .choir-rating > .prop {
   font-size: min(20dvh, 22vw);
   animation: bob 2s infinite;
@@ -439,36 +173,6 @@
 .phone .choir-rating h1 {
   font-size: 2.2rem;
 }
-@media (max-width: 860px) {
-  .music-stats {
-    gap: 0.45em;
-  }
-  .music-stats b {
-    font-size: 1.12em;
-  }
-  .music-stats span {
-    font-size: 0.82em;
-    flex-direction: column;
-  }
-  .concert > header .instrument-name {
-    font-size: 0.95em;
-  }
-  .music-legend {
-    font-size: 1em;
-  }
-  .lane-heading {
-    flex-direction: column;
-    gap: 3px;
-  }
-  .lane-heading .character,
-  .lane-heading .prop {
-    height: 4dvh;
-  }
-  .lane-heading > div {
-    text-align: center;
-  }
-}
-
 .choir-roster:has(> div:nth-child(6)) {
   gap: 0.66em 1.1em;
   font-size: 0.91em;
@@ -480,4 +184,404 @@
 }
 .choir-roster:has(> div:nth-child(6)) .player-tag {
   min-width: 0;
+}
+
+.concert {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 1.8dvh;
+  min-height: 0;
+}
+.concert > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 1fr minmax(0, 1.2fr);
+  gap: 2vw;
+  align-items: center;
+}
+.concert > header .kicker {
+  font-size: 0.84em;
+  margin-bottom: 0.35em;
+}
+.concert > header h2 {
+  font-size: min(2.75vw, 4.7dvh);
+}
+.music-stats {
+  justify-content: end;
+  gap: 1.45vw;
+  font-size: 1.13em;
+}
+.music-stats b {
+  color: var(--gold);
+  font: 650 1.5em var(--display);
+}
+.harmony-meter {
+  width: 100%;
+  --harm: #82efb1;
+}
+.harmony-meter.sour {
+  --harm: #ff857d;
+}
+.harmony-meter span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 580 min(1.85vw, 3.35dvh) var(--display);
+}
+.harmony-meter b {
+  font-size: 1.54em;
+  font-weight: 650;
+  color: var(--harm);
+}
+.harmony-meter > div {
+  background: #051b18;
+  border-radius: 10em;
+  height: 1.15em;
+  padding: 0.15em;
+  box-shadow: 0 0 0 1.5px #9abfac73;
+}
+.harmony-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--harm);
+  transition:
+    width 0.2s,
+    background 0.2s;
+  box-shadow: inset 0 2px #fff5;
+}
+.music-board {
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  margin-inline: auto;
+}
+.choir-lanes {
+  display: grid;
+  grid-template-columns: repeat(var(--lanes), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1.5dvh 0.86vw;
+  height: 100%;
+  margin: auto;
+  max-width: calc(var(--lanes) * 37vw);
+}
+.music-lane {
+  display: flex;
+  flex-direction: column;
+  border: 2px solid #92bda799;
+  background: #122734;
+  border-radius: 1.4em;
+  box-shadow: 0 0.4em #031a17;
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+}
+.lane-heading {
+  display: flex;
+  gap: 0.34em;
+  padding: 0.39em 0.6em;
+  background: var(--paper), #fcebcf;
+  color: #412818;
+  font: 620 min(1.62vw, 2.9dvh) var(--display);
+}
+.lane-heading .character {
+  width: 2.15em;
+}
+.lane-heading b {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  font-weight: 610;
+}
+.lane-heading span {
+  font: 950 0.75em var(--body);
+  background: #236e57;
+  color: #f0ffda;
+  border-radius: 4em;
+  padding: 0.22em 0.48em;
+}
+.lane-heading .struggling {
+  background: #a83341;
+  color: #fff1db;
+}
+.lane-track {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  container-type: size;
+}
+.bell-track {
+  position: relative;
+  flex: 1;
+  background:
+    linear-gradient(#050e2782, transparent 35%, transparent 77%, #030e2073),
+    repeating-linear-gradient(transparent 0 16%, #ffffff0b 16% calc(16% + 1px)),
+    linear-gradient(90deg, #0002, transparent 20% 80%, #0002),
+    color-mix(in srgb, var(--bell) 17%, #101d30);
+}
+.bell-track + .bell-track {
+  border-left: 2px solid #ffffff26;
+}
+.music-note,
+.bell-target {
+  position: absolute;
+  z-index: 2;
+  width: min(28cqw, 16cqh);
+  height: min(15cqw, 9cqh);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 1.5em;
+  background: var(--bell);
+  color: #201421;
+  font: 650 min(6cqw, 3.9cqh) var(--display);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1em;
+}
+.bell-target {
+  top: 78%;
+  outline: 2px solid var(--bell);
+  background: #101b2c;
+  color: var(--bell);
+  z-index: 1;
+  font-size: min(9cqw, 6.1cqh);
+}
+.music-note {
+  visibility: hidden;
+  border: 2px solid #fff9e8;
+  box-shadow:
+    inset 0 3px #fff6,
+    0 4px color-mix(in srgb, var(--bell) 65%, #18161b),
+    0 0 0.8em #fff2;
+}
+.music-note span {
+  font-size: 1.36em;
+}
+.music-note b {
+  font-weight: 650;
+}
+.strike-line {
+  position: absolute;
+  width: 100%;
+  top: 78%;
+  height: 5px;
+  transform: translateY(-50%);
+  background: #ffde86;
+  box-shadow:
+    0 0 0 2px #ffba33,
+    0 0 22px 5px #ffbd4b83;
+}
+.pitch-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3.5%;
+  color: var(--bell);
+  text-align: center;
+  font: 600 min(7.1cqw, 5.4cqh) var(--display);
+}
+.ring-grade {
+  position: absolute;
+  z-index: 3;
+  top: 49%;
+  width: 100%;
+  text-align: center;
+  opacity: 0;
+  color: #ffef9d;
+  font: 680 min(13cqw, 11cqh) var(--display);
+  text-shadow:
+    0 0.09em #6d3d12,
+    0 0.15em #0d1424;
+  pointer-events: none;
+}
+.ring-grade.sour {
+  color: #ff716c;
+  text-shadow:
+    0 0.09em #7e1423,
+    0 0.15em #0d1424;
+  font-size: min(20cqw, 14cqh);
+  background: #5b1328c2;
+}
+.two-rows .lane-heading {
+  padding: 0.2em 0.55em;
+  font-size: min(1.5vw, 2.35dvh);
+}
+.two-rows .lane-heading .character {
+  width: 1.75em;
+}
+.two-rows .bell-target,
+.two-rows .music-note {
+  width: 22cqw;
+  height: 15cqh;
+  font-size: min(8cqw, 8cqh);
+}
+.two-rows .pitch-name {
+  display: none;
+}
+.two-rows .ring-grade {
+  top: 38%;
+  font-size: min(13cqw, 16cqh);
+}
+.music-legend {
+  font: 570 min(1.8vw, 3.2dvh) var(--display);
+  gap: 0.8em;
+  min-height: 5.2dvh;
+}
+.music-legend span {
+  color: var(--gold);
+}
+.music-legend.cover-ears {
+  color: #ffaba4;
+}
+.music-legend .prop {
+  font-size: 1.6em;
+}
+.jingle-flash {
+  position: absolute;
+  right: 1%;
+  top: 10%;
+  opacity: 0;
+  z-index: 5;
+  color: #ffea84;
+  font: 650 2em var(--display);
+  text-shadow: 0 3px #112;
+}
+.phone.phase-song .bell-controller,
+.phone.phase-song .my-bell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: 1.8dvh;
+  min-height: 0;
+}
+.phone.phase-song .my-bell {
+  justify-content: space-evenly;
+}
+.phone.phase-song main > header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0.3em 1.2em;
+  width: 100%;
+}
+.phone.phase-song main > header .kicker {
+  grid-column: 1/-1;
+  font-size: 0.84rem;
+}
+.phone.phase-song main > header > span {
+  font: 580 1.1rem var(--display);
+  padding-bottom: 0.12em;
+  color: #ffde90;
+}
+.phone.phase-song .harmony-meter span {
+  font-size: 1rem;
+}
+.phone.phase-song .harmony-meter > div {
+  height: 0.67em;
+  padding: 0.09em;
+}
+.phone .music-board {
+  flex: 1;
+  min-height: 170px;
+  display: flex;
+}
+.phone .choir-lanes {
+  flex: 1;
+  max-width: none;
+  height: auto;
+  margin: 0;
+}
+.phone .music-note,
+.phone .bell-target {
+  width: min(25cqw, 20cqh);
+  height: min(13cqw, 10.7cqh);
+  font-size: min(6.5cqw, 5.3cqh);
+}
+.phone .bell-target {
+  font-size: min(8.7cqw, 8cqh);
+}
+.three-bells {
+  display: flex;
+  gap: 2%;
+  width: 100%;
+}
+.ring-btn {
+  color: #241930;
+  border: 3px solid color-mix(in srgb, var(--bell) 47%, white);
+  border-radius: 1.45rem;
+  flex: 1;
+  flex-direction: column;
+  font-size: clamp(1rem, 4.5vw, 1.3rem);
+  gap: 0.08em;
+  min-width: 0;
+  padding: 0.5em 0.15em;
+  background: var(--paper), linear-gradient(color-mix(in srgb, var(--bell) 62%, white), var(--bell));
+  box-shadow:
+    inset 0 4px #fff6,
+    0 0.38em color-mix(in srgb, var(--bell) 66%, #1c1723),
+    0 0.7em #091f1d;
+  transition:
+    filter 0.08s,
+    box-shadow 0.08s;
+}
+.ring-btn b {
+  font-size: 1.36em;
+  font-weight: 680;
+  line-height: 1;
+}
+.ring-btn .handbell {
+  height: clamp(60px, 11.55dvh, 110px);
+  width: 100%;
+  transform-origin: 50% 20%;
+}
+.ring-btn.on-beat {
+  filter: brightness(1.15);
+  box-shadow:
+    0 0 0 4px #ffedbc,
+    0 0 30px #ffde90b0;
+}
+.beat-help {
+  margin-top: 0.8em;
+  font-size: 1rem;
+  color: #d5f4e1;
+  text-align: center;
+}
+.single-shaker .ring-btn {
+  width: min(73vw, 37dvh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: 1.8rem;
+}
+.single-shaker .handbell {
+  height: 62%;
+}
+@media (max-height: 670px) {
+  .phone.phase-song {
+    padding-block: 10px 15px;
+    gap: 8px;
+  }
+  .phone.phase-song main > header .kicker {
+    display: none;
+  }
+  .phone.phase-song .beat-help {
+    font-size: 0.87rem;
+  }
+  .instrument-choices .handbell {
+    height: 10dvh;
+  }
+  .instrument-votes button {
+    min-height: 44px;
+  }
+  .instrument-votes .prop {
+    font-size: 1.72rem;
+  }
+  .instrument-choices button {
+    padding: 0.45em 0.2em;
+    font-size: 1rem;
+  }
 }

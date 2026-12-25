@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { avatars, cheers, keys } from '../shared/catalog'
 import { encore, songs } from '../shared/games/choir'
-import { parts, tints } from '../shared/games/snow'
 import { trackIds } from '../shared/games/kart'
 
 const index = (count: number) => z.number().int().min(0).lt(count)
@@ -27,9 +26,15 @@ const png = z
     // Restrict decoded dimensions as well as the compressed message size.
     try {
       const bytes = atob(value.slice(22))
+      const dimensions = new DataView(
+        Uint8Array.from(bytes.slice(16, 24), (c) => c.charCodeAt(0)).buffer,
+      )
+      const side = dimensions.getUint32(0)
       return (
         bytes.length < 15360 &&
-        bytes.startsWith('\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x80\x00\x00\x00\x80') &&
+        bytes.startsWith('\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') &&
+        [48, 64, 128, 256, 384].includes(side) &&
+        dimensions.getUint32(4) === side &&
         bytes.endsWith('IEND\xaeB\x60\x82')
       )
     } catch {
@@ -55,25 +60,16 @@ const commands = z.discriminatedUnion('type', [
   z.object({ type: z.literal('lobby') }),
   z.object({ type: z.literal('drawing'), png, draft: z.boolean().optional() }),
   z.object({ type: z.literal('eraseDraft') }),
-  z.object({
-    type: z.literal('throw'),
-    aim: z.number().min(-1).max(1),
-    power: z.number().min(0).max(1),
-    tap: z.boolean(),
-  }),
-  z.object({
-    type: z.literal('make'),
-    draft: z.boolean().optional(),
-    part: z.enum(parts),
-    sticker: index(8),
-    tint: index(tints.length),
-    png: png.optional(),
-  }),
-  z.object({ type: z.literal('snowVote'), index: index(100) }),
+  z.object({ type: z.literal('ready'), on: z.boolean() }),
+  z.object({ type: z.literal('sketchMode'), mode: z.enum(['bluff', 'family']) }),
+  z.object({ type: z.literal('bluff'), text: label(42), draft: z.boolean().optional() }),
+  z.object({ type: z.literal('sketchVote'), index: index(50) }),
+  z.object({ type: z.literal('heart') }),
+  z.object({ type: z.literal('decision'), choice: z.enum(['stay', 'bank']) }),
   z.object({ type: z.literal('shaker'), on: z.boolean() }),
   z.object({ type: z.literal('instrument'), vote: z.enum(encore) }),
   z.object({ type: z.literal('song'), index: index(songs.length) }),
-  z.object({ type: z.literal('ring'), at: z.number() }),
+  z.object({ type: z.literal('ring'), at: z.number(), bell: index(3) }),
   z.object({ type: z.literal('choose'), index: index(4) }),
   z.object({ type: z.literal('clue'), text: label(42) }),
   z.object({ type: z.literal('said') }),

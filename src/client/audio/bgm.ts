@@ -4,7 +4,12 @@ import { synth } from './synth'
 export function soundtrack({ phase, selected, game }: Snapshot) {
   if (phase === 'lobby') return '/audio/lobby.mp3'
   if (selected === 'choir' && phase === 'song') return null
-  if (selected === 'snow' || selected === 'doodle') return '/audio/action.mp3'
+  if (selected === 'sketch')
+    return phase === 'bluff' || phase === 'vote' ? '/audio/sneaky.mp3' : '/audio/action.mp3'
+  if (selected === 'stocking')
+    return game?.id === 'stocking' && game.warnings.length >= 2 && phase !== 'awards'
+      ? '/audio/sneaky.mp3'
+      : '/audio/action.mp3'
   if (selected === 'grinch' || selected === 'sleigh') return '/audio/sneaky.mp3'
   if (game?.id === 'kart' && (phase === 'countdown' || phase === 'racing'))
     return '/audio/kart/' + game.track + '.mp3'

@@ -1,14 +1,15 @@
 import type { GameId } from '../shared/catalog'
 import type { Award, Burst, Phase, Player } from '../shared/protocol'
 import type { ChoirState } from './games/choir'
-import type { DoodleState } from './games/doodle'
-import type { SnowState } from './games/snow'
+import type { SketchMode } from '../shared/games/sketch'
+import type { SketchState } from './games/sketch'
+import type { StockingState } from './games/stocking'
 import type { SleighState } from './games/sleigh'
 import type { GrinchState } from './games/grinch'
 import type { KartState } from './games/kart'
 
 export type Viewer = { role: 'player'; playerId: string } | { role: 'tv' }
-export type Game = ChoirState | DoodleState | SnowState | SleighState | GrinchState | KartState
+export type Game = ChoirState | SketchState | StockingState | SleighState | GrinchState | KartState
 export type Room = {
   code: string
   tvKey: string
@@ -17,6 +18,8 @@ export type Room = {
   host?: string
   selected: GameId
   spoken: boolean
+  ready: string[]
+  sketchMode: SketchMode
   phase: Phase
   turn: number
   phaseStartedAt: number
@@ -89,11 +92,12 @@ export function best<T>(
   title: string,
   measure: (s: T) => number,
   unit: string,
+  singular = unit.replace(/(ss|ch)es$|s$/, '$1'),
 ): Nomination | undefined {
   const amount = Math.max(...Object.values(stats).map(measure))
   if (!(amount > 0)) return
   const tied = Object.keys(stats).filter((id) => measure(stats[id]) === amount)
-  return { tied, title, value: `${amount} ${amount === 1 ? unit.replace(/(ss)es$|s$/, '$1') : unit}` }
+  return { tied, title, value: `${amount} ${amount === 1 ? singular : unit}` }
 }
 export function progress(ids: string[], done: (id: string) => boolean) {
   return { ready: ids.filter(done).length, needed: ids.length }
@@ -110,10 +114,10 @@ export function plurality<T extends string | number>(votes: T[]): T | undefined 
 
 // Keep a deck per room, including between games. At the end of the deck,
 // carry over just this game's earlier draws so it can't repeat a prompt.
-export function drawIndex(r: Room, game: GameId, size: number) {
+export function drawIndex(r: Room, game: GameId, size: number, keep = r.round - 1) {
   const drawn = ((r.drawn ??= {})[game] ??= [])
   const previous = drawn.at(-1)
-  if (drawn.length >= size) drawn.splice(0, size - Math.min(r.round - 1, size - 1))
+  if (drawn.length >= size) drawn.splice(0, size - Math.min(keep, size - 1))
   const pool = Array.from({ length: size }, (_, i) => i).filter(
     (i) => !drawn.includes(i) && i !== previous,
   )

@@ -16,8 +16,8 @@ Music by **Kevin MacLeod** ([incompetech.com](https://incompetech.com/)), licens
 | Scene | Recording |
 | --- | --- |
 | Home and lobby | Deck the Halls A |
-| Doodle Toss and Snowbody Knows | Deck the Halls B |
-| Sleigh Dilemmas and Grinch Undercover | Sneaky Snitch |
+| Sketch drawing and reveals, Greedy Stocking until the second warning | Deck the Halls B |
+| Sketch bluffs and voting, Greedy Stocking at two warnings, Sleigh Dilemmas and Grinch Undercover | Sneaky Snitch |
 | Evergreen Meadow | Jingle Bells |
 | Candy Cane Circuit | Pixel Peeker Polka - faster |
 | Gingerbread Village | Up on a Housetop |

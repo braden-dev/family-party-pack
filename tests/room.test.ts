@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { games, keys, validCode } from '../src/shared/catalog'
 import { parseMessage } from '../src/worker/commands'
-import { buildSnapshotFor } from '../src/worker/engine'
+import { buildSnapshotFor, deadline, expire, restoreRoom } from '../src/worker/engine'
 import { party, phone } from './party'
 
 describe('one persistent room', () => {
@@ -27,7 +27,7 @@ describe('one persistent room', () => {
       connected: true,
       isSpectator: false,
     })
-    ok({ type: 'select', game: 'snow' }, 'p3')
+    ok({ type: 'select', game: 'stocking' }, 'p3')
     ok({ type: 'start' }, 'p3')
     ok({ type: 'lobby' }, 'p3')
     expect(r.phase).toBe('lobby')
@@ -46,34 +46,61 @@ describe('one persistent room', () => {
     expect(ok({ type: 'cheer', emoji: '👏' }, watcher).burst).toBeUndefined()
     ok({ type: 'spectate', watch: false }, watcher)
     const other = join(true)
+    join()
     ok({ type: 'start' })
     ok({ type: 'next' })
     expect(send({ type: 'drawing', png: 'art' }, other).error).toBeTruthy()
     expect(send({ type: 'spectate', watch: false }, other).error).toBeTruthy()
     ok({ type: 'drawing', png: 'art' }, watcher)
-    expect(r.phase).toBe('wave')
+    expect(r.phase).toBe('draw')
   })
   it('rejects actions from an unseated phone, including game controls', () => {
     const { send } = party(1)
     for (const verb of ['start', 'lobby', 'next'] as const)
       expect(send({ type: verb }, 'p8').error).toBeTruthy()
   })
-  it('retains a player whose connection drops during the five second intro', () => {
-    const { r, ok, tick, connect } = party(1)
-    ok({ type: 'start' })
-    connect('p1', false)
-    tick()
-    expect(r.phase).toBe('sketch')
-    expect(r.grace.p1 - r.phaseStartedAt).toBe(1000)
-    connect('p1', true)
-    expect(r.grace).toEqual({})
+  it.each(keys)('keeps %s in intro indefinitely, even if everyone is ready', (game) => {
+    const p = party(3)
+    p.ok({ type: 'select', game })
+    p.ok({ type: 'start' })
+    expect(p.r.phaseEndsAt).toBeNull()
+    expect(deadline(p.r)).toBe(Infinity)
+    for (const id of p.ids) p.ok({ type: 'ready', on: true }, id)
+    expect(p.snapshot().ready).toEqual(p.ids)
+    p.ok({ type: 'ready', on: false }, 'p3')
+    expect(p.snapshot().ready).toEqual(['p1', 'p2'])
+    expect(p.send({ type: 'next' }, 'p2').error).toBeTruthy()
+    expect(expire(p.r, 1_000_000)).toBe(false)
+    expect(p.r.phase).toBe('intro')
+    p.ok({ type: 'next' }, 'p1', 1_001_000)
+    expect(p.r.game?.id).toBe(game)
+    expect(p.snapshot().ready).toEqual([])
+    expect(p.send({ type: 'ready', on: true }, 'p2').error).toBeTruthy()
+    p.ok({ type: 'lobby' })
+    expect(p.snapshot().ready).toEqual([])
+  })
+  it('can expire a Wi-Fi lease while the guide stays open and recover from legacy room data', () => {
+    const p = party(3)
+    p.ok({ type: 'start' })
+    p.connect('p3', false)
+    p.grace()
+    expect(p.r.phase).toBe('intro')
+    expect(deadline(p.r)).toBe(Infinity)
+    p.r.phaseEndsAt = 5000
+    restoreRoom(p.r, 8000)
+    expect(p.r.phaseEndsAt).toBeNull()
+    Object.assign(p.r, { selected: 'retired' })
+    restoreRoom(p.r, 9000)
+    expect(p.r.selected).toBe('sketch')
+    expect(p.r.phase).toBe('lobby')
+    expect(p.r.players.length).toBe(3)
   })
   it.each(keys)(
     'finishes %s on timers alone, survives storage cloning and replays without rejoining',
     (game) => {
       const { r, start, tick, ok, snapshot } = party(Math.max(games[game].min, 3))
       start(game)
-      for (let i = 0; i < 50 && r.phase !== 'awards'; i++) {
+      for (let i = 0; i < 150 && r.phase !== 'awards'; i++) {
         expect(buildSnapshotFor(structuredClone(r), phone('p2'))).toEqual(snapshot('p2'))
         tick()
       }
@@ -94,6 +121,26 @@ describe('wire validation', () => {
     expect(validCode('A7HZ')).toBe(true)
     for (const code of ['O0IL', '1234', 'abcd', 'A78', 'ABCDE']) expect(validCode(code)).toBe(false)
   })
+  it('accepts only supported square SketchPad dimensions within the image budget', () => {
+    const drawing = (width: number, height = width, size = 0) => {
+      const header = new DataView(new ArrayBuffer(8))
+      header.setUint32(0, width)
+      header.setUint32(4, height)
+      // Only the signature, bounds and trailer are read by the room.
+      const body =
+        '\x89PNG\r\n\x1a\n\0\0\0\rIHDR' +
+        String.fromCharCode(...new Uint8Array(header.buffer)) +
+        'x'.repeat(size) +
+        'IEND\xaeB\x60\x82'
+      return parseMessage(
+        JSON.stringify({ type: 'drawing', turn: 5, png: 'data:image/png;base64,' + btoa(body) }),
+      )
+    }
+    for (const width of [48, 64, 128, 256, 384]) expect(drawing(width)).not.toBeNull()
+    expect(drawing(65536)).toBeNull()
+    expect(drawing(128, 384)).toBeNull()
+    expect(drawing(384, 384, 15360)).toBeNull()
+  })
   it('bounds names, artwork, input values, stale frames and unsupported actions', () => {
     for (const input of [
       'bad',
@@ -103,7 +150,11 @@ describe('wire validation', () => {
       ...[
         { type: 'start' },
         { type: 'claim', turn: 1 },
-        { type: 'throw', turn: 1, tap: false, aim: 5, power: 0 },
+        { type: 'decision', turn: 1, choice: 'both' },
+        { type: 'bluff', turn: 1, text: 'a'.repeat(43) },
+        { type: 'ring', turn: 1, at: 123 },
+        { type: 'ring', turn: 1, at: 123, bell: 3 },
+        { type: 'sketchVote', turn: 1, index: -1 },
         { type: 'drawing', png: 'data:image/svg+xml;base64,abc', turn: 2 },
         { type: 'drawing', png: 'data:image/png;base64,aaa', turn: 2 },
         { type: 'join', name: 'x'.repeat(121), avatar: 1, isSpectator: false },
@@ -142,7 +193,6 @@ it('updates a name and portrait on the same seat, leaving hosts and other names 
   expect(send(edit, 'p2').error).toBeTruthy()
 })
 it.each([
-  ['snow', 6],
   ['sleigh', 32],
   ['grinch', 6],
   ['choir', 4],

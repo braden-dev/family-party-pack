@@ -105,28 +105,38 @@ try {
   guest.send({ type: 'cheer', emoji: '👏' })
   await cheer
   console.log('PASS TV and player WebSockets, private host remote, roster and live cheers')
-  const selected = tv.wait((d) => d.type === 'state' && d.state.selected === 'doodle', 'selection')
-  guest.send({ type: 'select', game: 'doodle' })
+  const selected = tv.wait((d) => d.type === 'state' && d.state.selected === 'stocking', 'selection')
+  guest.send({ type: 'select', game: 'stocking' })
   await selected
   const start = Promise.all([tv.until('intro'), guest.until('intro')])
   tv.send({ type: 'start' })
   await start
-  const alarm = Promise.all([tv.until('sketch'), guest.until('sketch')])
-  await alarm
-  const wave = Promise.all([tv.until('wave'), guest.until('wave')])
+  assert.equal(tv.state().phaseEndsAt, null)
+  await new Promise((resolve) => setTimeout(resolve, 5300))
+  assert.equal(guest.state().phase, 'intro')
+  const pulling = Promise.all([tv.until('pull'), guest.until('pull')])
   guest.send({ type: 'next' })
-  await wave
-  const toss = tv.wait((d) => d.type === 'toss', 'doodle flight')
-  guest.send({ type: 'throw', tap: true, aim: 0, power: 0.7 })
-  const event = await toss
-  assert.equal(event.path.id, guest.state().me)
-  console.log('PASS real 5-second Durable Object alarm, host skip and toss event')
+  await pulling
+  const { phaseStartedAt, phaseEndsAt } = tv.state()
+  assert.equal(phaseEndsAt - phaseStartedAt, 2500)
+  // No pings or commands between the pull and the decision. The Durable
+  // Object alarm must wake the room and advance the round unassisted.
+  await Promise.all([tv.until('decision'), guest.until('decision')])
+  assert(tv.state().phaseStartedAt >= phaseEndsAt)
+  const stash = guest.state().game.runners[guest.state().me].roundStash
+  assert(stash > 0)
+  await new Promise((resolve) => setTimeout(resolve, 760))
+  const wrap = Promise.all([tv.until('wrap'), guest.until('wrap')])
+  guest.send({ type: 'decision', choice: 'bank' })
+  await wrap
+  assert.equal(tv.state().players[0].score, stash + 40)
+  console.log('PASS manual intro, real 2.5-second Durable Object alarm and a lone bank')
   const away = tv.wait((d) => d.type === 'state' && !d.state.players[0].connected, 'departure')
   await closed(guest.socket)
   await away
   const returned = join(token)
-  await returned.until('wave')
-  assert.equal(returned.state().players[0].score, event.score)
+  await returned.until('wrap')
+  assert.equal(returned.state().players[0].score, stash + 40)
   assert.equal(returned.state().me, guest.state().me)
   assert.equal(returned.state().players.length, 1)
   const back = tv.until('lobby')

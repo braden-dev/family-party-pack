@@ -20,19 +20,19 @@ For a LAN rehearsal, use `npm run dev -- --ip 0.0.0.0 --port 8787` on a trusted 
 1. Choose **Host on TV** on the laptop connected to the TV. Keep this browser open. Set the volume with the speaker controls. The music button toggles the [background recordings](MUSIC.md) independently. The music pauses during handbell performances.
 2. Scan the QR with a phone or enter the four characters from the TV. Tap a pal and join. The name is optional. **Watch & cheer** works without a player assignment.
 3. The first phone gets **Host Remote**. The TV can pass it to any connected guest by clicking their avatar in **Party crew**. Tap your own name or portrait in the phone lobby to edit it.
-4. Choose a game and start. The TV shows a five-second visual guide. The host can skip phases, move to the next round, play again, or take everyone back to the shelf. During a game, click the corner code to enlarge the invitation.
+4. Choose a game and start. The guide stays up while you explain the rules. Guests tap **👍 I'm Ready!** to check in. Either host can start with **Got it — Let's Play! ▶**. On the TV you can also press Enter or Space. The host can skip phases, move to the next round, play again, or take everyone back to the shelf. During a game, click the corner code to enlarge the invitation.
 5. Keep using the same browser to resume a seat. Reopening the invite or using **Rejoin** restores its score and private role. A separate browser profile is a separate seat.
 
 | Game | Minimum | What happens |
 | --- | --- | --- |
-| Doodle Toss | 1 | Draw or stamp, then flick through three 40-second challenges. A tap aims for you. Flicks are faster and worth double. Open the tree at the end to save a PNG. |
-| Snowbody Knows | 1 | Make one to three parts with stickers or ink. Two rounds mix six possible themes. A larger assignment gives the workshop 50 seconds. A one-part build gets 35 seconds. Vote for the funniest of at least four snowmen. |
-| The Terrible Bell Choir | 1 | Pick a melody lane or a shaker. The host can choose a song during setup. The room votes for the encore instrument. A Ghost Elf covers missing and idle musicians. See [the bell book](MUSIC.md) for the four historical scores. |
+| Sketch & Bluff | 2 | Pick Drawful Bluff or Family Picture on the guide. Everyone gets 45 seconds to draw. Up to six pictures go on show. Guess the real title for 100 points or earn 100 for each player fooled. Artists earn 50 per correct guess. Send hearts during the reveal and save the whole gallery on the TV. |
+| Greedy Stocking | 1 | Share gifts over five rounds. Bank to keep your stash plus a share of floor loot. A lone runner gets 40 extra. Staying in risks everything in your hands when a trap repeats. A missed decision counts as staying. |
+| The Terrible Bell Choir | 1 | Match the three shapes when they reach the gold line on the TV or phone. Each bell shows its next pitch. Only a human strike makes a sound. Misses and clanks drop Harmony. Kid Mode offers one easy shaker. Vote on an instrument for the encore. See [the bell book](MUSIC.md) for the four scores. |
 | Sleigh Dilemmas | 2 | One Hot Seat turn per starting player, up to eight. Everyone can change their pick until the last player answers. Family guesses appear for four seconds before the truth flips. |
 | Grinch Undercover | 2 for practice, 3+ recommended | Select typed or spoken clues on the shelf. Seven or more players get two bluffers. Early votes leave 30 seconds to debate before the final countdown. The host can extend the 75-second timer or skip ahead. A pending clue or steal sends automatically near the deadline. Only the verdict and awards identify the secret publicly. |
 | Sleigh Kart Grand Prix | 1 | Race a four-track Candy Cane or North Star Cup, or pick any one of eight tracks. Choose two or three laps. Optional bots fill the grid to six. |
 
-Guests can join during play. A new arrival can start tossing, enter a workshop, vote for a snowman or join a song as a shaker. Fixed-role games seat new arrivals at the next round. Switch between playing and watching in the lobby. The room remembers drawn themes, songs, prompts and boards across replays.
+Guests can cheer during play. Players join the next Stocking round, Choir setup or race grid. A new Sketch game deals fresh prompts to the whole crew. Switch between playing and watching in the lobby. The room remembers songs, prompts and boards across replays.
 
 ## Race a sleigh
 
@@ -65,10 +65,10 @@ npm run test:kart-load
 npm run test:recovery
 ```
 
-- `smoke` creates an actual room, checks all SPA paths, opens TV and phone sockets, waits for a real alarm, launches a doodle and verifies score restoration.
-- `playtest` decodes the on-screen QR code and runs four separate phone sessions and a TV through the first five games. It checks the soundtracks and choir silence, the tree download, private roles and both clue modes. Set `PARTY_DEADLINES=1` to wait for real clue, discussion and steal deadlines.
-- `test:resilience` checks sketch autosaves, sticker and freehand recovery, small phone controls, a short reconnect and a longer dropout.
-- `test:family` uses a couch host, seven more players and a spectator at 1280 × 720. It checks two-bluffer privacy, the offline steal, framing and a burst of concurrent flicks.
+- `smoke` creates a room, checks all SPA paths, opens TV and phone sockets, waits on the manual guide, and verifies a real pull alarm, safe bank and score restoration.
+- `playtest` decodes the QR code and uses four phones and a TV. It plays both Sketch modes, saves the PNG, plays five Stocking rounds with a natural bust, and checks silent Choir misses, clanks and pitched hits. It also tests private roles and both clue modes. Set `PARTY_DEADLINES=1` to check a full silent encore and wait for real clue, discussion and steal deadlines.
+- `test:resilience` checks drawing and bluff recovery, both autosave deadlines, small phone controls, a short reconnect and a longer dropout.
+- `test:family` checks two-bluffer privacy, an offline steal, simultaneous bluffs and the ten-player vault at 1280 × 720. It checks the Choir stage with one, two, eight and ten players and a 375 × 553 controller.
 - `test:kart` uses Chrome, a TV and two landscape phones. It exercises WebGL, the cameras, music crossfades, touch, keyboard, live poses, items, assists and the awards. Set `KART_ALL=1` for all eight tracks. Set `KART_FULL=1` for a real-time four-race cup, a mid-race join and reconnect, and a three-lap single race. On Linux the test enables Vulkan automatically when `/dev/nvidia0` is present. Use `KART_GPU=vulkan` for other Vulkan devices or `KART_GPU=software` for SwiftShader.
 - `test:kart-load` drives six simulated phones at 20 poses and 20 pings per second each for five seconds. It checks every driver’s final position on all eight sockets, including a TV and a spectator, and checks the size and frequency of the broadcast frames.
 - `test:recovery` runs its own isolated local Wrangler process on an unused port with disposable SQLite storage. It restarts that process during three games to verify the host, score, artwork, private roles, unrevealed clues and live race checkpoint survive. This command can run independently after the build.
@@ -88,4 +88,4 @@ The release command is `npm run deploy` from an authenticated Wrangler environme
 
 The invite code is for sharing with a trusted group. Up to 48 seats and 96 concurrent sockets are accepted per room. Public seat IDs are separate from private reconnect tokens. The TV authenticates with a room-scoped HttpOnly cookie. Avoid sharing browser storage or raw socket URLs. Use the invite link from the TV. As in a physical party game, anyone with the code can join. Guests should keep role screens private.
 
-All fonts, QR generation and illustrations run locally. The original character art, painted canvas scenes and sticker sets are in the client. The build packages selected Google Noto vector props for cards and reactions. See [asset credits](public/licenses/NOTICE.txt).
+All fonts, QR generation and illustrations run locally. The original character art and game illustrations are in the client. The build packages selected Google Noto vector props for cards and reactions. See [asset credits](public/licenses/NOTICE.txt).

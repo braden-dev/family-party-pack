@@ -1,6 +1,8 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { prompts } from './src/shared/games/sketch.ts'
+import { gifts } from './src/shared/games/stocking.ts'
 import { dilemmas } from './src/shared/games/sleigh.ts'
 import { games, cheers } from './src/shared/catalog.ts'
 import { propKey, extraProps } from './src/shared/props.ts'
@@ -20,6 +22,8 @@ function props(): Plugin {
       const all = [
         ...dilemmas.flatMap((d) => d.choices.map((c) => c.icon)),
         ...Object.values(games).flatMap((g) => g.icons),
+        ...prompts.flatMap((p) => p.icons ?? []),
+        ...Object.values(gifts).map((g) => g.icon),
         ...cheers,
         ...extraProps,
       ]

@@ -35,8 +35,6 @@ async function add(code, name, avatar, isSpectator) {
   const ws = new WebSocket(url, { origin })
   const guest = {
     ws,
-    flicks: 0,
-    hits: 0,
     send: (msg) => ws.send(JSON.stringify({ turn: guest.state?.turn, ...msg })),
   }
   remotes.push(guest)
@@ -45,10 +43,6 @@ async function add(code, name, avatar, isSpectator) {
     const msg = JSON.parse(raw)
     if (msg.type === 'error') errors.push(msg.message)
     if (msg.type === 'state') guest.state = msg.state
-    if (msg.type === 'toss') {
-      guest.flicks++
-      guest.hits = msg.hits
-    }
   })
   const timer = setInterval(() => {
     if (ws.readyState === WebSocket.OPEN) guest.send({ type: 'ping', sent: Date.now() })
@@ -71,7 +65,7 @@ async function shot(name, selectors = []) {
   console.log(name, result)
   await tv.screenshot({ path: out + '/family-' + name + '.png' })
   for (const [selector, { x, y }] of Object.entries(result)) {
-    if (['.stage-cards', '.doodle-pins'].includes(selector)) continue // paper corners have a slight tilt
+    if (selector === '.stage-cards') continue // paper corners have a slight tilt
     if (x > 5 || y > 5) errors.push(name + ' ' + selector + ' overflows')
   }
 }
@@ -81,11 +75,15 @@ const skip = async () => {
 }
 async function start(id, phase) {
   await click(phone, 'Host Remote')
-  await phone.locator('.row-' + id).click()
-  await phone.locator('.row-' + id + '[aria-pressed=true]').waitFor()
+  await phone.locator('button.row-' + id).click()
+  await phone.locator('button.row-' + id + '[aria-pressed=true]').waitFor()
   await click(phone, 'Start game')
   await tv.locator('.intro').waitFor()
-  await skip()
+  if (id === 'choir' && (await tv.locator('.ready-crew > span').count()) === 10) {
+    await shot('intro-10', ['.intro', '.ready-crew'])
+    assert.equal(await tv.locator('.timer').count(), 0)
+  }
+  await click(phone, "Got it — Let's Play! ▶")
   await until(() => remotes.every((g) => g.state.phase === phase))
 }
 async function shelf() {
@@ -196,34 +194,71 @@ try {
   await delay(2200)
   await shot('choir', ['.concert'])
   await shelf()
-  await start('snow', 'build')
-  await skip()
-  await tv.locator('.runway').waitFor()
-  await skip()
-  await tv.locator('.tv-contest').waitFor()
-  await shot('snow', ['.tv-contest', '.contestants'])
+  await start('stocking', 'pull')
+  await until(() => guest.state.phase === 'decision')
+  await shot('stocking', ['.stock-stage', '.vault-board'])
   await shelf()
   await start('sleigh', 'pick')
   assert.equal(guest.state.rounds, 8)
   await shot('sleigh', ['.stage-cards'])
   await shelf()
-  await start('doodle', 'sketch')
-  await shot('sketch', ['.doodle-pins'])
+  await start('sketch', 'draw')
+  await shot('sketch', ['.art-studio'])
+  assert.equal(guest.state.game.prompt, undefined)
+  assert.equal(new Set(remotes.filter((g) => g !== guest).map((g) => g.state.game.prompt.title)).size, 7)
+  await phone.locator('.canvas-paper canvas').tap()
+  await click(phone, 'Done')
   await skip()
-  await until(() => remotes.every((g) => g.state.phase === 'wave'))
-  const players = remotes.filter((g) => g !== guest)
-  for (let round = 0; round < 11; round++) {
-    for (const [i, g] of players.entries())
-      g.send({ type: 'throw', aim: (i - 3) * 0.18, power: 0.33 + 0.14 * (round % 4), tap: false })
-    await delay(284)
-  }
-  await shot('wave', ['.score-strip'])
-  console.log('Spectator received', guest.flicks, 'tosses, including', guest.hits, 'hits')
-  assert(guest.flicks >= 61)
-  assert(guest.hits >= 19)
+  await until(() => guest.state.phase === 'bluff')
+  for (const [i, g] of remotes.filter((g) => g !== guest).entries())
+    g.send({ type: 'bluff', text: 'Penguin number ' + i + ' loves gingerbread' })
+  await until(() => guest.state.phase === 'vote')
+  await shot('vote', ['.sketch-choices'])
+  assert.equal(guest.state.game.options.length, 8)
   await shelf()
+  console.log('PASS 8-player tour, private drawing prompts, seven bluffs and TV frame')
+  await add(code, 'Rudolph Junior', 9, false)
+  await add(code, 'Aunt Sugarplum', 11, false)
+  await start('sketch', 'draw')
+  await phone.locator('.canvas-paper canvas').tap()
+  await click(phone, 'Done')
+  await skip()
+  await until(() => guest.state.phase === 'bluff')
+  for (const [i, g] of remotes.filter((g) => g !== guest).entries())
+    g.send({ type: 'bluff', text: 'Grandma wrestling the Christmas turkey #' + (i + 1) })
+  await until(() => guest.state.phase === 'vote')
+  await shot('vote-10', ['.sketch-choices'])
+  assert.equal(guest.state.game.options.length, 10)
+  await shelf()
+  await start('stocking', 'pull')
+  await until(() => guest.state.phase === 'decision')
+  assert.equal(await tv.locator('.vault-board > div > div').count(), 10)
+  await shot('stocking-10', ['.stock-stage', '.vault-board > div'])
+  await shelf()
+  const singers = remotes.filter((g) => g !== guest)
+  await phone.setViewportSize({ width: 375, height: 553 })
+  for (const count of [10, 2, 1]) {
+    for (const g of singers.slice(count - 1)) {
+      if (!g.state.players.find((p) => p.id === g.state.me).isSpectator)
+        g.send({ type: 'spectate', watch: true })
+    }
+    await until(() => guest.state.players.filter((p) => p.connected && !p.isSpectator).length === count)
+    await start('choir', 'setup')
+    await shot('choir-setup-' + count, ['.choir-roster'])
+    await skip()
+    await tv.locator('.concert').waitFor()
+    await delay(2100)
+    await shot('choir-' + count, ['.concert', '.music-board'])
+    assert.equal(await tv.locator('.bell-track').count(), 3 * count)
+    assert.equal(await tv.locator('.music-board.two-rows').count(), Number(count > 5))
+    assert.equal(await phone.locator('.bell-track').count(), 3)
+    const keys = await phone.locator('.three-bells').boundingBox()
+    assert(keys && keys.y + keys.height < 553, 'Bells must fit on compact phone')
+    if (count === 1) await phone.screenshot({ path: out + '/choir3-solo-compact.png' })
+    await shelf()
+  }
   assert.deepEqual(errors, [])
-  console.log('PASS 8-player tour, 77 flicks, lobby continuity and TV frame')
+  console.log('PASS 10-player stocking, 1/2/8/10-player TV concerts and 375×553 phone bells')
 } finally {
   for (const g of remotes) g.ws.close()
   await browser.close()

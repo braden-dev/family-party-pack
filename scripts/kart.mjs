@@ -305,7 +305,7 @@ async function setup(tv, host) {
   await tv.locator('.row-kart[aria-pressed=true]').waitFor()
   await tv.locator('.start').click()
   await phase(tv, 'intro')
-  await click(tv, 'Skip')
+  await click(tv, "Got it — Let's Play! ▶")
   await phase(host, 'setup')
 }
 const tv = await client('TV', 1440, 810)

@@ -2,18 +2,20 @@ import { clamp } from '../../shared/catalog'
 import {
   assignLanes,
   chart,
-  countsForFamily,
   encore,
   highway,
+  hitWindow,
+  latePacket,
+  performanceAt,
+  recordRing,
   songs,
   type ChoirView,
   type Encore,
-  type Grade,
+  type Ring,
 } from '../../shared/games/choir'
 import type { Player } from '../../shared/protocol'
 import type { Command } from '../commands'
 import {
-  active,
   present,
   best,
   drawIndex,
@@ -29,74 +31,52 @@ import {
 
 export type ChoirState = Omit<ChoirView, 'myVote'> & {
   votes: Record<string, Encore>
-  stats: Record<string, { perfect: number; clangs: number; shakes: number; last: number }>
-  lastHit: number
+  stats: Record<string, { perfect: number; clanks: number; shakes: number; last: number }>
 }
 export function begin(r: Room, now: number, prev?: ChoirState) {
-  const song = drawIndex(r, 'choir', songs.length),
-    shakers = prev?.shakers ?? []
-  const lanes = assignLanes(
-    song,
-    present(r).filter((id) => !shakers.includes(id)),
-  )
   r.game = {
     id: 'choir',
-    song,
-    absences: {},
+    song: drawIndex(r, 'choir', songs.length),
     instrument: 'bells',
-    shakers,
-    lanes,
+    shakers: prev?.shakers ?? [],
+    lanes: [],
     stats: prev?.stats ?? {},
     votes: {},
     hits: [],
-    streak: 0,
+    clanks: {},
     best: prev?.best ?? 0,
-    lastHit: -1,
     performed: prev?.performed ?? 0,
     possible: prev?.possible ?? 0,
   }
   phase(r, 'setup', now, 15)
+  rosterChanged(r, r.game)
 }
-export function rosterChanged(r: Room, g: ChoirState, now: number) {
-  const ids = r.phase === 'setup' ? present(r) : active(r)
-  if (r.phase === 'setup') {
-    g.lanes = assignLanes(
-      g.song,
-      ids.filter((id) => !g.shakers.includes(id)),
-    )
-  } else if (r.phase === 'song') {
-    const elapsed = now - r.phaseStartedAt
-    for (const { id } of g.lanes) {
-      const spans = (g.absences[id] ??= [])
-      const last = spans.at(-1)
-      if (!ids.includes(id) && (!last || last.until !== undefined)) spans.push({ from: elapsed })
-      if (ids.includes(id) && last && last.until === undefined) last.until = elapsed
-    }
-    // Keep existing lanes fixed through disconnects. A new arrival can
-    // immediately jingle without moving anyone else's upcoming notes.
-    for (const id of ids)
-      if (!g.lanes.some((l) => l.id === id) && !g.shakers.includes(id)) g.shakers.push(id)
-  }
+export function rosterChanged(r: Room, g: ChoirState) {
+  // Lock lanes for the whole performance, including through reconnects.
+  if (r.phase !== 'setup') return
+  const ids = present(r)
+  const bells = ids.filter((id) => !g.shakers.includes(id))
+  // An all-kid group can still play the melody, one timed shake at a time.
+  g.lanes = assignLanes(g.song, bells.length ? bells : ids)
 }
 export function view(g: ChoirState, id?: string): ChoirView {
+  const { song, instrument, lanes, shakers, hits, clanks, best, performed, possible } = g
   return {
     id: 'choir',
-    song: g.song,
-    instrument: g.instrument,
-    lanes: g.lanes,
-    shakers: g.shakers,
-    absences: g.absences,
+    song,
+    instrument,
+    lanes,
+    shakers,
+    hits,
+    clanks,
+    best,
+    performed,
+    possible,
     myVote: id ? g.votes[id] : undefined,
-    hits: g.hits,
-    streak: g.streak,
-    best: g.best,
-    performed: g.performed,
-    possible: g.possible,
   }
 }
 export function changeSong(r: Room, g: ChoirState, index: number) {
   g.song = index
-  // An explicit host choice takes precedence over the rotation.
   const history = r.drawn?.choir
   if (history) {
     history.pop()
@@ -104,20 +84,17 @@ export function changeSong(r: Room, g: ChoirState, index: number) {
     if (existing >= 0) history.splice(existing, 1)
     history.push(index)
   }
-  rosterChanged(r, g, r.phaseStartedAt)
+  rosterChanged(r, g)
 }
 export function next(r: Room, g: ChoirState, now: number) {
   if (r.phase === 'setup') {
     if (r.round === 2) g.instrument = plurality(Object.values(g.votes)) ?? shuffle(encore)[0]
-    rosterChanged(r, g, r.phaseStartedAt)
-    phase(r, 'song', now, chart(g.song, g.instrument).duration / 1000)
+    rosterChanged(r, g)
+    phase(r, 'song', now, chart(g.song, g.instrument, g.lanes.length).duration / 1000)
   } else if (r.phase === 'song') {
-    const notes = highway(g),
-      hits = new Set(g.hits)
-    g.possible += notes.filter(
-      (n) => n.at < now - r.phaseStartedAt + 300 && countsForFamily(g, notes, n, hits),
-    ).length
-    g.performed += g.hits.length
+    const result = performanceAt(g, highway(g), now - r.phaseStartedAt)
+    g.possible += result.possible
+    g.performed += result.performed
     phase(r, 'rating', now, 7)
   } else if (r.round === 1) {
     r.round++
@@ -125,7 +102,7 @@ export function next(r: Room, g: ChoirState, now: number) {
   } else {
     finish(r, now, [
       best(g.stats, 'Golden Timing', (s) => s.perfect, 'perfect'),
-      best(g.stats, 'Enthusiastic Clanger', (s) => s.clangs, 'clangs'),
+      best(g.stats, 'Enthusiastic Clanker', (s) => s.clanks, 'clanks'),
       best(g.stats, 'Sleigh Bell MVP', (s) => s.shakes, 'jingles'),
     ])
   }
@@ -136,7 +113,7 @@ export function play(r: Room, g: ChoirState, p: Player, c: Command, now: number)
     if (c.type === 'shaker') {
       g.shakers = g.shakers.filter((s) => s !== id)
       if (c.on) g.shakers.push(id)
-      rosterChanged(r, g, r.phaseStartedAt)
+      rosterChanged(r, g)
       return {}
     }
     if (c.type === 'instrument' && r.round === 2) {
@@ -145,58 +122,43 @@ export function play(r: Room, g: ChoirState, p: Player, c: Command, now: number)
     }
   }
   if (r.phase !== 'song' || c.type !== 'ring') return fail('Ring when the music starts!')
-  const stats = (g.stats[id] ??= { perfect: 0, clangs: 0, shakes: 0, last: -1000 })
   const shaker = g.shakers.includes(id)
-  if (now - stats.last < (shaker ? 240 : 110)) return { ignore: true }
+  if (!shaker && !g.lanes.some((l) => l.id === id)) return fail('Join at the next setup!')
+  const stats = (g.stats[id] ??= { perfect: 0, clanks: 0, shakes: 0, last: -1000 })
+  if (now - stats.last < (shaker ? 235 : 100)) return { ignore: true }
   stats.last = now
-  let grade: Grade = 'Jingle!',
-    pitch = 0,
-    index: number | undefined,
-    score = 2
-  if (shaker) {
-    stats.shakes++
-  } else {
-    const events = highway(g)
-    // The phone clock is aligned using a ping round trip. Bound the correction
-    // so a forged timestamp cannot replay earlier notes or reach future ones.
-    const elapsed = clamp(c.at, now - 220, now + 45) - r.phaseStartedAt
-    const hit = new Set(g.hits)
-    const mine = events.filter((n) => n.owner === id && !hit.has(n.index))
-    const offset = (n: { at: number }) => Math.abs(elapsed - n.at)
-    const closest = mine.reduce<(typeof mine)[number] | undefined>(
-      (a, b) => (!a || offset(b) < offset(a) ? b : a),
-      undefined,
+  // Phone time is ping-synchronized. Do not accept a late packet after
+  // clients have declared the note a miss, or a replay of an earlier hit.
+  const elapsed = clamp(c.at, now - latePacket, now + 45) - r.phaseStartedAt
+  const notes = highway(g)
+  const offset = (note: { at: number }) => Math.abs(note.at - elapsed)
+  const target = notes
+    .filter(
+      (n) =>
+        n.owner === id &&
+        (shaker || n.bell === c.bell) &&
+        !g.hits.includes(n.index) &&
+        offset(n) <= hitWindow,
     )
-    if (closest && offset(closest) <= 240) {
-      pitch = closest.pitch
-      index = closest.index
-      const perfect = offset(closest) <= 105
-      grade = perfect ? 'Perfect!' : 'Good!'
-      if (perfect) stats.perfect++
-      score = perfect ? 25 : 15
-      if (
-        events
-          .slice(g.lastHit + 1, index)
-          .some((n) => !hit.has(n.index) && countsForFamily(g, events, n, hit))
-      )
-        g.streak = 0
-      g.lastHit = Math.max(g.lastHit, index)
-      g.hits.push(index)
-      g.streak++
-      g.best = Math.max(g.best, g.streak)
-    } else {
-      grade = 'Clang!'
-      pitch = g.lanes.find((l) => l.id === id)?.pitches[0] ?? 60
-      score = 0
-      stats.clangs++
-    }
+    .sort((a, b) => offset(a) - offset(b))[0]
+  const ring: Ring = { id, bell: c.bell, grade: 'CLANK!', pitch: 0, points: 0, best: g.best }
+  if (target) {
+    const perfect = offset(target) <= 85
+    ring.grade = perfect ? 'PERFECT!' : 'GOOD!'
+    ring.pitch = target.pitch
+    ring.index = target.index
+    ring.points = perfect ? 25 : 15
+    if (perfect) stats.perfect++
+  } else if (shaker) {
+    ring.grade = 'JINGLE!'
+    ring.points = 1
+    stats.shakes++
+  } else stats.clanks++
+  recordRing(g, ring)
+  if (target) {
+    g.best = Math.max(g.best, performanceAt(g, notes, now - r.phaseStartedAt).streak)
+    ring.best = g.best
   }
-  points(r, id, score)
-  return {
-    burst: {
-      type: 'ring',
-      ring: { id, pitch, index, grade, points: score, streak: g.streak },
-      score: p.score,
-    },
-  }
+  points(r, id, ring.points)
+  return { burst: { type: 'ring', ring, score: p.score } }
 }

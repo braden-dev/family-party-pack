@@ -1,4 +1,4 @@
-import { avatars, games } from '../shared/catalog'
+import { avatars, games, keys } from '../shared/catalog'
 import type { Command, GameView, Player, Snapshot } from '../shared/protocol'
 import {
   active,
@@ -12,8 +12,8 @@ import {
   type Room,
   type Viewer,
 } from './state'
-import * as doodle from './games/doodle'
-import * as snow from './games/snow'
+import * as sketch from './games/sketch'
+import * as stocking from './games/stocking'
 import * as choir from './games/choir'
 import * as sleigh from './games/sleigh'
 import * as grinch from './games/grinch'
@@ -25,8 +25,10 @@ export function createRoom(code: string, tvKey: string, now = Date.now()): Room 
     tvKey,
     credentials: {},
     players: [],
-    selected: 'doodle',
+    selected: 'sketch',
     spoken: false,
+    ready: [],
+    sketchMode: 'bluff',
     phase: 'lobby',
     turn: 1,
     phaseStartedAt: now,
@@ -42,10 +44,10 @@ export function createRoom(code: string, tvKey: string, now = Date.now()): Room 
 function gameView(r: Room, id?: string): GameView | undefined {
   const g = r.game
   switch (g?.id) {
-    case 'doodle':
-      return doodle.view(r, g, id)
-    case 'snow':
-      return snow.view(r, g, id)
+    case 'sketch':
+      return sketch.view(r, g, id)
+    case 'stocking':
+      return stocking.view(r, g, id)
     case 'choir':
       return choir.view(g, id)
     case 'sleigh':
@@ -67,6 +69,8 @@ export function buildSnapshotFor(r: Room, viewer: Viewer): Snapshot {
     host: r.host,
     selected: r.selected,
     spoken: r.spoken,
+    ready: r.ready,
+    sketchMode: r.sketchMode,
     turn: r.turn,
     phase: r.phase,
     phaseStartedAt: r.phaseStartedAt,
@@ -86,18 +90,24 @@ export function advance(r: Room, now: number) {
       lobby(r, now)
       return
     }
+    r.ready = []
     r.round = 1
-    r.rounds = { doodle: 3, snow: 2, choir: 2, sleigh: Math.min(8, count), grinch: 2, kart: 4 }[
-      r.selected
-    ]
-    return { doodle, snow, choir, sleigh, grinch, kart }[r.selected].begin(r, now)
+    r.rounds = {
+      sketch: Math.min(count, 6),
+      stocking: 5,
+      choir: 2,
+      sleigh: Math.min(8, count),
+      grinch: 2,
+      kart: 4,
+    }[r.selected]
+    return { sketch, stocking, choir, sleigh, grinch, kart }[r.selected].begin(r, now)
   }
   const g = r.game
   switch (g?.id) {
-    case 'doodle':
-      return doodle.next(r, g, now)
-    case 'snow':
-      return snow.next(r, g, now)
+    case 'sketch':
+      return sketch.next(r, g, now)
+    case 'stocking':
+      return stocking.next(r, g, now)
     case 'choir':
       return choir.next(r, g, now)
     case 'sleigh':
@@ -119,18 +129,9 @@ export function expire(r: Room, now: number) {
   else rosterChanged(r, now)
   return true
 }
-// Redrawing remains valid through all three waves, including the instant
-// between two phases. An earlier game or a future turn may never write art.
+// Commands from an old screen must never act on the next drawing or pull.
 export function validTurn(r: Room, command: Command, turn?: number) {
-  if (command.type === 'join' || command.type === 'cheer' || turn === r.turn) return true
-  return (
-    command.type === 'drawing' &&
-    r.game?.id === 'doodle' &&
-    r.phase !== 'awards' &&
-    turn !== undefined &&
-    turn >= r.game.sketchTurn &&
-    turn < r.turn
-  )
+  return command.type === 'join' || command.type === 'cheer' || turn === r.turn
 }
 function fastForward(r: Room, now: number) {
   const g = r.game
@@ -141,10 +142,10 @@ function fastForward(r: Room, now: number) {
   }
   if (g.id === 'grinch' && r.phase === 'debate') return grinch.scheduleDebate(r, g, now)
   const ready =
-    (g.id === 'doodle' && r.phase === 'sketch' && complete(doodle.readiness(r, g))) ||
-    (g.id === 'snow' &&
-      (r.phase === 'build' || r.phase === 'voting') &&
-      complete(snow.readiness(r, g))) ||
+    (g.id === 'sketch' &&
+      ['draw', 'bluff', 'vote'].includes(r.phase) &&
+      complete(sketch.readiness(r, g))) ||
+    (g.id === 'stocking' && r.phase === 'decision' && complete(stocking.readiness(r, g))) ||
     (g.id === 'sleigh' && r.phase === 'pick' && complete(sleigh.readiness(r, g))) ||
     (g.id === 'grinch' &&
       ((r.phase === 'clue' && r.spoken && !present(r).includes(g.speaker ?? '')) ||
@@ -153,8 +154,7 @@ function fastForward(r: Room, now: number) {
 }
 function rosterChanged(r: Room, now: number) {
   if (r.game?.id === 'kart') kart.checkFinish(r, r.game, now)
-  if (r.game?.id === 'snow') snow.joined(r, r.game)
-  if (r.game?.id === 'choir') choir.rosterChanged(r, r.game, now)
+  if (r.game?.id === 'choir') choir.rosterChanged(r, r.game)
   fastForward(r, now)
 }
 export function connection(r: Room, v: Viewer, connected: boolean, now: number) {
@@ -192,7 +192,20 @@ function lobby(r: Room, now: number) {
   r.game = undefined
   r.awards = []
   r.round = r.rounds = 0
+  r.ready = []
   phase(r, 'lobby', now)
+}
+// Rooms can wake from SQLite after an update. Keep seats, scores and history,
+// but retire an incompatible live game safely back to the shelf.
+export function restoreRoom(r: Room, now: number) {
+  r.grace ??= {}
+  r.ready ??= []
+  r.sketchMode ??= 'bluff'
+  if (!keys.includes(r.selected) || (r.game?.id === 'choir' && !('clanks' in r.game))) {
+    if (!keys.includes(r.selected)) r.selected = 'sketch'
+    lobby(r, now)
+  }
+  if (r.phase === 'intro') r.phaseEndsAt = null
 }
 function hostAction(r: Room, c: Command, now: number): Change {
   switch (c.type) {
@@ -212,9 +225,16 @@ function hostAction(r: Room, c: Command, now: number): Change {
       r.game = undefined
       r.awards = []
       r.round = r.rounds = 0
-      phase(r, 'intro', now, 5)
+      r.ready = []
+      r.sketchMode = 'bluff'
+      phase(r, 'intro', now)
       return {}
     }
+    case 'sketchMode':
+      if (r.phase !== 'intro' || r.selected !== 'sketch') break
+      if (r.sketchMode !== c.mode) r.ready = []
+      r.sketchMode = c.mode
+      return {}
     case 'next':
       advance(r, now)
       return {}
@@ -240,10 +260,10 @@ function play(r: Room, p: Player, c: Command, now: number): Change {
   const g = r.game
   if (r.phase === 'awards' || !g) return fail('The next game is coming up.')
   switch (g.id) {
-    case 'doodle':
-      return doodle.play(r, g, p, c, now)
-    case 'snow':
-      return snow.play(r, g, p, c)
+    case 'sketch':
+      return sketch.play(r, g, p, c, now)
+    case 'stocking':
+      return stocking.play(r, g, p, c, now)
     case 'choir':
       return choir.play(r, g, p, c, now)
     case 'sleigh':
@@ -264,7 +284,11 @@ export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
     r.host = c.id
     return {}
   }
-  if (['select', 'spoken', 'start', 'next', 'lobby', 'song', 'extend', 'kartSetup'].includes(c.type)) {
+  if (
+    ['select', 'sketchMode', 'spoken', 'start', 'next', 'lobby', 'song', 'extend', 'kartSetup'].includes(
+      c.type,
+    )
+  ) {
     if (v.role !== 'tv' && r.host !== p?.id) return fail('The host controls the TV.')
     return hostAction(r, c, now)
   }
@@ -286,6 +310,12 @@ export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
     return {}
   }
   if (p.isSpectator) return fail('Cheer from the sidelines!')
+  if (c.type === 'ready') {
+    if (r.phase !== 'intro') return fail('Wait for the instructions.')
+    r.ready = r.ready.filter((id) => id !== p.id)
+    if (c.on) r.ready.push(p.id)
+    return {}
+  }
   const change = play(r, p, c, now)
   if (!change.error && !change.burst && !change.privateOnly) fastForward(r, now)
   return change

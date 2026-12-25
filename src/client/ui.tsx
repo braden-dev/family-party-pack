@@ -319,11 +319,13 @@ export function HostControls({ remote = false, onAction }: { remote?: boolean; o
         ? 'Next Race'
         : phase === 'clue' && state.spoken
           ? 'Next speaker'
-          : ['truth', 'rating', 'verdict', 'crown'].includes(phase)
+          : ['truth', 'rating', 'verdict', 'wrap'].includes(phase)
             ? state.round === state.rounds
               ? 'Awards'
               : 'Next round'
-            : 'Skip'
+            : phase === 'reveal'
+              ? 'Next'
+              : 'Skip'
   return (
     <div className="host-actions">
       {game?.id === 'kart' && phase === 'setup' && remote && <KartOptions game={game} compact />}
@@ -356,7 +358,7 @@ export function HostControls({ remote = false, onAction }: { remote?: boolean; o
         >
           <RotateCcw /> Play again
         </button>
-      ) : (
+      ) : phase === 'intro' ? null : (
         <button
           className="soft-btn"
           onClick={() => {

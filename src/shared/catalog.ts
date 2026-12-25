@@ -1,7 +1,7 @@
 export const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const validCode = (code: string) =>
   code.length === 4 && [...code].every((c) => alphabet.includes(c))
-export const cheers = ['🎄', '😂', '❤️', '🔥', '❄️', '👏'] as const
+export const cheers = ['🎄', '😂', '❤️', '🔥', '😱', '👏'] as const
 export const avatars = [
   'Cozy Penguin',
   'Jolly Santa',
@@ -16,28 +16,37 @@ export const avatars = [
   'Starry Owl',
   'Mittens Bunny',
 ]
-export const keys = ['doodle', 'snow', 'choir', 'sleigh', 'grinch', 'kart'] as const
+export const keys = ['sketch', 'stocking', 'choir', 'sleigh', 'grinch', 'kart'] as const
 export type GameId = (typeof keys)[number]
 export const games = {
-  doodle: {
-    title: 'Doodle Toss',
+  sketch: {
+    title: 'Sketch & Bluff',
     age: 4,
-    minutes: 3,
-    stars: 1,
-    min: 1,
-    hook: 'Flick your art onto the tree. Bonk a cookie thief!',
-    steps: ['Draw or stamp', 'Swipe up to toss', 'Aim for the glow'],
-    icons: ['🖍️', '☝️', '⭐'],
+    minutes: 5,
+    stars: 2,
+    min: 2,
+    hook: 'Draw silly holiday prompts — guess the real one or fool the room!',
+    steps: ['Draw your secret prompt', 'Write a fake title for each picture', 'Spot the real title'],
+    icons: ['🎨', '✏️', '🔍'],
+    stakes:
+      '+100 per player you fool or correct guess. Artists get +50 per correct guess. Most points wins!',
+    summary: ['Draw the secret prompt on your phone.', 'Fool friends with fakes. Find the truth!'],
   },
-  snow: {
-    title: 'Snowbody Knows',
+  stocking: {
+    title: 'Greedy Stocking',
     age: 4,
     minutes: 4,
     stars: 1,
     min: 1,
-    hook: 'Mix up snowman parts. Crown the funniest mashup!',
-    steps: ['Make your part', 'Meet the mashups', 'Vote for the funniest'],
-    icons: ['🎩', '⛄', '👑'],
+    hook: 'Grab gifts from the stocking — bank safe or get greedy and BUST!',
+    steps: [
+      'Split each gift with everyone still in',
+      'Stay for more or bank & run',
+      'Two matching traps wipe out your stash!',
+    ],
+    icons: ['🎁', '🏃', '💥'],
+    stakes: 'Bank to share the floor loot. Run alone for +40 extra! Biggest vault after 5 rounds wins.',
+    summary: ['Run to save your gifts or stay for more.', 'A repeat trap wipes out unbanked gifts!'],
   },
   choir: {
     title: 'The Terrible Bell Choir',
@@ -46,7 +55,14 @@ export const games = {
     stars: 2,
     min: 1,
     hook: 'Ring along to carols. Try it again with cats!',
-    steps: ['Pick bell or shaker', 'Find your lane', 'Tap on the gold line'],
+    steps: [
+      'Follow your three tracks',
+      'Match the shape on the gold line',
+      'Wrong bell? CLANK! Miss? Silence!',
+    ],
+    stakes:
+      'Perfect +25 · Good +15. Misses and clanks cost Harmony. Aim for 90% or risk a ban below 35%!',
+    summary: ['Match the shape as it hits the gold line.', 'Misses and sour clanks cost Harmony!'],
     icons: ['🔔', '👀', '👆'],
   },
   sleigh: {
@@ -56,7 +72,10 @@ export const games = {
     stars: 3,
     min: 2,
     hook: 'Predict the wild choice your family would make.',
-    steps: ['Meet the hot seat', 'Guess their pick', 'See who knows them'],
+    steps: ['One player takes the Hot Seat', 'Everyone predicts their pick', 'Watch the answers flip'],
+    stakes:
+      'Match for +100. Hot Seat earns +50 per match (up to 200) or +100 for fooling everyone. High score wins!',
+    summary: ['In the Hot Seat? Choose your favorite.', 'Everyone else guesses for +100!'],
     icons: ['🪑', '🤔', '🎉'],
   },
   grinch: {
@@ -66,7 +85,10 @@ export const games = {
     stars: 4,
     min: 2,
     hook: 'Give a clue. Spot the bluffer before they steal!',
-    steps: ['Peek in secret', 'Give a subtle clue', 'Catch the Grinch'],
+    steps: ['Peek at your secret role', 'Give a clue or bluff', 'Vote to catch a Grinch'],
+    stakes:
+      'Catch a Grinch and stop the steal for +100 each. Grinches get +200 for escaping or +150 for stealing!',
+    summary: ['Give a clue without saying the word.', 'Vote for a bluffer or steal if caught!'],
     icons: ['🤫', '💬', '🕵️'],
   },
   kart: {
@@ -76,7 +98,9 @@ export const games = {
     stars: 3,
     min: 1,
     hook: 'Drift, boost and race for the cup! Kid Smart-Steer included.',
-    steps: ['Tilt or steer sideways', 'Drift, then let go', 'Grab gifts and fire!'],
+    steps: ['Tilt or drag to steer', 'Hold Drift, release to boost', 'Grab gifts and tap Item to fire'],
+    stakes: 'Finish 1st to 6th for 15, 12, 10, 8, 6 or 4 points. Most points wins. Falls cost time!',
+    summary: ['Steer by touch or tilt. Hold Drift to turn.', 'Release for a boost. Tap Item to fire!'],
     icons: ['🏎️', '🔥', '🎁'],
   },
 } as const satisfies Record<
@@ -90,7 +114,16 @@ export const games = {
     hook: string
     steps: readonly string[]
     icons: readonly string[]
+    stakes: string
+    summary: readonly string[]
   }
 >
 export const complexity = (id: GameId) => '★'.repeat(games[id].stars) + '☆'.repeat(4 - games[id].stars)
 export const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n))
+
+export const familyGuide = {
+  steps: ['Draw the two pictures together', 'Look at the artwork on TV', 'Tap the matching picture'],
+  icons: ['🎨', '👀', '👆'],
+  stakes: 'Correct guess +100. Artist +50 per match. Wrong guesses earn nothing. Most points wins!',
+  summary: ['Draw your secret picture on your phone.', 'Tap the matching picture to win points!'],
+}

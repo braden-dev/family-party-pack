@@ -1,121 +1,224 @@
 import { describe, expect, it } from 'vitest'
-import { assignLanes, chart, highway, noteName, songs, needsElf } from '../src/shared/games/choir'
+import {
+  assignLanes,
+  chart,
+  encore,
+  harmony,
+  highway,
+  missAfter,
+  noteName,
+  performanceAt,
+  rating,
+  songs,
+} from '../src/shared/games/choir'
 import { party } from './party'
 
 describe('The Terrible Bell Choir', () => {
-  it('has four playable song charts and splits lanes by pitch', () => {
-    expect(songs).toHaveLength(4)
+  it('deals every pitch and all three active bells fairly to 1–10 players on every chart', () => {
     for (const song of songs.keys()) {
-      const { notes, duration } = chart(song, 'bells')
-      expect(notes.length).toBeGreaterThan(60)
-      expect(duration).toBeGreaterThan(50000)
-      expect(
-        notes.every((n, i) => n.at < duration && (!i || n.at > notes[i - 1].at) && !!noteName(n.pitch)),
-      ).toBe(true)
-      for (const count of [0, 1, 2, 4, 8, 12]) {
-        const ids = Array.from({ length: count }, (_, i) => 'p' + i)
+      for (let count = 1; count <= 10; count++) {
+        const ids = Array.from({ length: count }, (_, i) => 'p' + (i + 1))
         const lanes = assignLanes(song, ids)
-        expect(lanes).toHaveLength(count)
-        expect(lanes.every((l) => [1, 2].includes(l.pitches.length))).toBe(true)
-        const events = highway({ song, lanes, instrument: 'bells' })
-        expect(
-          events.every(
-            (n) => !n.owner || lanes.find((l) => l.id === n.owner)!.pitches.includes(n.pitch),
-          ),
-        ).toBe(true)
-        expect(new Set(events.map((n) => n.owner).filter(Boolean)).size).toBe(count)
+        expect(lanes.map((l) => l.id)).toEqual(ids)
+        const notes = highway({ song, instrument: 'bells', lanes })
+        expect(notes.map((n) => n.pitch)).toEqual(chart(song, 'bells', count).notes.map((n) => n.pitch))
+        expect(notes.every((n) => ids.includes(n.owner) && !!noteName(n.pitch))).toBe(true)
+        const loads = lanes.map((lane) => {
+          const mine = notes.filter((n) => n.owner === lane.id)
+          expect(new Set(lane.pitches).size).toBe(3)
+          expect(new Set(mine.map((n) => n.bell))).toEqual(new Set([0, 1, 2]))
+          expect(
+            mine.every(
+              (n, i) => lane.mapping[n.pitch] === n.bell && (!i || n.at - mine[i - 1].at <= 6400),
+            ),
+          ).toBe(true)
+          return mine.length
+        })
+        expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(1)
+        for (const instrument of ['bells', ...encore] as const) {
+          const duration = chart(song, instrument, count).duration
+          expect(duration).toBeGreaterThanOrEqual(instrument === 'bells' ? 40000 : 45000)
+          expect(duration).toBeLessThanOrEqual(instrument === 'bells' ? 50000 : 55000)
+          expect(
+            highway({ song, instrument, lanes }).every(
+              (n, i) => n.at < duration && n.bell === notes[i].bell,
+            ),
+          ).toBe(true)
+        }
       }
     }
   })
-  it('protects encore votes, tracks exact and late notes, rejects duplicate scoring and retains absent lanes', () => {
-    const { r, ids, start, ok, get, connect, join, tick, score } = party(4)
-    start('choir')
-    ok({ type: 'song', index: 0 })
-    ok({ type: 'shaker', on: true }, 'p4')
-    tick()
-    const song = get('choir')
-    const notes = highway(song)
-    const now = r.phaseStartedAt
-    const first = notes.find((n) => !!n.owner)!
-    const ring = ok({ type: 'ring', at: now + first.at }, first.owner, now + first.at + 80)
-    expect(ring.burst).toMatchObject({
-      type: 'ring',
-      ring: { pitch: first.pitch, grade: 'Perfect!', points: 25 },
+  it.each([1, 2, 10])(
+    'leaves every missed note silent and counts it against Harmony for %i idle musicians',
+    (count) => {
+      const p = party(count)
+      p.start('choir')
+      expect(p.get('choir').shakers).toEqual([])
+      p.tick()
+      const g = p.get('choir')
+      const notes = highway(g)
+      expect(performanceAt(g, notes, 0).percent).toBe(100)
+      expect(performanceAt(g, notes, notes[0].at + missAfter + 1)).toMatchObject({
+        possible: 1,
+        performed: 0,
+        streak: 0,
+        percent: 0,
+      })
+      p.connect('p1', false)
+      expect(p.get('choir').lanes).toEqual(g.lanes)
+      p.tick()
+      const result = p.get('choir')
+      expect(result.hits).toEqual([])
+      expect(result.performed).toBe(0)
+      expect(result.possible).toBe(notes.length)
+      expect(p.r.players.every((x) => x.score === 0)).toBe(true)
+      expect(rating(harmony(result.performed, result.possible))).toBe('BANNED FROM THE NORTH POLE!')
+    },
+  )
+  it('only accepts the correct bell in its window, resets streaks and punishes wrong or wildly off-beat taps', () => {
+    const p = party(1)
+    p.start('choir')
+    p.ok({ type: 'song', index: 0 })
+    p.next()
+    const start = p.r.phaseStartedAt
+    const notes = highway(p.get('choir'))
+    const ring = (i: number, shift = 0, wrong = false, delay = 0) => {
+      const n = notes[i]
+      const at = start + n.at + shift
+      return p.ok({ type: 'ring', at, bell: wrong ? (n.bell + 1) % 3 : n.bell }, n.owner, at + delay)
+    }
+    expect(ring(0, 0, false, 70).burst).toMatchObject({
+      ring: { grade: 'PERFECT!', pitch: notes[0].pitch, points: 25 },
     })
-    ok({ type: 'ring', at: now + first.at }, first.owner, now + first.at + 85)
-    expect(score(first.owner!)).toBe(25)
-    const second = notes.find((n) => n.owner && n.at > first.at + 4000)!
-    const good = ok({ type: 'ring', at: now + second.at + 160 }, second.owner, now + second.at + 165)
-    expect(good.burst).toMatchObject({ ring: { grade: 'Good!' } })
-    expect(get('choir').hits).toEqual([first.index, second.index])
-    const guest = join()
-    expect(get('choir').shakers).toContain(guest)
-    expect(ok({ type: 'ring', at: now + 200 }, guest, now + 200).burst).toMatchObject({
-      ring: { grade: 'Jingle!' },
-    })
-    connect('p1', false)
-    expect(get('choir').lanes).toEqual(song.lanes)
-    connect('p1', true)
-    expect(get('choir').lanes).toEqual(song.lanes)
-    tick()
-    tick()
-    expect(r.round).toBe(2)
-    expect(get('choir').song).not.toBe(0)
-    ok({ type: 'instrument', vote: 'cats' }, ids[1])
-    expect(get('choir').myVote).toBeUndefined()
-    expect(get('choir', ids[0]).myVote).toBeUndefined()
-    expect(get('choir', ids[1]).myVote).toBe('cats')
-    tick()
-    expect(get('choir').instrument).toBe('cats')
-    tick()
-    tick()
-    expect(r.phase).toBe('awards')
+    expect(ring(0, 0, false, 75).ignore).toBe(true)
+    expect(ring(1, 133).burst).toMatchObject({ ring: { grade: 'GOOD!', points: 15 } })
+    expect(p.score('p1')).toBe(40)
+    const progress = (time: number) => performanceAt(p.get('choir'), notes, time)
+    expect(progress(notes[1].at + 150)).toMatchObject({ percent: 100, streak: 2 })
+    expect(ring(2, 0, true).burst).toMatchObject({ ring: { grade: 'CLANK!', points: 0, pitch: 0 } })
+    expect(progress(notes[2].at)).toMatchObject({ percent: 67, streak: 0 })
+    expect(progress(notes[2].at + missAfter + 1)).toMatchObject({ percent: 50, streak: 0 })
+    ring(3)
+    expect(progress(notes[3].at + 1).streak).toBe(1)
+    expect(progress(notes[4].at + missAfter + 1).streak).toBe(0)
+    expect(ring(4, 600).burst).toMatchObject({ ring: { grade: 'CLANK!', points: 0 } })
+    expect(p.get('choir').clanks.p1.count).toBe(2)
+    expect(p.score('p1')).toBe(65)
+    expect(p.get('choir').hits).toEqual([0, 1, 3])
+    p.tick()
+    expect(p.get('choir').possible).toBe(notes.length + 2)
+    expect(p.get('choir').performed).toBe(3)
+    expect(p.get('choir').best).toBe(2)
   })
-  it('fills unowned or absent notes immediately and idle lanes after two misses', () => {
-    const notes = highway({ song: 0, instrument: 'bells', lanes: assignLanes(0, ['p1']) })
-    const mine = notes.filter((n) => n.owner)
-    const online = new Set(['p1'])
+  it('does not bridge a missed note when two hit windows overlap', () => {
+    const p = party(1)
+    p.start('choir')
+    p.ok({ type: 'song', index: 0 })
+    p.next()
+    const notes = highway(p.get('choir'))
+    for (const i of [0, 2]) {
+      const n = notes[i]
+      const at = p.r.phaseStartedAt + n.at - 70
+      expect(p.ok({ type: 'ring', bell: n.bell, at }, 'p1', at).burst).toMatchObject({
+        ring: { grade: 'PERFECT!', index: i },
+      })
+    }
+    expect(p.get('choir').best).toBe(1)
+    expect(performanceAt(p.get('choir'), notes, notes[2].at + 5).streak).toBe(1)
+  })
+  it('bounds clock correction, isolates lanes and refuses new players outside setup', () => {
+    const p = party(4)
+    p.start('choir')
+    p.next()
+    const g = p.get('choir')
+    const first = highway(g)[0]
+    const at = p.r.phaseStartedAt + first.at
+    expect(p.ok({ type: 'ring', at, bell: first.bell }, 'p2', at).burst).toMatchObject({
+      ring: { grade: 'CLANK!' },
+    })
     expect(
-      needsElf(
-        notes,
-        notes.find((n) => !n.owner)!,
-        online,
-        new Set(),
-      ),
-    ).toBe(true)
-    expect(needsElf(notes, mine[0], new Set(), new Set())).toBe(true)
-    expect(needsElf(notes, mine[0], online, new Set())).toBe(false)
-    expect(needsElf(notes, mine[1], online, new Set())).toBe(false)
-    expect(needsElf(notes, mine[2], online, new Set())).toBe(true)
-    expect(needsElf(notes, mine[3], online, new Set([mine[2].index]))).toBe(false)
+      p.ok({ type: 'ring', at, bell: first.bell }, first.owner, at + missAfter + 1).burst,
+    ).toMatchObject({ ring: { grade: 'CLANK!' } })
+    const guest = p.join()
+    expect(p.send({ type: 'ring', at, bell: 0 }, guest, at).error).toBeTruthy()
+    expect(p.get('choir').shakers).not.toContain(guest)
+    expect(p.get('choir').lanes).toEqual(g.lanes)
+    p.tick()
+    p.tick()
+    expect(p.get('choir').lanes.some((l) => l.id === guest)).toBe(true)
   })
-  it('allows a room full of shakers with a full elf accompaniment', () => {
-    const { ids, start, ok, tick, get } = party(2)
-    start('choir')
-    for (const id of ids) ok({ type: 'shaker', on: true }, id)
-    tick()
-    expect(highway(get('choir')).every((n) => !n.owner)).toBe(true)
+  it('keeps easy shaker opt-in, encore votes private and full human play capable of a perfect score', () => {
+    const p = party(4)
+    p.start('choir')
+    p.ok({ type: 'shaker', on: true }, 'p4')
+    expect(p.get('choir').lanes).toHaveLength(3)
+    const firstSong = p.get('choir').song
+    for (let round = 1; round <= 2; round++) {
+      if (round === 2) {
+        expect(p.get('choir').song).not.toBe(firstSong)
+        p.ok({ type: 'instrument', vote: 'cats' }, 'p3')
+        expect(p.get('choir', 'p3').myVote).toBe('cats')
+        expect(p.get('choir', 'p2').myVote).toBeUndefined()
+        expect(p.get('choir').myVote).toBeUndefined()
+      }
+      p.tick()
+      const g = p.get('choir')
+      expect(g.instrument).toBe(round === 2 ? 'cats' : 'bells')
+      const t = p.r.phaseStartedAt
+      expect(p.ok({ type: 'ring', at: t, bell: 0 }, 'p4', t).burst).toMatchObject({
+        ring: { grade: 'JINGLE!' },
+      })
+      for (const n of highway(g)) {
+        const at = t + n.at
+        const hit = p.ok({ type: 'ring', at, bell: n.bell }, n.owner, at)
+        expect(hit.burst).toMatchObject({ ring: { pitch: n.pitch, grade: 'PERFECT!', index: n.index } })
+      }
+      p.tick()
+      expect(p.get('choir').performed).toBe(p.get('choir').possible)
+      p.tick()
+    }
+    expect(p.r.phase).toBe('awards')
+    expect(p.r.awards.some((a) => a.title === 'Golden Timing')).toBe(true)
   })
-})
-
-it('balances pitch demand, credits only playable notes and keeps a streak across clanging and dropouts', () => {
-  const { r, start, state, ok, tick, connect, get } = party(8)
-  start('choir')
-  ok({ type: 'song', index: 0 })
-  tick()
-  const notes = highway(get('choir'))
-  const assigned = get('choir').lanes.map((l) => notes.filter((n) => n.owner === l.id).length)
-  expect(Math.max(...assigned) - Math.min(...assigned)).toBeLessThanOrEqual(3)
-  const first = notes.find((n) => n.owner)!
-  const who = first.owner!
-  for (const p of r.players) if (p.id !== who) connect(p.id, false)
-  const t = r.phaseStartedAt
-  ok({ type: 'ring', at: t + first.at }, who, t + first.at)
-  ok({ type: 'ring', at: t + first.at + 290 }, who, t + first.at + 290)
-  expect(get('choir').streak).toBeGreaterThanOrEqual(1)
-  for (const n of notes.filter((n) => n.owner === who && n.index !== first.index))
-    ok({ type: 'ring', at: t + n.at }, who, t + n.at)
-  tick()
-  expect(state('choir').possible).toBe(notes.filter((n) => n.owner === who).length)
-  expect(state('choir').performed).toBe(state('choir').possible)
+  it('still requires a human strike in an all-shaker room', () => {
+    const p = party(1)
+    p.start('choir')
+    p.ok({ type: 'shaker', on: true }, 'p1')
+    p.tick()
+    const note = highway(p.get('choir'))[0]
+    const at = p.r.phaseStartedAt + note.at
+    expect(p.ok({ type: 'ring', bell: 0, at }, 'p1', at).burst).toMatchObject({
+      ring: { pitch: note.pitch },
+    })
+    p.tick()
+    expect(p.get('choir').performed).toBe(1)
+    expect(p.get('choir').possible).toBeGreaterThan(50)
+  })
+  it('never awards a perfect rating for skipping both songs before the first note', () => {
+    const p = party(1)
+    p.start('choir')
+    for (let i = 0; i < 2; i++) {
+      p.next()
+      p.next()
+      const g = p.get('choir')
+      expect(harmony(g.performed, g.possible)).toBe(0)
+      p.next()
+    }
+    expect(p.r.phase).toBe('awards')
+    expect(p.r.awards).toEqual([])
+  })
+  it('uses all five rating boundaries', () => {
+    expect([100, 90, 89, 75, 74, 55, 54, 35, 34, 0].map(rating)).toEqual([
+      'Carnegie Hall',
+      'Carnegie Hall',
+      'Holiday Magic',
+      'Holiday Magic',
+      'Charming Trainwreck',
+      'Charming Trainwreck',
+      'Neighbors Called Ho-Ho-911',
+      'Neighbors Called Ho-Ho-911',
+      'BANNED FROM THE NORTH POLE!',
+      'BANNED FROM THE NORTH POLE!',
+    ])
+  })
 })

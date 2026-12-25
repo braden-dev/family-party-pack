@@ -7,9 +7,11 @@ type Effect =
   | 'winner'
   | 'pop'
   | 'whoosh'
-  | 'hang'
+  | 'bank'
+  | 'card'
+  | 'warning'
+  | 'bust'
   | 'bonk'
-  | 'drop'
   | 'sparkle'
   | 'reveal'
 class Synth {
@@ -154,6 +156,14 @@ class Synth {
         this.voice(f * 1.01, 0.42, 0.12 * vol, 'triangle')
     }
   }
+  clank(instrument: Instrument) {
+    const yowl = instrument === 'cats' || instrument === 'chickens'
+    const root = yowl ? 590 : 179
+    this.noise(0.19, 0.38, 1740)
+    this.voice(root, 0.54, 0.37, 'sawtooth', 0, root * 0.66, yowl ? 1700 : 680)
+    this.voice(root * Math.SQRT2, 0.46, 0.25, 'square', 0.018, root * 0.82, 1250)
+    this.voice(root * 0.99, 0.35, 0.23, 'triangle', 0.035, root * 0.49)
+  }
   effect(name: Effect) {
     const cascade = (tones: number[], spacing = 0.095) =>
       tones.forEach((f, i) => this.bell(f, 0.57, i * spacing))
@@ -179,16 +189,34 @@ class Synth {
       case 'whoosh':
         this.noise(0.26, 0.18, 1550)
         break
-      case 'hang':
-        this.bell(790, 0.43)
+      case 'card':
+        this.noise(0.095, 0.25, 2200)
+        this.voice(320, 0.17, 0.32, 'triangle', 0.02, 920)
+        break
+      case 'bank':
+        cascade([1046, 1568, 2093], 0.065)
+        break
+      case 'warning':
+        this.noise(0.32, 0.38, 780)
+        this.voice(169, 0.63, 0.46, 'sawtooth', 0, 68, 510)
+        this.voice(122, 0.77, 0.44, 'triangle', 0.05, 47)
+        break
+      case 'bust':
+        this.noise(0.46, 0.67, 920)
+        this.voice(155, 0.56, 0.63, 'triangle', 0, 38)
+        for (const [f, delay] of [
+          [208, 0.08],
+          [156, 0.43],
+          [117, 0.83],
+        ]) {
+          this.voice(f, 0.83, 0.56, 'sawtooth', delay, f * 0.63, 625)
+          this.voice(f * 1.02, 0.89, 0.34, 'square', delay, f * 0.58, 465)
+          this.voice(f * 0.5, 0.86, 0.37, 'triangle', delay, f * 0.35)
+        }
         break
       case 'bonk':
         this.voice(245, 0.24, 0.29, 'triangle', 0, 70)
         this.voice(134, 0.24, 0.17, 'sine', 0.08, 590)
-        break
-      case 'drop':
-        this.voice(720, 0.25, 0.18, 'sine', 0, 180)
-        this.bell(522, 0.38, 0.12)
         break
       case 'sparkle':
         cascade([1046, 1318, 1568, 2093], 0.05)

@@ -49,8 +49,8 @@ export function party(count: number) {
     ok({ type: 'select', game })
     ok({ type: 'start' })
     expect(r.phase).toBe('intro')
-    expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(5000)
-    tick()
+    expect(r.phaseEndsAt).toBeNull()
+    ok({ type: 'next' })
   }
   const next = () => ok({ type: 'next' })
   const grace = () => {

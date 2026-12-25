@@ -1,10 +1,18 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Snapshot, ServerMessage } from '../shared/protocol'
-import { parts } from '../shared/games/snow'
 import { parseMessage } from './commands'
 import { allowPacket, type Budget } from './rate'
 import * as kart from './games/kart'
-import { act, buildSnapshotFor, connection, createRoom, deadline, expire, validTurn } from './engine'
+import {
+  act,
+  buildSnapshotFor,
+  connection,
+  createRoom,
+  deadline,
+  expire,
+  restoreRoom,
+  validTurn,
+} from './engine'
 import type { Env } from './index'
 import { seat, type Room, type Viewer } from './state'
 
@@ -26,20 +34,11 @@ function send(ws: WebSocket, message: ServerMessage | string) {
 function visibleArt(snapshot: Snapshot): Set<string> {
   const g = snapshot.game,
     ids = new Set<string>()
-  if (g?.id === 'doodle') {
+  if (g?.id === 'sketch') {
     if (g.mine) ids.add(g.mine)
     if (g.draft) ids.add(g.draft)
-    for (const id of Object.values(g.drawings ?? {})) ids.add(id)
-    for (const ornament of g.gallery) if (ornament.art) ids.add(ornament.art)
-  }
-  if (g?.id === 'snow') {
-    for (const item of [...Object.values(g.made), ...Object.values(g.drafts)])
-      if (item?.art) ids.add(item.art)
-    for (const man of g.parade ?? [])
-      for (const part of parts) {
-        const art = man[part].art
-        if (art) ids.add(art)
-      }
+    if (g.art) ids.add(g.art)
+    for (const item of g.gallery ?? []) ids.add(item.art)
   }
   return ids
 }
@@ -63,10 +62,7 @@ export class GameRoom extends DurableObject<Env> {
         ctx.storage.getAlarm(),
         ctx.storage.get<number>('emptySince'),
       ])
-      if (room) {
-        room.grace ??= {}
-        if (room.game?.id === 'doodle') room.game.drafts ??= {}
-      }
+      if (room) restoreRoom(room, Date.now())
       this.room = room
       this.images = art
       this.scheduled = alarm
@@ -134,15 +130,15 @@ export class GameRoom extends DurableObject<Env> {
     const { storage } = this.ctx
     const writes: Promise<unknown>[] = []
     if (write) writes.push(storage.put('room', r))
-    // Images have separate keys. Fast throws and bell taps never rewrite
+    // Images have separate keys. Bell taps and votes never rewrite
     // the picture book. Clear unused entries after redraws and new games.
     if (this.images.size) {
-      const keep = visibleArt(buildSnapshotFor(r, { role: 'tv' }))
-      if (r.game?.id === 'doodle') for (const key of Object.values(r.game.drafts)) keep.add(key)
-      if (r.game?.id === 'snow')
-        for (const created of [...Object.values(r.game.made), ...Object.values(r.game.drafts)]) {
-          for (const item of Object.values(created)) if (item?.art) keep.add(item.art)
-        }
+      // Keep hidden submissions for later showtime without sending them to the TV.
+      const keep = new Set(
+        r.game?.id === 'sketch'
+          ? [...Object.values(r.game.drawings), ...Object.values(r.game.drafts)]
+          : [],
+      )
       const obsolete = [...this.images.keys()].filter((id) => !keep.has(id))
       if (obsolete.length) {
         for (const id of obsolete) this.images.delete(id)

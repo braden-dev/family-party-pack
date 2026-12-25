@@ -36,12 +36,12 @@ const wassail = `g-ab-a g-ab-a g-22-2 2-----
   b-1- 2---5-3- 2---b-1- 2-2-5-3-
   2---b-1- 2---3-b- 1-a-g-f-
   g--ab-g- 1---b-1- 2---3-b- 1-a-g-f- g---`
-type Song = { title: string; music: string; step: number; repeats: number }
+type Song = { title: string; music: string; step: number }
 export const songs: Song[] = [
-  { title: 'Jingle Bells', music: jingle, step: 315, repeats: 2 },
-  { title: 'Deck the Halls', music: deck, step: 315, repeats: 2 },
-  { title: 'Joy to the World', music: joy, step: 244, repeats: 2 },
-  { title: 'Here We Come A-Wassailing', music: wassail, step: 290, repeats: 2 },
+  { title: 'Jingle Bells', music: jingle, step: 315 },
+  { title: 'Deck the Halls', music: deck, step: 315 },
+  { title: 'Joy to the World', music: joy, step: 244 },
+  { title: 'Here We Come A-Wassailing', music: wassail, step: 290 },
 ]
 export const encore = ['cats', 'chickens', 'retro', 'kazoo', 'turbo'] as const
 export type Encore = (typeof encore)[number]
@@ -54,16 +54,23 @@ export const instruments: Record<Instrument, string> = {
   kazoo: '🎺 Kazoo',
   turbo: '🚀 Turbo Bells',
 }
-export type Lane = { id: string; pitches: number[]; quotas?: number[] }
-export type Absences = Record<string, { from: number; until?: number }[]>
-export type Grade = 'Perfect!' | 'Good!' | 'Clang!' | 'Jingle!'
+export const bellColors = ['#ff615a', '#ffcf4a', '#58b9ff']
+export const bellShapes = ['●', '▲', '★']
+export const hitWindow = 185
+// Allow the same bounded transit time on stage as at the server.
+export const latePacket = 110
+export const missAfter = hitWindow + latePacket
+
+export type Lane = { id: string; pitches: number[]; mapping: Record<number, number> }
+export type Grade = 'PERFECT!' | 'GOOD!' | 'CLANK!' | 'JINGLE!'
 export type Ring = {
   id: string
+  bell: number
   pitch: number
   grade: Grade
   index?: number
   points: number
-  streak: number
+  best: number
 }
 export type ChoirView = {
   id: 'choir'
@@ -72,154 +79,135 @@ export type ChoirView = {
   lanes: Lane[]
   shakers: string[]
   myVote?: Encore
-  absences: Absences
   hits: number[]
-  streak: number
+  clanks: Record<string, { count: number; reset: number }>
   best: number
   performed: number
   possible: number
 }
 export const noteName = (pitch: number) =>
   'C D E F G A B'.split(' ')[[0, 2, 4, 5, 7, 9, 11].indexOf(pitch % 12)] + (Math.floor(pitch / 12) - 1)
-export const pitchColor = (pitch: number) =>
-  ['#ffd166', '#84edd1', '#f68ca6', '#a4cdff', '#d9a5ff', '#ffad70', '#afe58d', '#fff3ae'][
-    [60, 62, 64, 65, 67, 69, 71, 72].indexOf(pitch)
-  ] ?? '#c7d8ff'
-const prepared = songs.map(({ music, step, repeats }) => {
-  const score = music.replace(/\s/g, '').repeat(repeats)
+
+// One verse. In large choirs, re-strike long held tones in relay so even
+// the tenth musician has a turn every few seconds. Every strike needs a tap.
+const prepared = songs.map(({ music, step }) => {
+  const score = music.replace(/\s/g, '')
   const notes = Array.from(score).flatMap((symbol, i) =>
-    degrees[symbol] ? [{ at: 3200 + i * step, pitch: degrees[symbol] }] : [],
+    degrees[symbol] ? [{ at: i * step, pitch: degrees[symbol] }] : [],
   )
-  return { notes, duration: 5200 + score.length * step }
+  const relay = notes.flatMap(({ at, pitch }, i) => {
+    const length = (notes[i + 1]?.at ?? score.length * step) - at
+    const strikes = Math.ceil(length / 640)
+    return Array.from({ length: strikes }, (_, j) => ({ at: at + (j * length) / strikes, pitch }))
+  })
+  return { notes, relay, length: score.length * step }
 })
-export function chart(song: number, instrument: Instrument) {
-  const music = prepared[song]
-  return instrument === 'turbo'
-    ? { duration: music.duration * 0.8, notes: music.notes.map((n) => ({ ...n, at: n.at * 0.8 })) }
-    : music
+export function chart(song: number, instrument: Instrument, seats = 1) {
+  const { notes, relay, length } = prepared[song]
+  const scale = instrument === 'bells' ? 1 : instrument === 'turbo' ? 1.08 : 1.13
+  return {
+    notes: (seats > 5 ? relay : notes).map((n) => ({ ...n, at: 3200 + Math.round(n.at * scale) })),
+    duration: 5200 + Math.round(length * scale),
+  }
 }
 
-// Fit the written note counts into two-pitch parts, sharing busy pitches
-// between seats. Pick the fullest balanced deal over nearby target sizes.
-// With too few hands, any uncovered pitches belong to the ghost.
+// Deal successive notes around the choir. Assign the busiest three pitches
+// to separate buttons and balance the rest between them. A given pitch always
+// uses the same shape for that musician, even in a one-person choir. Each
+// button is labelled with its next actual pitch, not a transposed substitute.
 export function assignLanes(song: number, ids: string[]): Lane[] {
-  if (!ids.length) return []
-  const counts: Record<number, number> = {}
-  for (const { pitch } of prepared[song].notes) counts[pitch] = (counts[pitch] ?? 0) + 1
-  const pitches = Object.keys(counts)
-    .map(Number)
-    .sort((a, b) => counts[b] - counts[a])
-  const total = pitches.slice(0, ids.length * 2).reduce((sum, p) => sum + counts[p], 0)
-  let best: Lane[] = [],
-    bestValue = -Infinity
-  for (
-    let target = Math.ceil(total / ids.length);
-    target >= Math.max(1, Math.floor((total / ids.length) * 0.65));
-    target--
-  ) {
-    const remaining = { ...counts }
-    const lanes: Lane[] = []
-    for (const id of ids) {
-      const pool = pitches.filter((p) => remaining[p] > 0).sort((a, b) => remaining[a] - remaining[b])
-      let pair = pool.slice(-2),
-        cost = Infinity
-      for (let i = 0; i < pool.length; i++) {
-        const a = pool[i]
-        for (let j = i; j < pool.length; j++) {
-          const b = pool[j]
-          const load = remaining[a] + (i === j ? 0 : remaining[b])
-          const delta = load - target
-          if (delta < 0) continue
-          const fit = delta + (i === j ? 0 : 0.01)
-          if (fit < cost) {
-            cost = fit
-            pair = i === j ? [a] : [a, b]
-          }
-        }
-      }
-      let left = target
-      const lane: Required<Lane> = { id, pitches: [], quotas: [] }
-      for (const p of pair) {
-        const quota = Math.min(left, remaining[p])
-        if (quota) {
-          lane.pitches.push(p)
-          lane.quotas.push(quota)
-        }
-        remaining[p] -= quota
-        left -= quota
-      }
-      lanes.push(lane)
+  const { notes } = chart(song, 'bells', ids.length)
+  return ids.map((id, index) => {
+    const mine = notes.filter((_, i) => i % ids.length === index)
+    const counts = new Map<number, number>()
+    for (const n of mine) counts.set(n.pitch, (counts.get(n.pitch) ?? 0) + 1)
+    const ranked = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)!)
+    const pitches = ranked.slice(0, 3).sort((a, b) => a - b)
+    const mapping: Record<number, number> = {}
+    const loads = pitches.map((pitch, i) => {
+      mapping[pitch] = i
+      return counts.get(pitch)!
+    })
+    for (const pitch of ranked.slice(3)) {
+      const bell = loads.indexOf(Math.min(...loads))
+      mapping[pitch] = bell
+      loads[bell] += counts.get(pitch)!
     }
-    const loads = lanes.map((l) => l.quotas!.reduce((a, b) => a + b, 0))
-    const spread = Math.max(...loads) - Math.min(...loads)
-    const value = loads.reduce((a, b) => a + b, 0) - spread * 2
-    if (value > bestValue && Math.min(...loads) > 0) {
-      best = lanes
-      bestValue = value
+    // Extra-large groups can have fewer than three distinct notes per seat.
+    for (const { pitch } of notes) {
+      if (pitches.length === 3) break
+      if (!pitches.includes(pitch)) pitches.push(pitch)
     }
-  }
-  return best
-}
-export function highway({ song, instrument, lanes }: Pick<ChoirView, 'song' | 'instrument' | 'lanes'>) {
-  const notes = chart(song, instrument).notes
-  const groups = new Map<number, { id?: string; quota: number; served: number }[]>()
-  for (const pitch of new Set(notes.map((n) => n.pitch))) {
-    const count = notes.filter((n) => n.pitch === pitch).length
-    const group = lanes
-      .filter((l) => l.pitches.includes(pitch))
-      .map((l) => ({
-        id: l.id,
-        quota: l.quotas?.[l.pitches.indexOf(pitch)] ?? count,
-        served: 0,
-      }))
-    const missing = count - group.reduce((sum, slot) => sum + slot.quota, 0)
-    groups.set(pitch, missing > 0 ? [...group, { quota: missing, served: 0 }] : group)
-  }
-  return notes.map(({ at, pitch }, index) => {
-    const group = groups.get(pitch)!
-    const next = group.reduce((a, b) =>
-      (a.served + 0.5) / a.quota <= (b.served + 0.5) / b.quota ? a : b,
-    )
-    next.served++
-    return { at, pitch, index, owner: next.id }
+    return { id, pitches, mapping }
   })
 }
-export function countsForFamily(
-  g: Pick<ChoirView, 'absences'>,
-  notes: Note[],
-  note: Note,
-  hits: Set<number>,
-) {
-  if (!note.owner) return false
-  if (hits.has(note.index)) return true
-  const away = g.absences[note.owner]?.some(
-    (window) => note.at >= window.from && note.at < (window.until ?? Infinity),
-  )
-  return !away && !needsElf(notes, note, new Set([note.owner]), hits)
-}
-export function rating(percent: number) {
-  return percent >= 85
-    ? 'Carnegie Hall!'
-    : percent >= 60
-      ? 'Standing ovation!'
-      : percent >= 28
-        ? 'Charming chaos!'
-        : 'BANNED FROM THE NORTH POLE!'
-}
-export function harmony(hits: number, possible: number) {
-  return possible === 0 ? 100 : Math.min(100, Math.round((100 * hits) / possible))
+export function highway({ song, instrument, lanes }: Pick<ChoirView, 'song' | 'instrument' | 'lanes'>) {
+  if (!lanes.length) return []
+  return chart(song, instrument, lanes.length).notes.map(({ at, pitch }, index) => {
+    const lane = lanes[index % lanes.length]
+    return { at, pitch, index, owner: lane.id, bell: lane.mapping[pitch] }
+  })
 }
 export type Note = ReturnType<typeof highway>[number]
-// For an idle bell, listen for two misses before the elf takes over.
-// An absent seat or missing pitch is covered on the very first beat.
-export function needsElf(notes: Note[], note: Note, connected: Set<string>, hits: Set<number>) {
-  if (hits.has(note.index)) return false
-  if (!note.owner || !connected.has(note.owner)) return true
-  let missed = 0
-  for (let i = note.index - 1; i >= 0; i--) {
-    if (notes[i].owner !== note.owner) continue
-    if (hits.has(i)) return false
-    if (++missed === 2) return true
+export function rating(percent: number) {
+  return percent >= 90
+    ? 'Carnegie Hall'
+    : percent >= 75
+      ? 'Holiday Magic'
+      : percent >= 55
+        ? 'Charming Trainwreck'
+        : percent >= 35
+          ? 'Neighbors Called Ho-Ho-911'
+          : 'BANNED FROM THE NORTH POLE!'
+}
+export function harmony(hits: number, possible: number) {
+  return possible === 0 ? 0 : Math.min(100, Math.round((100 * hits) / possible))
+}
+
+// Misses are elapsed notes without a human hit. Derive them from the same
+// clock on every screen and when scoring, with no per-note timer or sound.
+export function performanceAt(
+  g: Pick<ChoirView, 'hits' | 'clanks'>,
+  notes: Note[],
+  elapsed: number,
+  id?: string,
+) {
+  const hits = new Set(g.hits)
+  let possible = 0,
+    performed = 0,
+    streak = 0,
+    reset = 0
+  for (const [player, penalty] of Object.entries(g.clanks)) {
+    if (id && player !== id) continue
+    possible += penalty.count
+    reset = Math.max(reset, penalty.reset)
   }
-  return false
+  const sinceClank = new Set(g.hits.slice(reset))
+  const furthest = Math.max(-1, ...g.hits)
+  for (const note of notes) {
+    if (id && note.owner !== id) continue
+    if (hits.has(note.index)) {
+      possible++
+      performed++
+      if (sinceClank.has(note.index)) streak++
+    } else if (note.at + missAfter < elapsed) {
+      possible++
+      streak = 0
+    } else if (note.index < furthest) {
+      // Adjacent windows can overlap. Don't credit an uninterrupted streak
+      // through a gap while the earlier strike may still be in transit.
+      streak = 0
+    }
+  }
+  // Start the live meter full. A skipped performance still earns no rating credit.
+  return { possible, performed, streak, percent: possible ? harmony(performed, possible) : 100 }
+}
+
+export function recordRing(g: ChoirView, ring: Ring) {
+  if (ring.index !== undefined) g.hits.push(ring.index)
+  if (ring.grade === 'CLANK!') {
+    const count = (g.clanks[ring.id]?.count ?? 0) + 1
+    g.clanks[ring.id] = { count, reset: g.hits.length }
+  }
+  g.best = Math.max(g.best, ring.best)
 }

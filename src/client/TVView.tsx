@@ -7,8 +7,11 @@ import { games } from '../shared/catalog'
 import { Character, GameArt } from './art/Characters'
 import { synth } from './audio/synth'
 import { useClock, useRoom } from './room'
-import { Confetti, Crew, HostControls, Invite, LiveCheers, PlayerTag, Prop, Shelf, Timer } from './ui'
-import { FinalArt, GameScreen } from './games'
+import { Confetti, Crew, HostControls, Invite, LiveCheers, PlayerTag, Shelf, Timer } from './ui'
+import { GameScreen } from './games'
+import { Intro } from './Intro'
+import { Gallery } from './games/sketch/Gallery'
+import { harmony, rating } from '../shared/games/choir'
 
 function Sound() {
   const { state, now } = useRoom()
@@ -45,8 +48,8 @@ function Sound() {
     if (state.players.length > prev.current.players.length) synth.effect('join')
     if (state.turn !== prev.current.turn) {
       if (state.phase === 'racing') synth.raceLight(true)
-      else if (state.phase === 'awards' || state.phase === 'crown') synth.effect('winner')
-      else if (['intro', 'wave', 'parade'].includes(state.phase)) synth.effect('start')
+      else if (state.phase === 'awards') synth.effect('winner')
+      else if (state.phase === 'intro') synth.effect('start')
       else if (
         ['truth', 'verdict'].includes(state.phase) &&
         !(state.game?.id === 'grinch' && state.game.guess)
@@ -74,7 +77,7 @@ function Sound() {
     return () => window.clearTimeout(id)
   }, [state.phase, state.phaseStartedAt, guessed, now])
   useEffect(() => {
-    if (seconds > 0 && seconds <= 3 && state.phase !== 'song' && state.phase !== 'unmask') {
+    if (seconds > 0 && seconds <= 3 && !['song', 'unmask', 'pull', 'wrap'].includes(state.phase)) {
       if (state.phase === 'countdown') synth.raceLight(false)
       else synth.effect('tick')
     }
@@ -141,26 +144,6 @@ function Lobby() {
     </main>
   )
 }
-export function Intro() {
-  const { state } = useRoom()
-  const game = games[state.selected]
-  return (
-    <main className="intro rise">
-      <GameArt game={state.selected} />
-      <p className="kicker">How to play</p>
-      <h1>{game.title}</h1>
-      <div className="steps">
-        {game.steps.map((step, i) => (
-          <div className="step-card" key={step}>
-            <b>{i + 1}</b>
-            <Prop symbol={game.icons[i]} />
-            <h3>{step}</h3>
-          </div>
-        ))}
-      </div>
-    </main>
-  )
-}
 function Awards() {
   const { state } = useRoom()
   const players = state.players
@@ -171,10 +154,22 @@ function Awards() {
     <main className={`awards rise finale-${state.selected}`}>
       <Confetti />
       <p className="kicker">{games[state.selected].title}</p>
-      <h1>{state.selected === 'doodle' ? 'Our family tree' : 'A round of applause!'}</h1>
+      <h1>
+        {state.selected === 'sketch'
+          ? 'Gallery of Masterpieces'
+          : state.selected === 'stocking'
+            ? 'The richest vaults!'
+            : 'A round of applause!'}
+      </h1>
+      {state.game?.id === 'choir' && (
+        <h3 className="gold">
+          {rating(harmony(state.game.performed, state.game.possible))} ·{' '}
+          {harmony(state.game.performed, state.game.possible)}% Harmony
+        </h3>
+      )}
       {state.game?.id === 'grinch' && <h3 className="gold">Secret word · {state.game.secret}</h3>}
       <div className="podium-row">
-        <FinalArt />
+        {state.game?.id === 'sketch' && <Gallery entries={state.game.gallery ?? []} />}
         <div className="podium">
           {players.map((p, i) => (
             <div key={p.id} className={`podium-step place-${i}`}>
@@ -237,7 +232,7 @@ export function TVView() {
                 {games[state.selected].title}
                 {state.round > 0 && state.phase !== 'awards' && (
                   <small>
-                    {state.selected === 'doodle' ? 'Wave' : kart ? 'Race' : 'Round'} {state.round} /{' '}
+                    {state.selected === 'sketch' ? 'Drawing' : kart ? 'Race' : 'Round'} {state.round} /{' '}
                     {state.rounds}
                   </small>
                 )}

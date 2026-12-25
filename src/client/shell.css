@@ -394,12 +394,12 @@
   min-height: 0;
   padding: 0.15em 0.3em 0.4em;
 }
-.row-doodle {
+.row-sketch {
   --accent: #f3a02b;
   --stock: #ffdf8a;
   --deep: #854020;
 }
-.row-snow {
+.row-stocking {
   --accent: #60b1c9;
   --stock: #bfe9f1;
   --deep: #18576c;
@@ -750,12 +750,6 @@
   min-height: 0;
   gap: 1.9dvh;
 }
-.intro > .game-art,
-.intro > .character {
-  width: min(24dvh, 25vw);
-  animation: bob 2.3s ease-in-out infinite;
-}
-.intro .kicker,
 .awards .kicker {
   font-size: 1.1em;
 }
@@ -767,9 +761,9 @@
 .steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 2em;
-  max-width: 85vw;
-  margin-top: 3dvh;
+  gap: 2.6vw;
+  width: min(88vw, 1700px);
+  margin: 1.1dvh 0 0.9dvh;
 }
 .step-card {
   background-color: #fff2d6;
@@ -777,7 +771,9 @@
   box-shadow:
     0 6px 0 #c5916c,
     0 13px 0 #06191580;
-  padding: 3.6dvh 2.3vw;
+  padding: 1.8dvh 1.6vw;
+  align-items: center;
+  grid-template-rows: auto 1fr;
   color: #462e22;
   display: grid;
   justify-items: center;
@@ -1094,11 +1090,11 @@
 }
 .phone-intro .character,
 .phone-intro .game-art {
-  width: min(52vw, 34dvh);
+  width: min(45vw, 23dvh);
   animation: bob 2.6s infinite;
 }
 .phone-intro h1 {
-  font-size: 2.65rem;
+  font-size: clamp(1.75rem, 5.3dvh, 2.65rem);
 }
 .phone-finale .prop,
 .wait .prop {
@@ -1420,7 +1416,6 @@
 .phone input {
   touch-action: manipulation;
 }
-.phone .flick-pad,
 .phone .canvas-paper,
 .phone .canvas-paper canvas,
 .phone .ring-btn {
@@ -1516,5 +1511,141 @@
   }
   .crew-list:has(> button:nth-child(6)) button span {
     font-size: clamp(13px, 1.04vw, 1.4rem);
+  }
+}
+
+/* The instructions stay up for a conversation, however long it takes. */
+.intro {
+  gap: 2dvh;
+}
+.intro h1 {
+  font-size: min(4.1vw, 6dvh);
+}
+.intro .step-card {
+  gap: 1dvh;
+}
+.intro .step-card .prop {
+  width: 10dvh;
+  height: 10dvh;
+}
+.intro .stakes {
+  font: 560 min(2.1vw, 3.6dvh)/1.18 var(--display);
+  max-width: min(86vw, 53em);
+  color: #ffde8c;
+}
+.sketch-modes {
+  display: flex;
+  border: 2px solid #a7e4c549;
+  background: #0419179c;
+  border-radius: 1.25em;
+  padding: 0.27em;
+  gap: 0.28em;
+}
+.sketch-modes button {
+  padding: 0.28em 1em;
+  border-radius: 0.85em;
+  font-size: min(1.5vw, 2.55dvh);
+  text-align: left;
+  color: #d5eee2;
+}
+.sketch-modes button[aria-pressed='true'] {
+  background: var(--paper), #a8f2ce;
+  box-shadow: 0 3px #399271;
+  color: #0e4439;
+}
+.sketch-modes .prop {
+  font-size: 1.75em;
+}
+.sketch-modes small {
+  display: block;
+  font: 850 0.74em var(--body);
+}
+.ready-crew {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  max-width: 100%;
+  max-height: 11.5dvh;
+  overflow: auto;
+  justify-content: center;
+  font-size: min(1.32vw, 2.15dvh);
+}
+.ready-crew > span {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  background: #05251fc9;
+  border-radius: 2em;
+  box-shadow: inset 0 0 0 2px #97cbbe4a;
+  padding: 0.16em 0.7em 0.16em 0.23em;
+}
+.ready-crew .character {
+  width: 2.05em;
+}
+.ready-crew b {
+  max-width: 9em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ready-crew i {
+  width: 1em;
+  height: 1em;
+  border: 2px solid #8dbea6;
+  border-radius: 50%;
+}
+.ready-crew svg:last-child {
+  width: 1.27em;
+  height: 1.27em;
+  color: var(--gold);
+  stroke-width: 3;
+}
+.ready-crew > span.checked {
+  background: #b7f3c8;
+  color: #13482e;
+  box-shadow: inset 0 0 0 2px #69da92;
+}
+.ready-crew .checked svg:last-child {
+  color: #117545;
+}
+.intro-start {
+  font-size: min(2.35vw, 4.05dvh);
+  min-height: 8dvh;
+}
+.phone-intro {
+  gap: 2.3dvh;
+}
+.phone-intro .sketch-modes {
+  width: 100%;
+  max-width: 410px;
+  font-size: 0.93rem;
+}
+.phone-intro .sketch-modes button {
+  flex: 1;
+  padding: 0.65em 0.1em;
+  font-size: clamp(0.89rem, 4vw, 1.12rem);
+}
+.phone-intro .sketch-modes small {
+  font-size: 0.73em;
+}
+.phone-intro .sketch-modes .prop {
+  font-size: 1.4em;
+}
+.phone-intro > button {
+  width: 100%;
+  font-size: clamp(1.16rem, 5.5vw, 1.5rem);
+  padding: 0.6em;
+  min-height: 64px;
+}
+.phone-intro > small {
+  color: #c0ebd5;
+  font-size: 0.98rem;
+}
+@media (max-height: 660px) {
+  .phone-intro .game-art {
+    width: 17dvh;
+  }
+  .phone-intro {
+    gap: 1.8dvh;
   }
 }

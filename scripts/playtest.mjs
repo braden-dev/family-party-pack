@@ -1,4 +1,5 @@
 import { launchBrowser } from './browser.mjs'
+import { sketchTour, stockingTour, choirTour } from './holiday.mjs'
 import jsQR from 'jsqr'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -18,6 +19,18 @@ async function newClient(width, height, mobile = false) {
   page.setDefaultTimeout(7000)
   await page.addInitScript(() => {
     window.notesPlayed = 0
+    window.rings = []
+    window.voices = []
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('message', (e) => {
+          const data = JSON.parse(e.data)
+          if (data.type === 'state') window.latest = data.state
+          if (data.type === 'ring') window.rings.push(data.ring)
+        })
+      }
+    }
     window.bgm = new Set()
     const play = HTMLMediaElement.prototype.play
     HTMLMediaElement.prototype.play = function () {
@@ -27,7 +40,13 @@ async function newClient(width, height, mobile = false) {
     const original = AudioContext.prototype.createOscillator
     AudioContext.prototype.createOscillator = function () {
       window.notesPlayed++
-      return original.call(this)
+      const osc = original.call(this)
+      const set = osc.frequency.setValueAtTime.bind(osc.frequency)
+      osc.frequency.setValueAtTime = (frequency, time) => {
+        window.voices.push({ frequency, wave: osc.type })
+        return set(frequency, time)
+      }
+      return osc
     }
   })
   page.on('response', (response) => {
@@ -42,9 +61,9 @@ async function newClient(width, height, mobile = false) {
   })
   return page
 }
-async function capture(page, name) {
+async function capture(page, name, settle = 620) {
   await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(620)
+  await page.waitForTimeout(settle)
   const over = await page.evaluate(() => ({
     w: document.documentElement.scrollWidth - innerWidth,
     h: document.documentElement.scrollHeight - innerHeight,
@@ -95,7 +114,7 @@ try {
     await phone.locator('.green-room').waitFor()
   }
   const [host, guest] = phones
-  await capture(tv, '04-lobby')
+  await capture(tv, 'v2-lobby-shelf')
   await capture(host, '05-host')
   await click(host, 'Host Remote')
   await capture(host, '06-remote')
@@ -108,11 +127,14 @@ try {
     await tv.locator('.tv-controls .host-actions button').first().click()
     await tv.waitForTimeout(260)
   }
-  const start = async (id) => {
-    await tv.locator('.row-' + id).click()
+  const start = async (id, guide) => {
+    await tv.locator('button.row-' + id).click()
     await tv.locator('.row-' + id + '[aria-pressed=true]').waitFor()
     await tv.locator('button.start').click()
     await tv.locator('.intro').waitFor()
+    const initial = await tv.evaluate(() => window.latest)
+    assert.equal(initial.phaseEndsAt, null)
+    assert.equal(await tv.locator('.timer').count(), 0)
     await capture(tv, id + '-intro')
     const music = id === 'choir' ? 'lobby' : ['sleigh', 'grinch'].includes(id) ? 'sneaky' : 'action'
     await tv.waitForFunction(
@@ -122,148 +144,22 @@ try {
         ),
       music,
     )
-    await skip()
+    if (guide) await guide()
+    else if (id === 'sleigh') await tv.keyboard.press('Space')
+    else if (id === 'choir') await tv.keyboard.press('Enter')
+    else await click(tv, "Got it — Let's Play! ▶")
+    await tv.locator('.intro').waitFor({ state: 'hidden' })
   }
   const end = async (id) => {
     await tv.locator('.awards').waitFor()
     await capture(tv, id + '-awards')
-    if (id === 'doodle') {
-      await click(tv, 'Enlarge our family tree')
-      await capture(tv, 'doodle-keepsake-tv')
-      const saved = tv.waitForEvent('download')
-      await click(tv, 'Save our tree')
-      const file = await saved
-      assert.equal(file.suggestedFilename(), 'our-family-tree-' + code + '.png')
-      assert.equal(await file.failure(), null)
-      await click(tv, 'Close')
-    }
     await click(tv, 'Back to game shelf')
     await tv.locator('.tv-lobby').waitFor()
   }
-  if (!process.env.GAME || process.env.GAME === 'doodle') {
-    await start('doodle')
-    await host.locator('.stamp-button').first().waitFor()
-    await capture(host, 'doodle-draw-phone')
-    await capture(tv, 'doodle-sketch-tv')
-    await Promise.all(
-      phones.map(async (p, i) => {
-        await p.locator('.stamp-button').nth(i).click()
-        if (!i) {
-          const rect = await p.locator('.canvas-paper canvas').boundingBox()
-          await p.touchscreen.tap(rect.x + rect.width * 0.55, rect.y + rect.height * 0.5)
-          await click(p, 'Undo')
-        }
-        await click(p, 'Done')
-      }),
-    )
-    await host.locator('.toss-now').waitFor()
-    await capture(host, 'doodle-wave-phone')
-    for (let wave = 1; wave <= 3; wave++) {
-      await tv.locator('.toss-world').waitFor()
-      for (let i = 0; i < (wave === 1 ? 5 : 1); i++) {
-        await Promise.all(phones.map((p) => click(p, 'TOSS!')))
-        await tv.waitForTimeout(740)
-      }
-      await tv.waitForTimeout(510)
-      await capture(tv, 'doodle-wave' + wave + '-tv')
-      await skip()
-      if (wave < 3) await skip()
-    }
-    await end('doodle')
-  }
-  if (!process.env.GAME || process.env.GAME === 'snow') {
-    await start('snow')
-    for (let round = 1; round <= 2; round++) {
-      await host.locator('.sticker-picker').waitFor()
-      if (round === 1) {
-        await capture(tv, 'snow-build-tv')
-        await capture(host, 'snow-build-phone')
-        await click(phones[3], 'Freehand')
-        const pad = phones[3].locator('.canvas-paper canvas')
-        const rect = await pad.boundingBox()
-        for (const [px, py] of [
-          [0.4, 0.45],
-          [0.6, 0.45],
-          [0.45, 0.6],
-          [0.5, 0.63],
-          [0.55, 0.6],
-        ])
-          await phones[3].touchscreen.tap(rect.x + rect.width * px, rect.y + rect.height * py)
-        await capture(phones[3], 'snow-draw-phone')
-        await click(phones[3], 'Done')
-      }
-      await Promise.all(
-        phones.map(async (p, i) => {
-          for (let part = round === 1 && i === 3 ? 1 : 0; part < 3; part++) {
-            await p
-              .locator('.workshop h2 small')
-              .filter({ hasText: part + 1 + '/3' })
-              .waitFor()
-            await p
-              .locator('.sticker-picker button')
-              .nth(([1, 2, 4, 6][i] + part) % 8)
-              .click()
-            await p.locator('.workshop .paint-colors button').nth([1, 5, 3, 2][i]).click()
-            await click(p, 'Lock it in')
-          }
-        }),
-      )
-      await tv.locator('.runway').waitFor()
-      if (round === 1) {
-        await host.locator('.cheer-bar button').nth(1).click()
-        await tv.waitForTimeout(310)
-        await capture(tv, 'snow-parade-tv')
-        await capture(guest, 'snow-parade-phone')
-      }
-      await skip()
-      await host.locator('.entrant').first().waitFor()
-      if (round === 1) {
-        await capture(tv, 'snow-vote-tv')
-        await capture(host, 'snow-vote-phone')
-      }
-      await Promise.all(phones.map((p) => click(p, 'Snowman 1')))
-      await tv.getByText('Funniest snowman!').waitFor()
-      if (round === 1) await capture(tv, 'snow-crown-tv')
-      await skip()
-    }
-    await end('snow')
-  }
-  if (!process.env.GAME || process.env.GAME === 'choir') {
-    await start('choir')
-    await tv.getByLabel('Choose song').selectOption('0')
-    await phones[3].getByText('Jingle Shaker').click()
-    await capture(tv, 'choir-setup-tv')
-    await capture(phones[3], 'choir-setup-phone')
-    await skip()
-    await host.locator('.ring-btn').waitFor()
-    await tv.waitForTimeout(2350)
-    await capture(tv, 'choir-song-tv')
-    assert(
-      await tv.evaluate(() => Array.from(window.bgm).every((song) => song.paused)),
-      'BGM during handbells',
-    )
-    const old = await tv.evaluate(() => window.notesPlayed)
-    await Promise.all(phones.map((p) => p.locator('.ring-btn').tap()))
-    await tv.waitForTimeout(500)
-    assert((await tv.evaluate(() => window.notesPlayed)) > old)
-    assert.equal(await host.evaluate(() => window.notesPlayed), 0)
-    await capture(host, 'choir-bell-phone')
-    await capture(phones[3], 'choir-shaker-phone')
-    await skip()
-    await tv.locator('.choir-rating').waitFor()
-    await skip()
-    await click(guest, 'cats')
-    await capture(guest, 'choir-encore-phone')
-    await capture(tv, 'choir-encore-tv')
-    await skip()
-    await tv.locator('.concert').getByText('Meowing Cats').waitFor()
-    await click(host, 'Ring')
-    await tv.waitForTimeout(350)
-    await skip()
-    await tv.locator('.choir-rating').waitFor()
-    await skip()
-    await end('choir')
-  }
+  const session = { tv, phones, code, start, skip, end, capture, click }
+  if (!process.env.GAME || process.env.GAME === 'sketch') await sketchTour(session)
+  if (!process.env.GAME || process.env.GAME === 'stocking') await stockingTour(session)
+  if (!process.env.GAME || process.env.GAME === 'choir') await choirTour(session)
   if (!process.env.GAME || process.env.GAME === 'sleigh') {
     await start('sleigh')
     for (let round = 1; round <= 4; round++) {
