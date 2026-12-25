@@ -2,6 +2,8 @@ import { DurableObject } from 'cloudflare:workers'
 import type { Snapshot, ServerMessage } from '../shared/protocol'
 import { parts } from '../shared/games/snow'
 import { parseMessage } from './commands'
+import { allowPacket, type Budget } from './rate'
+import * as kart from './games/kart'
 import { act, buildSnapshotFor, connection, createRoom, deadline, expire, validTurn } from './engine'
 import type { Env } from './index'
 import { seat, type Room, type Viewer } from './state'
@@ -10,9 +12,9 @@ const emptyLifetime = 12 * 60 * 60 * 1000
 const heartbeatLimit = 21000
 type Attachment = Viewer & { seen: number }
 const metadata = (ws: WebSocket) => ws.deserializeAttachment() as Attachment
-function send(ws: WebSocket, message: ServerMessage) {
+function send(ws: WebSocket, message: ServerMessage | string) {
   try {
-    ws.send(JSON.stringify(message))
+    ws.send(typeof message === 'string' ? message : JSON.stringify(message))
   } catch {
     try {
       ws.close(1011, 'Reconnect')
@@ -46,7 +48,9 @@ export class GameRoom extends DurableObject<Env> {
   private room?: Room
   private images = new Map<string, string>()
   private readonly sent = new WeakMap<WebSocket, Set<string>>()
-  private readonly rates = new WeakMap<WebSocket, { since: number; count: number }>()
+  private readonly rates = new WeakMap<WebSocket, Budget>()
+  private raceTimer?: ReturnType<typeof setInterval>
+  private checkpoint = 0
   private scheduled: number | null = null
   private emptySince?: number
 
@@ -67,6 +71,7 @@ export class GameRoom extends DurableObject<Env> {
       this.images = art
       this.scheduled = alarm
       this.emptySince = empty
+      this.scheduleRace()
     })
   }
   private sockets() {
@@ -91,9 +96,41 @@ export class GameRoom extends DurableObject<Env> {
   private broadcast() {
     for (const ws of this.sockets()) this.snapshot(ws)
   }
+  // Only an active race needs a ticking object. A single compact frame is
+  // encoded for the room, independently of how many phones sent poses.
+  private scheduleRace() {
+    if (this.room?.phase !== 'racing' || !this.sockets().length) {
+      if (this.raceTimer !== undefined) clearInterval(this.raceTimer)
+      this.raceTimer = undefined
+    } else if (this.raceTimer === undefined) {
+      this.checkpoint = Date.now()
+      this.raceTimer = setInterval(() => void this.raceTick(), 66)
+    }
+  }
+  private async raceTick() {
+    const r = this.room
+    if (!r || r.game?.id !== 'kart' || r.phase !== 'racing') return this.scheduleRace()
+    const now = Date.now(),
+      end = r.phaseEndsAt,
+      turn = r.turn
+    const expired = expire(r, now)
+    const events = kart.simulate(r, r.game, now)
+    if (expired || end !== r.phaseEndsAt || turn !== r.turn || now - this.checkpoint >= 2000) {
+      this.checkpoint = now
+      await this.save()
+      if (expired || end !== r.phaseEndsAt || turn !== r.turn) this.broadcast()
+    }
+    if (r.turn !== turn || this.room !== r) return
+    const packets = [...events, kart.frame(r, r.game)].map((message) => JSON.stringify(message))
+    for (const socket of this.sockets()) {
+      const viewer = metadata(socket)
+      if (viewer.role === 'tv' || seat(r, viewer)) for (const packet of packets) send(socket, packet)
+    }
+  }
   private async save(write = true) {
     const r = this.room
     if (!r) return
+    this.scheduleRace()
     const { storage } = this.ctx
     const writes: Promise<unknown>[] = []
     if (write) writes.push(storage.put('room', r))
@@ -185,21 +222,25 @@ export class GameRoom extends DurableObject<Env> {
     if (!r || ws.readyState !== WebSocket.OPEN) return
     const now = Date.now()
     let budget = this.rates.get(ws)
-    if (!budget || now - budget.since >= 1000) {
-      budget = { since: now, count: 0 }
+    if (!budget) {
+      budget = { since: now, commands: 0, poses: 0 }
       this.rates.set(ws, budget)
     }
-    if (++budget.count > 32) return
+    const msg = parseMessage(input)
+    const pose = !!msg && 'command' in msg && msg.command.type === 'kartPose'
+    if (!allowPacket(budget, pose, now)) return
     const v = metadata(ws)
     if (now - v.seen >= 3000) ws.serializeAttachment({ ...v, seen: now })
-    const msg = parseMessage(input)
     if (!msg) return send(ws, { type: 'error', message: 'Check that entry and try again.' })
     if (expire(r, now)) {
       await this.save()
       this.broadcast()
     }
     if ('sent' in msg) return send(ws, { type: 'pong', sent: msg.sent, now })
-    if (!validTurn(r, msg.command, msg.turn)) return this.snapshot(ws)
+    if (!validTurn(r, msg.command, msg.turn)) {
+      if (!pose) this.snapshot(ws)
+      return
+    }
     const change = act(r, v, msg.command, now)
     if (change.error) return send(ws, { type: 'error', message: change.error })
     if (change.ignore) return

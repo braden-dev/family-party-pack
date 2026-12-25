@@ -5,3 +5,22 @@ The selected SVG bodies are packaged with a viewBox for the game.
 
 Fredoka and Nunito are bundled locally from the Google Fonts collection via Fontsource.
 See fredoka.txt and nunito.txt for their authors and SIL Open Font Licenses.
+
+The 3D race uses Three.js under the MIT License (three.txt).
+
+TV music by Kevin MacLeod (https://incompetech.com/).
+Licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+These recordings are loudness-normalized and looped in the game.
+
+Deck the Halls A
+Deck the Halls B
+Sneaky Snitch
+Jingle Bells
+Pixel Peeker Polka - faster
+Up on a Housetop
+Dance of the Sugar Plum Fairies
+Run Amok
+8bit Dungeon Boss
+Cipher
+Neon Laser Horizon

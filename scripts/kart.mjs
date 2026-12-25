@@ -1,0 +1,676 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+
+const origin = process.env.PARTY_ORIGIN ?? 'http://127.0.0.1:8787'
+const folder = process.env.PARTY_CAPTURE_DIR ?? '/tmp/north-pole-party-review'
+const gpu =
+  process.env.KART_GPU === 'vulkan' ||
+  (!process.env.KART_GPU && process.platform === 'linux' && existsSync('/dev/nvidia0'))
+const browser = await chromium.launch({
+  channel: process.env.CHROME_CHANNEL || 'chrome',
+  args: gpu
+    ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--enable-gpu']
+    : ['--enable-unsafe-swiftshader'],
+})
+const errors = []
+const clients = []
+const long = process.env.KART_FULL === '1'
+const all = process.env.KART_ALL === '1'
+const quick = process.env.KART_PREVIEW === '1'
+await mkdir(folder, { recursive: true })
+
+async function client(name, width, height, phone = false) {
+  const page = await browser.newPage({
+    viewport: { width, height },
+    hasTouch: phone,
+    isMobile: phone,
+    deviceScaleFactor: 1,
+  })
+  clients.push(page)
+  page.setDefaultTimeout(12000)
+  page.on('pageerror', (error) => {
+    console.error(name, error)
+    errors.push(error.message)
+  })
+  page.on('response', (res) => {
+    if (res.status() >= 400)
+      errors.push(name + ' HTTP ' + res.status() + ' ' + new URL(res.url()).pathname)
+  })
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      console.error(name, msg.text().slice(0, 540))
+      errors.push(name + ' ' + msg.text().slice(0, 180))
+    }
+    if (msg.type() === 'warning') console.log(name + ' WARN', msg.text().slice(0, 180))
+  })
+  await page.addInitScript(() => {
+    const log = (window.probe = {
+      audio: [],
+      poses: [],
+      frames: [],
+      items: [],
+      states: [],
+      beeps: 0,
+      errors: [],
+    })
+    log.fps = []
+    // Count real WebGL frames (one color clear per render), not animation
+    // callbacks that can run while a previous scene is still on the GPU.
+    const clear = WebGL2RenderingContext.prototype.clear
+    WebGL2RenderingContext.prototype.clear = function (mask) {
+      if (mask & this.COLOR_BUFFER_BIT && log.state?.phase === 'racing')
+        log.fps.push({ now: performance.now(), turn: log.state.turn })
+      return clear.call(this, mask)
+    }
+    const original = window.WebSocket
+    window.WebSocket = class extends original {
+      constructor(...args) {
+        super(...args)
+        log.socket = this
+        this.addEventListener('message', (event) => {
+          const msg = JSON.parse(event.data)
+          if (msg.type === 'state') {
+            log.state = msg.state
+            if (msg.state.game?.grid) {
+              log.host = msg.state.game.grid.findIndex((p) => p.id === 'p1')
+              log.guest = msg.state.game.grid.findIndex((p) => p.id === 'p2')
+            }
+            log.states.push({ phase: msg.state.phase, turn: msg.state.turn })
+          } else if (msg.type === 'kartFrame') {
+            log.frames.push(msg)
+            log.frame = msg
+          } else if (msg.type === 'kartItem') log.items.push(msg)
+          else if (msg.type === 'error') log.errors.push(msg.message)
+        })
+      }
+      send(data) {
+        const message = JSON.parse(data)
+        if (message.type === 'kartPose') log.poses.push({ ...message, sent: performance.now() })
+        super.send(data)
+      }
+    }
+    const start = AudioContext.prototype.createOscillator
+    AudioContext.prototype.createOscillator = function () {
+      log.beeps++
+      return start.call(this)
+    }
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      log.audio.push(new URL(this.src).pathname)
+      return play.call(this)
+    }
+    const connect = AudioNode.prototype.connect
+    window.music = []
+    log.ramps = []
+    const ramp = AudioParam.prototype.linearRampToValueAtTime
+    AudioParam.prototype.linearRampToValueAtTime = function (value, at) {
+      const deck = window.music.find((d) => d.gain.gain === this)
+      if (deck)
+        log.ramps.push({
+          path: new URL(deck.audio.src).pathname,
+          value,
+          at,
+          from: deck.gain.context.currentTime,
+        })
+      return ramp.call(this, value, at)
+    }
+    AudioNode.prototype.connect = function (...args) {
+      if (this instanceof MediaElementAudioSourceNode) {
+        window.music.push({ audio: this.mediaElement, gain: args[0] })
+      }
+      if (this instanceof GainNode && args[0] instanceof DynamicsCompressorNode) window.master = this
+      return connect.apply(this, args)
+    }
+  })
+  return page
+}
+const button = (p, name) => p.getByRole('button', { name, exact: true })
+const click = (p, name) => button(p, name).click()
+const phase = (p, value, timeout = 13000) =>
+  p.waitForFunction((value) => window.probe.state?.phase === value, value, { timeout })
+async function capture(p, name, delay = 0) {
+  await p.evaluate(() => document.fonts.ready)
+  if (delay) await p.waitForTimeout(delay)
+  const overflow = await p.evaluate(() => [
+    document.documentElement.scrollWidth - innerWidth,
+    document.documentElement.scrollHeight - innerHeight,
+  ])
+  console.log(name, overflow)
+  if (overflow[0] > 1 || overflow[1] > 2) errors.push(name + ' overflow ' + overflow)
+  await p.screenshot({ path: folder + '/kart-' + name + '.png' })
+}
+async function audio(page, path) {
+  await page.waitForFunction(
+    (path) =>
+      window.music.some(
+        (d) =>
+          new URL(d.audio.src).pathname === path &&
+          d.audio.currentTime > 0 &&
+          !d.audio.paused &&
+          Math.abs(d.gain.gain.value - 0.35) < 0.01,
+      ),
+    path,
+  )
+}
+async function raceView(p) {
+  await p.locator('.k-stage[data-ready=true]').waitFor()
+  const result = await p.locator('.k-stage').evaluate((canvas) => {
+    const gl = canvas.getContext('webgl2')
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    return [
+      gl.getError(),
+      gl.isContextLost(),
+      canvas.clientWidth - innerWidth,
+      canvas.clientHeight - innerHeight,
+      ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'WebGL',
+    ]
+  })
+  assert.deepEqual(result.slice(0, 4), [0, false, 0, 0])
+  return result[4]
+}
+async function hud(p) {
+  const boxes = await p.evaluate(() => {
+    const targets = [
+      '.k-stick',
+      '.k-drift',
+      '.k-item',
+      '.k-brake',
+      '.k-rank',
+      '.k-lap',
+      '.k-phone-top .k-map',
+      '.k-assist',
+      '.remote-toggle',
+    ]
+    return targets
+      .map((selector) => {
+        const el = document.querySelector(selector)
+        if (!el) return null
+        const { x, y, right, bottom, width, height } = el.getBoundingClientRect()
+        return {
+          selector,
+          x,
+          y,
+          right,
+          bottom,
+          width,
+          height,
+          transparent: /rgba/.test(getComputedStyle(el).background),
+        }
+      })
+      .filter(Boolean)
+  })
+  const { width, height } = p.viewportSize()
+  assert.ok(boxes.length >= 8, JSON.stringify(boxes))
+  for (const [i, b] of boxes.entries()) {
+    assert.ok(
+      b.width > 0 &&
+        b.height > 0 &&
+        b.x >= 0 &&
+        b.y >= 0 &&
+        b.right <= width + 1 &&
+        b.bottom <= height + 1,
+      JSON.stringify(b),
+    )
+    if (i < 4) assert.ok(b.transparent, b.selector + ' must be translucent')
+    for (const a of boxes.slice(0, i))
+      assert.ok(
+        a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y,
+        JSON.stringify([a, b]),
+      )
+  }
+}
+async function orientations(p) {
+  for (const [width, height] of [
+    [568, 320],
+    [667, 375],
+    [740, 360],
+    [932, 430],
+    [320, 568],
+    [360, 640],
+    [430, 932],
+    [844, 390],
+  ]) {
+    await p.setViewportSize({ width, height })
+    await p.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height])
+    await hud(p)
+  }
+  console.log('PASS eight additional landscape and portrait HUD sizes')
+}
+
+async function simulatedTilt(host, tv) {
+  await host.evaluate(() => {
+    const sensor = window.DeviceOrientationEvent
+    window.motionRequests = []
+    Object.defineProperty(sensor, 'requestPermission', {
+      configurable: true,
+      value: async () => {
+        window.motionRequests.push(navigator.userActivation.isActive)
+        return window.motionRequests.length === 1 ? 'denied' : 'granted'
+      },
+    })
+  })
+  await button(host, 'Tilt Steer').tap()
+  await host.waitForFunction(() => window.motionRequests.length === 1)
+  assert.equal(await button(host, 'Tilt Steer').getAttribute('aria-pressed'), 'false')
+  await button(host, 'Tilt Steer').tap()
+  await host.getByText(/Hold steady/).waitFor()
+  await host.evaluate(() => {
+    const angle = ((screen.orientation?.angle ?? 0) * Math.PI) / 180
+    const sample = (beta, gamma) =>
+      window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta, gamma, alpha: 0 }))
+    sample(12, 3)
+    for (let i = 0; i < 20; i++) sample(12 + 28 * Math.sin(angle), 3 + 28 * Math.cos(angle))
+  })
+  await host.getByText(/Tilt centered/).waitFor()
+  await tv.waitForFunction(() => window.probe.frame.poses[window.probe.host][4] > 0.68)
+  assert.deepEqual(await host.evaluate(() => window.motionRequests), [true, true])
+  await button(host, 'Tilt Steer').tap()
+  await host.evaluate(() => delete DeviceOrientationEvent.requestPermission)
+  console.log('PASS simulated iOS denial, permission on tap, calibration and steering')
+}
+
+async function touchDrive(host, tv) {
+  const cdp = await host.context().newCDPSession(host)
+  const finger = async (selector, id, axis = 0.5) => {
+    const { x, y, width, height } = await host.locator(selector).boundingBox()
+    return { x: x + axis * width, y: y + height / 2, id }
+  }
+  const touch = (points) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type: points.length ? 'touchStart' : 'touchEnd',
+      touchPoints: points,
+    })
+  try {
+    await touch([await finger('.k-stick', 1, 0.13), await finger('.k-drift', 2)])
+    await tv.waitForFunction(() => window.probe.frame.poses[window.probe.host][3] < -2.2)
+    await host.locator('.k-drift.level-3').waitFor()
+    await capture(host, 'drift-purple-phone')
+    await touch([])
+    await host.waitForFunction(
+      () => window.probe.frame.poses[window.probe.host][5] > window.probe.frame.now + 800,
+    )
+    await capture(host, 'turbo-phone', 120)
+    await touch([await finger('.k-brake', 1)])
+    await tv.waitForFunction(() => window.probe.frame.poses[window.probe.host][2] < 10)
+    await touch([])
+    console.log('PASS simultaneous steering and purple drift, turbo, then brake')
+  } finally {
+    await cdp.detach()
+  }
+}
+async function setup(tv, host) {
+  await tv.locator('.row-kart').click()
+  await tv.locator('.row-kart[aria-pressed=true]').waitFor()
+  await tv.locator('.start').click()
+  await phase(tv, 'intro')
+  await click(tv, 'Skip')
+  await phase(host, 'setup')
+}
+const tv = await client('TV', 1440, 810)
+try {
+  await tv.goto(origin)
+  await click(tv, 'Host on TV')
+  const code = await tv.locator('.room-code').textContent()
+  const phones = []
+  for (const [index, name] of ['Holly', 'Leo'].entries()) {
+    const p = await client(name, 844, 390, true)
+    await p.goto(origin + '/?room=' + code)
+    await p
+      .locator('.avatar-grid button')
+      .nth(index ? 0 : 3)
+      .click()
+    await p.locator('#name').fill(name)
+    await click(p, 'Join ' + code)
+    await phase(p, 'lobby')
+    phones.push(p)
+  }
+  const [host, guest] = phones
+  await audio(tv, '/audio/lobby.mp3')
+  await click(tv, 'Mute')
+  await tv.waitForFunction(() => window.master.gain.value < 0.001)
+  await click(tv, 'Unmute')
+  await tv.waitForFunction(() => window.master.gain.value > 0.53)
+  await tv.getByLabel('TV volume').press('ArrowLeft')
+  await tv.waitForFunction(() => Math.abs(window.master.gain.value - 0.52) < 0.001)
+  await click(tv, 'Lobby music')
+  await tv.waitForFunction(() => window.music.every((d) => d.audio.paused && d.gain.gain.value < 0.001))
+  await click(tv, 'Lobby music')
+  await audio(tv, '/audio/lobby.mp3')
+  console.log('PASS lobby music, master volume and mute')
+  await tv.locator('.row-kart').click()
+  await tv.locator('.row-kart[aria-pressed=true]').waitFor()
+  for (const width of [1280, 1440]) {
+    await tv.setViewportSize({ width, height: (width * 9) / 16 })
+    await capture(tv, width === 1280 ? 'lobby-shelf-720' : 'lobby-shelf', 470)
+    const rows = await tv
+      .locator('.game-row')
+      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().bottom))
+    assert.equal(rows.length, 6)
+    assert.ok(rows.at(-1) < (await tv.locator('.start').boundingBox()).y)
+  }
+  await setup(tv, host)
+  await capture(tv, 'setup-tv', 460)
+  await capture(host, 'setup-phone')
+  await host.setViewportSize({ width: 390, height: 844 })
+  await capture(host, 'setup-portrait', 140)
+  await host.setViewportSize({ width: 844, height: 390 })
+  await click(host, 'Host Remote')
+  const dialog = host.getByRole('dialog')
+  await click(dialog, 'North Star Cup')
+  await tv.waitForFunction(() => window.probe.state.game.cup === 1)
+  await click(dialog, '3 laps')
+  await click(dialog, 'AI Bot Racers')
+  await tv.waitForFunction(() => window.probe.state.game.laps === 3 && !window.probe.state.game.bots)
+  await click(dialog, 'Close')
+  await click(tv, 'Candy Cane Cup')
+  await click(tv, '2 laps')
+  await click(tv, 'AI Bot Racers')
+  await host.waitForFunction(
+    () =>
+      window.probe.state.game.cup === 0 &&
+      window.probe.state.game.laps === 2 &&
+      window.probe.state.game.bots,
+  )
+  await click(host, 'Start race')
+  await phase(tv, 'countdown')
+  // Check the audio clock directly. Software graphics can spend the entire
+  // 600 ms ramp compiling shaders before the next animation frame arrives.
+  await tv.waitForFunction(() => window.probe.ramps.some((d) => d.path === '/audio/kart/evergreen.mp3'))
+  const fades = await tv.evaluate(() => window.probe.ramps.slice(-2))
+  assert.deepEqual(
+    fades.map((d) => [d.path, d.value]),
+    [
+      ['/audio/lobby.mp3', 0],
+      ['/audio/kart/evergreen.mp3', 0.35],
+    ],
+  )
+  assert.ok(fades.every((d) => Math.abs(d.at - d.from - 0.6) < 0.03))
+  assert.ok(Math.abs(fades[0].at - fades[1].at) < 0.05)
+  await audio(tv, '/audio/kart/evergreen.mp3')
+  await tv.waitForFunction(() => window.music.some((d) => d.gain.gain.value < 0.001 && d.audio.paused))
+  console.log('PASS two overlapping 600ms music ramps and deck pause')
+  console.log('WebGL', await raceView(tv))
+  await Promise.all(phones.map(raceView))
+  const skip = () => tv.locator('.tv-controls .host-actions button').first().click()
+  let late
+  const race = async (id, full = false) => {
+    await phase(tv, 'racing')
+    assert.equal(await tv.evaluate(() => window.probe.state.game.track), id)
+    const start = await tv.evaluate(() => window.probe.state.phaseStartedAt)
+    if (late) await late.locator('.k-stick').waitFor()
+    await audio(tv, '/audio/kart/' + id + '.mp3')
+    await Promise.all(phones.map(hud))
+    await Promise.all(clients.map(raceView))
+    await tv.waitForFunction(() => window.probe.frame?.turn === window.probe.state.turn)
+    const rows = await tv.locator('.k-running li').evaluateAll((els) =>
+      els.map((el) => {
+        const { top, bottom } = el.getBoundingClientRect()
+        return { top, bottom, rank: Number(el.dataset.position) }
+      }),
+    )
+    assert.equal(rows.length, 6)
+    assert.ok(
+      rows.every((row, i) => row.rank === i + 1 && (!i || row.top > rows[i - 1].bottom)),
+      JSON.stringify(rows),
+    )
+    if (['candycane', 'starlight'].includes(id) || all) {
+      await tv.waitForTimeout(1660)
+      await Promise.all([capture(tv, 'race-' + id + '-tv'), capture(host, 'race-' + id + '-phone')])
+    }
+    if (full && id === 'evergreen') {
+      late = await client('Piper', 740, 360, true)
+      await late.goto(origin + '/?room=' + code)
+      await late.locator('.avatar-grid button').nth(8).tap()
+      await late.locator('#name').fill('Piper')
+      await click(late, 'Join ' + code)
+      await late.locator('.k-watch').waitFor()
+      await raceView(late)
+      assert.equal(await late.locator('.k-stick').count(), 0)
+      console.log('PASS mid-race spectator')
+      const before = await tv.evaluate(() => window.probe.frame.poses[window.probe.guest][0])
+      await guest.evaluate(() => window.probe.socket.close())
+      await tv.waitForFunction(() => !window.probe.state.players[1].connected)
+      await tv.waitForFunction(
+        (progress) =>
+          window.probe.state.players[1].connected &&
+          window.probe.frame.poses[window.probe.guest][0] > progress + 0.05,
+        before,
+      )
+      console.log('PASS same-race reconnect, no control interruption on remaining clients')
+    }
+    if (id === 'candycane' || id === 'starlight') {
+      await tv.waitForTimeout(2600)
+      await Promise.all([capture(tv, 'detail-' + id + '-tv'), capture(guest, 'detail-' + id + '-phone')])
+      if (quick) return
+      const item = guest.locator('.k-item.ready') // guest gift
+      await item.waitFor()
+      await guest.waitForFunction(
+        () => window.probe.frame.poses[window.probe.guest][6] <= window.probe.frame.now,
+      )
+      await item.tap()
+      await tv.waitForFunction(() =>
+        window.probe.items.some((e) => e.turn === window.probe.state.turn && e.actor === 'p2'),
+      )
+      const assist = async (on) => {
+        if (((await button(host, 'Kid Assist').getAttribute('aria-pressed')) === 'true') !== on)
+          await click(host, 'Kid Assist')
+      }
+      await assist(true)
+      await host.keyboard.down('ArrowRight')
+      await host.keyboard.down('Shift')
+      await tv.waitForFunction(() => Math.abs(window.probe.frame.poses[window.probe.host][3]) >= 0.82)
+      await host.keyboard.up('ArrowRight')
+      await host.keyboard.up('Shift')
+      await tv.waitForFunction(() =>
+        window.probe.frames.some(
+          (f) => f.turn === window.probe.state.turn && Math.abs(f.poses[window.probe.host][3]) >= 0.7,
+        ),
+      )
+      await tv.waitForFunction(() =>
+        window.probe.frames.some(
+          (f) => f.turn === window.probe.state.turn && f.poses[window.probe.host][5] > f.now,
+        ),
+      )
+      const stick = await host.locator('.k-stick').boundingBox()
+      await host.mouse.move(stick.x + stick.width / 2, stick.y + stick.height / 2)
+      await host.mouse.down()
+      await host.mouse.move(stick.x + 5, stick.y + stick.height / 2)
+      await host.waitForTimeout(580)
+      await host.mouse.up()
+      if (id === 'candycane') {
+        await touchDrive(host, tv)
+        const ready = host.locator('.k-item.ready')
+        await ready.waitFor()
+        await host.waitForFunction(
+          () => window.probe.frame.poses[window.probe.host][6] <= window.probe.frame.now,
+        )
+        await host.keyboard.press('e')
+        await tv.waitForFunction(() =>
+          window.probe.items.some((e) => e.turn === window.probe.state.turn && e.actor === 'p1'),
+        )
+      }
+      const samples = await host.evaluate(() =>
+        window.probe.poses.filter((p) => p.turn === window.probe.state.turn),
+      )
+      assert.ok(samples.length > 30 && samples.at(-1).progress > 0.07)
+      assert.ok(samples.some((p) => p.drift > 0.7))
+      const hz = ((samples.length - 1) * 1000) / (samples.at(-1).sent - samples[0].sent)
+      assert.ok(hz <= 16.5 && hz > (gpu ? 12 : 6), 'pose Hz ' + hz)
+      const timing = await tv.evaluate(() => {
+        const log = window.probe,
+          current = (s) => s.turn === log.state.turn
+        const draws = log.fps.filter(current)
+        const frames = log.frames.filter(current)
+        const laps = frames.map((f) => f.poses[window.probe.host][0])
+        const ranks = new Set(
+          frames.map((f) => f.poses.filter((p) => p[0] > f.poses[window.probe.host][0]).length),
+        )
+        return {
+          fps: Math.round(((draws.length - 1) * 1000) / (draws.at(-1).now - draws[0].now)),
+          frames: frames.length,
+          snapshots: log.states.filter(current).length,
+          positions: ranks.size,
+          progress: Math.max(...laps),
+        }
+      })
+      assert.ok(
+        timing.snapshots < timing.frames / 8 &&
+          timing.progress > 0.07 &&
+          timing.positions > 1 &&
+          timing.fps > 0,
+        JSON.stringify(timing),
+      )
+      console.log('PASS', id, 'poses/s', hz.toFixed(1), timing)
+      await click(tv, 'Follow Leader')
+      await tv.waitForTimeout(410)
+      await capture(tv, 'orbit-' + id + '-tv')
+      await click(tv, 'Cinema Orbit')
+      await tv.waitForTimeout(360)
+      await capture(tv, 'overhead-' + id + '-tv')
+      await click(tv, 'Bird’s Eye')
+      if (id === 'starlight') {
+        await assist(false)
+        await host.keyboard.down('ArrowRight')
+        await host.getByText('Elf Rescue!').waitFor()
+        await host.keyboard.up('ArrowRight')
+        await tv.waitForFunction(
+          () => window.probe.frame.poses[window.probe.host][8] > window.probe.frame.now,
+        )
+        await assist(true)
+        await host.getByText('Elf Rescue!').waitFor({ state: 'hidden' })
+        const prior = await tv.evaluate(() => window.probe.frame.poses[window.probe.host][8])
+        await host.keyboard.down('ArrowRight')
+        await host.waitForTimeout(2400)
+        await host.keyboard.up('ArrowRight')
+        assert.equal(await tv.evaluate(() => window.probe.frame.poses[window.probe.host][8]), prior)
+        console.log('PASS Elf Rescue and Kid Assist')
+      }
+      await host.setViewportSize({ width: 390, height: 844 })
+      await host.locator('.k-rotate').waitFor()
+      await hud(host)
+      await capture(host, 'portrait-' + id, 330)
+      await host.setViewportSize({ width: 844, height: 390 })
+      await click(host, 'Tilt Steer')
+      await host.getByText(/Tilt unavailable/).waitFor({ timeout: 4500 })
+      if (id === 'candycane') {
+        await simulatedTilt(host, tv)
+        await orientations(host)
+      }
+      await hud(host)
+    }
+    if (full) {
+      await tv.waitForFunction(() => window.probe.state.phase !== 'racing', null, { timeout: 125000 })
+      const summary = await tv.evaluate(() => {
+        const { phaseStartedAt: end, game } = window.probe.state
+        return {
+          end,
+          finished: game.frame.poses.filter((p) => p[9] > 0).length,
+          humans: game.grid.filter((p, i) => !p.bot && game.frame.poses[i][9] > 0).length,
+          laps: game.laps,
+          points: game.standings
+            .filter((p) => p.place)
+            .map((p) => p.gained)
+            .sort((a, b) => b - a),
+          benched: game.standings.filter((p) => !p.place).map((p) => p.gained),
+        }
+      })
+      assert.ok(summary.finished >= 3 && summary.humans >= 2, JSON.stringify(summary))
+      assert.ok(summary.end - start > 52000 && summary.end - start < 120000)
+      assert.deepEqual(summary.points, [15, 12, 10, 8, 6, 4])
+      assert.ok(summary.benched.every((gained) => gained === 0))
+      console.log('PASS full race', id, Math.round((summary.end - start) / 1000) + 's', summary)
+    }
+  }
+  for (const [i, id] of ['evergreen', 'candycane', 'gingerbread', 'frostbite'].entries()) {
+    await race(id, long)
+    if (!long) await skip()
+    await phase(tv, i === 3 ? 'awards' : 'standings')
+    if (i < 3) {
+      if (i === 1) {
+        await capture(tv, 'standings-tv', 900)
+        await capture(host, 'standings-phone')
+        for (const screen of [tv, host]) {
+          const clipping = await screen
+            .locator('.k-table ol')
+            .evaluate((el) => el.scrollHeight - el.clientHeight)
+          assert.ok(clipping <= 1, 'Cup standings exceed their panel by ' + clipping + 'px')
+        }
+      }
+      if (i !== 0 || !long) await click(tv, 'Next Race')
+      await phase(tv, 'countdown')
+    }
+  }
+  await capture(tv, 'awards-tv', 830)
+  await capture(host, 'awards-phone')
+  await click(tv, 'Back to game shelf')
+  await phase(host, 'lobby')
+  await setup(tv, host)
+  await click(tv, 'North Star Cup')
+  if (all) {
+    await click(tv, 'Start race')
+    for (const id of ['workshop', 'reindeer', 'chimney', 'starlight']) {
+      await phase(tv, 'countdown')
+      if (id !== 'starlight') await race(id)
+      else await phase(tv, 'racing')
+      await skip()
+      if (id === 'starlight') break
+      await phase(tv, 'standings')
+      await click(tv, 'Next Race')
+    }
+    await phase(tv, 'awards')
+    await click(tv, 'Back to game shelf')
+    await phase(host, 'lobby')
+    await setup(tv, host)
+    await click(tv, 'North Star Cup')
+  }
+  await click(tv, 'Single Race 1 track')
+  await click(tv, 'Starlight Sleighway')
+  if (long) await click(tv, '3 laps')
+  await capture(tv, 'setup-single-tv', 260)
+  await click(tv, 'Start race')
+  await phase(tv, 'countdown')
+  await race('starlight', long)
+  if (!long) await skip()
+  await phase(tv, 'awards')
+  await click(tv, 'Play again')
+  await phase(host, 'intro')
+  await click(tv, 'Shelf')
+  await click(tv, 'Back to shelf')
+  await phase(host, 'lobby')
+  for (const p of clients) {
+    const check = await p.evaluate(() => ({
+      audio: window.probe.audio,
+      errors: window.probe.errors,
+      beeps: window.probe.beeps,
+      frames: window.probe.frames.length,
+      states: window.probe.states.length,
+    }))
+    console.log(check)
+    if (p !== tv) assert.ok(!check.audio.length && !check.beeps)
+    else assert.ok(check.beeps > 30, 'Race countdown beeps should play on the TV')
+    if (check.errors.length) errors.push(...check.errors)
+  }
+  assert.deepEqual(errors, [])
+  console.log('PASS kart broadcast and two controllers')
+} catch (error) {
+  for (const [i, p] of clients.entries())
+    if (!p.isClosed()) {
+      console.log(
+        'State',
+        i,
+        await p.evaluate(() => [
+          window.probe?.state?.phase,
+          window.probe?.state?.game?.track,
+          window.probe?.errors,
+          window.probe?.audio,
+          window.probe?.frames?.length,
+        ]),
+      )
+      await p.screenshot({ path: folder + '/kart-failure-' + i + '.png' })
+    }
+  throw error
+} finally {
+  await browser.close()
+}

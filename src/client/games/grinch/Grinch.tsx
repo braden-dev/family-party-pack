@@ -1,9 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Eye, EyeOff, Mic, Send, ShieldQuestion, ZoomIn, Grid2x2 } from 'lucide-react'
 import { boards, type GrinchView } from '../../../shared/games/grinch'
 import { Character, GameArt } from '../../art/Characters'
-import { useRoom } from '../../room'
-import { Confetti, Dialog, playerById, PlayerTag, Prop, ScoreStrip, StatusCount, Wait } from '../../ui'
+import { useBeforeDeadline, usePhaseDelay, useRoom } from '../../room'
+import {
+  Confetti,
+  Dialog,
+  playerById,
+  PlayerTag,
+  Prop,
+  ScoreStrip,
+  StatusCount,
+  Timer,
+  Wait,
+} from '../../ui'
 import './grinch.css'
 
 const props = ['📽️', '🧁', '🎁', '⛷️', '🔔', '🧦']
@@ -12,6 +22,12 @@ function Board({ g, choose }: { g: GrinchView; choose?: (index: number) => void 
   const [large, enlarge] = useState(false)
   const { tv } = useRoom()
   const { cards } = boards[g.board]
+  function confirm() {
+    if (pending === undefined || !choose) return
+    choose(pending)
+    pick(undefined)
+  }
+  useBeforeDeadline(confirm, !!choose && pending !== undefined)
   return (
     <>
       <section className={`word-board ${large ? 'enlarged' : ''}`} aria-label="16-card word board">
@@ -42,13 +58,9 @@ function Board({ g, choose }: { g: GrinchView; choose?: (index: number) => void 
         {pending !== undefined && choose && (
           <Dialog title="One chance!" onClose={() => pick(undefined)}>
             <h2 className="gold">{cards[pending]}</h2>
-            <button
-              className="gold-btn"
-              onClick={() => {
-                choose(pending)
-                pick(undefined)
-              }}
-            >
+            <Timer compact />
+            <p>This pick will send when time runs out.</p>
+            <button className="gold-btn" onClick={confirm}>
               Steal this card
             </button>
             <button className="soft-btn" onClick={() => pick(undefined)}>
@@ -75,6 +87,7 @@ function Board({ g, choose }: { g: GrinchView; choose?: (index: number) => void 
 }
 function Secret({ g, compact = false }: { g: GrinchView; compact?: boolean }) {
   const [open, peek] = useState(false)
+  const safeToTap = usePhaseDelay(700)
   const bad = g.card?.role === 'grinch'
   useEffect(() => {
     if (!open) return
@@ -93,20 +106,15 @@ function Secret({ g, compact = false }: { g: GrinchView; compact?: boolean }) {
       className={`privacy-card ${compact ? 'peek-small' : ''} ${open ? 'flipped' : ''}`}
       aria-label={open ? 'Hide role' : 'Peek at role'}
       aria-pressed={open}
+      disabled={!safeToTap}
       onClick={() => peek(!open)}
     >
       {open ? (
         <div className={`role-face ${bad ? 'bluffer' : 'nice'} rise`}>
-          {!compact && (bad ? <GameArt game="grinch" /> : <Prop symbol="🎁" />)}
-          <h3>{bad ? 'You’re the Grinch!' : 'Nice List'}</h3>
-          {g.card?.role === 'nice' ? (
-            <>
-              <span>Secret word</span>
-              <b>{g.card.word}</b>
-            </>
-          ) : (
-            <p>Blend in and figure out the word.</p>
-          )}
+          {!compact && <Prop symbol="🎁" />}
+          <h3>{bad ? 'You’re the Grinch!' : 'You’re on the Nice List!'}</h3>
+          <span>{bad ? 'Blend in' : 'Secret word'}</span>
+          <b>{g.card?.role === 'nice' ? g.card.word : 'Find the word'}</b>
           <small>
             <EyeOff size={18} /> Tap to hide
           </small>
@@ -139,7 +147,7 @@ function Notes({ g }: { g: GrinchView }) {
             <Character index={p.avatar} />
             <div>
               <b>{p.name}</b>
-              {g.votes ? (
+              {g.votes && state.phase !== 'steal' ? (
                 <p>{suspected ? `→ ${playerById(state, suspected)?.name}` : 'No vote'}</p>
               ) : g.clues ? (
                 <p>{g.clues[id] || 'No clue'}</p>
@@ -152,7 +160,16 @@ function Notes({ g }: { g: GrinchView }) {
   )
 }
 export function Verdict({ g }: { g: GrinchView }) {
-  const { tv } = useRoom()
+  const { tv, state } = useRoom()
+  const reveal = usePhaseDelay(1900)
+  if (g.guess && !reveal && state.phase === 'verdict')
+    return (
+      <main className="verdict steal-guess rise">
+        <GameArt game="grinch" />
+        <p className="kicker">{playerById(state, g.accused)?.name} guessed…</p>
+        <h1>{g.guess}</h1>
+      </main>
+    )
   const nice = g.result === 'caught'
   return (
     <main className="verdict rise">
@@ -165,6 +182,7 @@ export function Verdict({ g }: { g: GrinchView }) {
       <div className="secret-reveal">
         <span>The secret word was</span>
         <b>{g.secret}</b>
+        {g.guess && <small>The Grinch picked {g.guess}</small>}
       </div>
       <div className="culprits">
         <span>{g.culprits?.length === 2 ? 'Grinches' : 'Grinch'}</span>
@@ -187,6 +205,7 @@ function OnTV({ g }: { g: GrinchView }) {
   const { state } = useRoom()
   const phase = state.phase
   const accused = playerById(state, g.accused)
+  const reveal = usePhaseDelay(2000)
   const speaking = playerById(state, g.speaker)
   const two = g.roster.length >= 7
   return (
@@ -245,18 +264,25 @@ function OnTV({ g }: { g: GrinchView }) {
           <>
             <p className="kicker">The family accused</p>
             <h2>{accused?.name ?? 'Nobody'}</h2>
-            <h3>
-              {g.caught ? 'Caught a Grinch!' : accused ? 'On the Nice List!' : 'The trail went cold!'}
+            <h3 className={reveal ? 'rise' : 'roll-beat'} key={String(reveal)}>
+              {!reveal
+                ? 'Drumroll, please…'
+                : g.caught
+                  ? 'Caught a Grinch!'
+                  : accused
+                    ? 'On the Nice List!'
+                    : 'The trail went cold!'}
             </h3>
             <Notes g={g} />
           </>
         )}
         {phase === 'steal' && (
           <>
-            {accused && <Character index={accused.avatar} />}
+            {accused && !g.clues && <Character index={accused.avatar} />}
             <p className="kicker">Last-chance steal</p>
             <h2>One shot, {accused?.name}!</h2>
             <p>Tap the secret card on your phone to steal the win.</p>
+            {g.clues && <Notes g={g} />}
           </>
         )}
       </aside>
@@ -267,6 +293,19 @@ function Clue({ g }: { g: GrinchView }) {
   const { send, me, state } = useRoom()
   const [text, write] = useState('')
   const words = text.trim() ? text.trim().split(/\s+/).length : 0
+  const sent = useRef('')
+  const valid = words > 0 && words <= 3
+  const submit = () => {
+    if (!valid) return
+    sent.current = text.trim()
+    send({ type: 'clue', text: sent.current })
+  }
+  useBeforeDeadline(
+    () => {
+      if (sent.current !== text.trim()) submit()
+    },
+    !g.spoken && !g.myClue && valid,
+  )
   if (g.spoken) {
     if (g.speaker !== me?.id)
       return (
@@ -298,7 +337,7 @@ function Clue({ g }: { g: GrinchView }) {
       className="clue-form"
       onSubmit={(e) => {
         e.preventDefault()
-        if (words > 0 && words <= 3) send({ type: 'clue', text: text.trim() })
+        submit()
       }}
     >
       <label htmlFor="clue">Give a subtle clue</label>
@@ -356,7 +395,8 @@ function Debate({ g }: { g: GrinchView }) {
 function OnPhone({ g }: { g: GrinchView }) {
   const { state, send, me } = useRoom()
   const [board, show] = useState(false)
-  if (!g.card)
+  const reveal = usePhaseDelay(2000)
+  if (!g.card && state.phase !== 'steal')
     return (
       <Wait title="Next round is yours" symbol="🔍">
         Keep an eye out for the bluffer!
@@ -364,6 +404,12 @@ function OnPhone({ g }: { g: GrinchView }) {
     )
   const phase = state.phase,
     accused = playerById(state, g.accused)
+  if (phase === 'unmask' && !reveal)
+    return (
+      <Wait title={accused?.name ?? 'No accusation'} symbol="🔍">
+        Drumroll, please…
+      </Wait>
+    )
   if (phase === 'unmask')
     return (
       <Wait title={accused?.name ?? 'No accusation'} symbol={g.caught ? '🔍' : '🎁'}>
@@ -375,13 +421,16 @@ function OnPhone({ g }: { g: GrinchView }) {
       <main className="steal-phone">
         <p className="kicker">Last-chance steal</p>
         <h2>Pick the secret word</h2>
-        <p>One guess to win it all!</p>
+        {g.clues ? <Notes g={g} /> : <p>One guess to win it all!</p>}
         <Board g={g} choose={(index) => send({ type: 'steal', index })} />
       </main>
     ) : (
-      <Wait title="Last-chance steal" symbol="🔍">
-        {accused?.name} gets one guess. Keep quiet!
-      </Wait>
+      <main className="steal-phone">
+        <p className="kicker">Last-chance steal</p>
+        <h2>{accused?.name} gets one guess.</h2>
+        <p>Keep quiet!</p>
+        {g.clues ? <Notes g={g} /> : <GameArt game="grinch" />}
+      </main>
     )
   return (
     <main className="mystery-phone">

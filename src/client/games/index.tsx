@@ -8,14 +8,16 @@ import { Snow } from './snow/Snow'
 import { Doodle } from './doodle/Doodle'
 import { World } from './doodle/World'
 import { useRoom } from '../room'
+import { Kart } from './kart/Kart'
 
-export function GameScreen() {
+export function GameScreen({ camera = 0 }: { camera?: number }) {
   const { state } = useRoom()
   if (state.game?.id === 'doodle') return <Doodle game={state.game} />
   if (state.game?.id === 'snow') return <Snow game={state.game} />
   if (state.game?.id === 'choir') return <Choir game={state.game} />
   if (state.game?.id === 'sleigh') return <Sleigh game={state.game} />
   if (state.game?.id === 'grinch') return <Grinch game={state.game} />
+  if (state.game?.id === 'kart') return <Kart game={state.game} camera={camera} />
   return null
 }
 export function FinalArt() {

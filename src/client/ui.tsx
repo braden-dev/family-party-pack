@@ -15,6 +15,7 @@ import {
 import { cheers, complexity, games, keys } from '../shared/catalog'
 import { propKey } from '../shared/props'
 import { songs } from '../shared/games/choir'
+import { KartOptions } from './games/kart/Setup'
 import type { Player, Snapshot } from '../shared/protocol'
 import { synth } from './audio/synth'
 import { Character, GameArt } from './art/Characters'
@@ -312,15 +313,20 @@ export function HostControls({ remote = false, onAction }: { remote?: boolean; o
     onAction?.()
   }
   const label =
-    phase === 'clue' && state.spoken
-      ? 'Next speaker'
-      : ['truth', 'rating', 'verdict', 'crown'].includes(phase)
-        ? state.round === state.rounds
-          ? 'Awards'
-          : 'Next round'
-        : 'Skip'
+    game?.id === 'kart' && phase === 'setup'
+      ? 'Start race'
+      : phase === 'standings'
+        ? 'Next Race'
+        : phase === 'clue' && state.spoken
+          ? 'Next speaker'
+          : ['truth', 'rating', 'verdict', 'crown'].includes(phase)
+            ? state.round === state.rounds
+              ? 'Awards'
+              : 'Next round'
+            : 'Skip'
   return (
     <div className="host-actions">
+      {game?.id === 'kart' && phase === 'setup' && remote && <KartOptions game={game} compact />}
       {game?.id === 'choir' && phase === 'setup' && (
         <select
           aria-label="Choose song"

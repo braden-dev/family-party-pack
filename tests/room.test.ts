@@ -58,13 +58,15 @@ describe('one persistent room', () => {
     for (const verb of ['start', 'lobby', 'next'] as const)
       expect(send({ type: verb }, 'p8').error).toBeTruthy()
   })
-  it('returns to the shelf if everyone leaves during the intro', () => {
+  it('retains a player whose connection drops during the five second intro', () => {
     const { r, ok, tick, connect } = party(1)
     ok({ type: 'start' })
     connect('p1', false)
     tick()
-    expect(r.phase).toBe('lobby')
-    expect(r.phaseEndsAt).toBeNull()
+    expect(r.phase).toBe('sketch')
+    expect(r.grace.p1 - r.phaseStartedAt).toBe(1000)
+    connect('p1', true)
+    expect(r.grace).toEqual({})
   })
   it.each(keys)(
     'finishes %s on timers alone, survives storage cloning and replays without rejoining',

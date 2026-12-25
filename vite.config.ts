@@ -46,5 +46,14 @@ function props(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), props()],
   server: { proxy: { '/api': { target: 'http://localhost:8787', ws: true } } },
-  build: { target: 'es2022', reportCompressedSize: false },
+  build: {
+    target: 'es2022',
+    reportCompressedSize: false,
+    // Both Three.js chunks stay behind the kart setup screen's dynamic import.
+    rolldownOptions: {
+      output: {
+        codeSplitting: { groups: [{ name: 'three-core', test: /three\/build\/three\.core\.js/ }] },
+      },
+    },
+  },
 })

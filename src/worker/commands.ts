@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { avatars, cheers, keys } from '../shared/catalog'
 import { encore, songs } from '../shared/games/choir'
 import { parts, tints } from '../shared/games/snow'
+import { trackIds } from '../shared/games/kart'
 
 const index = (count: number) => z.number().int().min(0).lt(count)
 const seat = z.string().regex(/^p[1-9]\d{0,2}$/)
@@ -79,6 +80,28 @@ const commands = z.discriminatedUnion('type', [
   z.object({ type: z.literal('extend') }),
   z.object({ type: z.literal('accuse'), id: seat }),
   z.object({ type: z.literal('steal'), index: index(16) }),
+  z.object({
+    type: z.literal('kartSetup'),
+    mode: z.enum(['cup', 'single']).optional(),
+    cup: z.union([z.literal(0), z.literal(1)]).optional(),
+    track: z.enum(trackIds).optional(),
+    laps: z.union([z.literal(2), z.literal(3)]).optional(),
+    bots: z.boolean().optional(),
+  }),
+  z.object({
+    type: z.literal('kartPose'),
+    x: z.number().min(-400).max(400),
+    z: z.number().min(-400).max(400),
+    y: z.number().min(-60).max(80),
+    angle: z.number().min(-7).max(7),
+    speed: z.number().min(0).max(70),
+    drift: z.number().min(-10).max(10),
+    lap: z.number().int().min(1).max(3),
+    progress: z.number().min(-0.03).max(1),
+    finishedAt: z.number().nonnegative().nullable(),
+    rescue: z.boolean().optional(),
+  }),
+  z.object({ type: z.literal('kartFire') }),
 ])
 export type Command = z.infer<typeof commands>
 export type WireMessage = { type: 'ping'; sent: number } | { turn?: number; command: Command }

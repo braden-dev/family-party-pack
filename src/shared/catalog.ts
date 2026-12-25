@@ -16,7 +16,7 @@ export const avatars = [
   'Starry Owl',
   'Mittens Bunny',
 ]
-export const keys = ['doodle', 'snow', 'choir', 'sleigh', 'grinch'] as const
+export const keys = ['doodle', 'snow', 'choir', 'sleigh', 'grinch', 'kart'] as const
 export type GameId = (typeof keys)[number]
 export const games = {
   doodle: {
@@ -69,12 +69,22 @@ export const games = {
     steps: ['Peek in secret', 'Give a subtle clue', 'Catch the Grinch'],
     icons: ['🤫', '💬', '🕵️'],
   },
+  kart: {
+    title: 'Sleigh Kart Grand Prix',
+    age: 5,
+    minutes: '4–10',
+    stars: 3,
+    min: 1,
+    hook: 'Drift, boost and race for the cup! Kid Smart-Steer included.',
+    steps: ['Tilt or steer sideways', 'Drift, then let go', 'Grab gifts and fire!'],
+    icons: ['🏎️', '🔥', '🎁'],
+  },
 } as const satisfies Record<
   GameId,
   {
     title: string
     age: number
-    minutes: number
+    minutes: number | string
     stars: number
     min: number
     hook: string

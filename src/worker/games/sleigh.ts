@@ -2,7 +2,7 @@ import { dilemmas, type SleighView } from '../../shared/games/sleigh'
 import type { Command } from '../commands'
 import type { Player } from '../../shared/protocol'
 import {
-  active,
+  present,
   best,
   drawIndex,
   fail,
@@ -28,16 +28,20 @@ export type SleighState = {
   stats: Record<string, { hits: number; surprises: number; followers: number }>
 }
 export function begin(r: Room, now: number, previous?: SleighState) {
-  const roster = active(r)
-  const queue = previous?.queue.filter((id) => roster.includes(id)) ?? shuffle(roster)
-  if (!queue.length) queue.push(...shuffle(roster))
-  if (queue.length > 1 && queue[0] === previous?.hotSeat) queue.push(queue.shift()!)
+  const roster = present(r)
+  const queue = previous?.queue ?? shuffle(roster)
+  // A long absence can defer a turn. It must never remove the queued guest.
+  const eligible = queue.findIndex((id) => roster.includes(id))
+  const hotSeat =
+    eligible >= 0
+      ? queue.splice(eligible, 1)[0]
+      : (shuffle(roster).find((id) => id !== previous?.hotSeat) ?? roster[0] ?? queue[0] ?? '')
   r.game = {
     id: 'sleigh',
     question: drawIndex(r, 'sleigh', dilemmas.length),
     roster,
     queue,
-    hotSeat: queue.shift() ?? '',
+    hotSeat,
     choices: {},
     santa: false,
     bonus: 0,
@@ -100,12 +104,7 @@ export function next(r: Room, g: SleighState, now: number) {
   }
 }
 export function play(r: Room, g: SleighState, { id }: Player, c: Command): Change {
-  if (
-    r.phase === 'pick' &&
-    c.type === 'choose' &&
-    g.roster.includes(id) &&
-    g.choices[id] === undefined
-  ) {
+  if (r.phase === 'pick' && c.type === 'choose' && g.roster.includes(id)) {
     g.choices[id] = c.index
     return {}
   }

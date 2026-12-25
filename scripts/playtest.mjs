@@ -6,6 +6,7 @@ const origin = process.env.PARTY_ORIGIN ?? 'http://127.0.0.1:8787'
 const folder = process.env.PARTY_CAPTURE_DIR ?? '/tmp/north-pole-party-review'
 const browser = await launchBrowser()
 const errors = []
+const deadlines = process.env.PARTY_DEADLINES === '1'
 await mkdir(folder, { recursive: true })
 async function newClient(width, height, mobile = false) {
   const page = await browser.newPage({
@@ -17,6 +18,12 @@ async function newClient(width, height, mobile = false) {
   page.setDefaultTimeout(7000)
   await page.addInitScript(() => {
     window.notesPlayed = 0
+    window.bgm = new Set()
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      window.bgm.add(this)
+      return play.call(this)
+    }
     const original = AudioContext.prototype.createOscillator
     AudioContext.prototype.createOscillator = function () {
       window.notesPlayed++
@@ -107,6 +114,14 @@ try {
     await tv.locator('button.start').click()
     await tv.locator('.intro').waitFor()
     await capture(tv, id + '-intro')
+    const music = id === 'choir' ? 'lobby' : ['sleigh', 'grinch'].includes(id) ? 'sneaky' : 'action'
+    await tv.waitForFunction(
+      (name) =>
+        Array.from(window.bgm).some(
+          (song) => song.src.endsWith('/audio/' + name + '.mp3') && !song.paused && song.currentTime > 0,
+        ),
+      music,
+    )
     await skip()
   }
   const end = async (id) => {
@@ -223,6 +238,10 @@ try {
     await host.locator('.ring-btn').waitFor()
     await tv.waitForTimeout(2350)
     await capture(tv, 'choir-song-tv')
+    assert(
+      await tv.evaluate(() => Array.from(window.bgm).every((song) => song.paused)),
+      'BGM during handbells',
+    )
     const old = await tv.evaluate(() => window.notesPlayed)
     await Promise.all(phones.map((p) => p.locator('.ring-btn').tap()))
     await tv.waitForTimeout(500)
@@ -250,7 +269,16 @@ try {
     for (let round = 1; round <= 4; round++) {
       await tv.locator('.reveal-pick').waitFor()
       if (round === 1) {
+        assert.equal(await host.locator('.choice:disabled').count(), 4)
         await capture(tv, 'sleigh-pick-tv')
+        const hot = await Promise.all(phones.map((p) => p.locator('.hot-banner').count()))
+        assert.equal(
+          hot.reduce((a, b) => a + b),
+          1,
+        )
+        await capture(phones[hot.indexOf(1)], 'sleigh-hot-seat')
+        await host.locator('.choice').nth(2).tap()
+        await host.locator('.choice-2[aria-pressed=true]').waitFor()
         await capture(host, 'sleigh-pick-phone')
       }
       await Promise.all(
@@ -263,6 +291,7 @@ try {
       if (round === 1) {
         await capture(tv, 'sleigh-guesses-tv')
         assert.equal(await tv.locator('.choice-ribbon').count(), 0)
+        assert.equal(await tv.locator('.predictors div b').count(), 3)
       }
       await skip()
       await tv.locator('.reveal-truth .chosen').waitFor()
@@ -281,6 +310,7 @@ try {
       await tv.locator('.phase-deal').waitFor()
       assert.equal(await tv.locator('.enamel-tile').count(), 16)
       if (round === 1) {
+        assert(await guest.locator('.privacy-card').isDisabled())
         await capture(tv, 'grinch-deal-tv')
         await capture(host, 'grinch-deal-phone')
       }
@@ -293,6 +323,15 @@ try {
       if (round === 1) {
         await capture(nice, 'grinch-nice-phone')
         await capture(thief, 'grinch-bluffer-phone')
+        const framing = (p) =>
+          p
+            .locator('.privacy-card')
+            .evaluate((card) => [
+              getComputedStyle(card).backgroundColor,
+              getComputedStyle(card.querySelector('h3')).color,
+              card.querySelector('img,svg')?.outerHTML,
+            ])
+        assert.deepEqual(await framing(thief), await framing(nice))
       }
       await skip()
       await host.locator('.clue-form').waitFor()
@@ -300,11 +339,19 @@ try {
       await Promise.all(
         phones.map(async (p, i) => {
           await p.locator('#clue').fill(['A little magic', 'Midnight', 'Frosty morning', 'Fancy'][i])
-          await click(p, 'Submit clue')
+          if (!deadlines || round !== 1 || i !== 0) await click(p, 'Submit clue')
         }),
       )
-      await tv.locator('.phase-debate').waitFor()
+      await tv.locator('.phase-debate').waitFor({ timeout: deadlines ? 49000 : 7500 })
       if (round === 1) {
+        await tv.locator('.case-notes').getByText('A little magic').waitFor()
+        const suspect = guest.locator('.suspects button').first()
+        await guest.locator('.privacy-card:enabled').waitFor()
+        const before = await suspect.boundingBox()
+        await click(guest, 'Peek at role')
+        assert.deepEqual(await suspect.boundingBox(), before)
+        await click(guest, 'Hide role')
+        assert.deepEqual(await suspect.boundingBox(), before)
         await capture(tv, 'grinch-debate-tv')
         await capture(guest, 'grinch-debate-phone')
       }
@@ -312,7 +359,12 @@ try {
       await Promise.all(
         phones.map((p, i) => click(p, 'Accuse ' + family[i === bad ? (i + 1) % 4 : bad])),
       )
-      await tv.locator('.phase-unmask').waitFor()
+      await tv.locator('.detective-note .count').getByText('4 / 4').waitFor()
+      await tv.getByRole('button', { name: '+30s' }).waitFor()
+      if (!deadlines || round !== 1) await click(tv, 'Skip')
+      await tv.locator('.phase-unmask').waitFor({ timeout: 38000 })
+      await tv.getByText('Drumroll, please…').waitFor()
+      await tv.getByText('Caught a Grinch!').waitFor()
       if (round === 1) await capture(tv, 'grinch-unmask-tv')
       await skip()
       await thief.locator('.steal-phone').waitFor()
@@ -321,7 +373,12 @@ try {
         await capture(thief, 'grinch-steal-phone')
       }
       await click(thief, word)
-      await click(thief, 'Steal this card')
+      for (const p of [tv, ...phones])
+        await p.locator('.case-notes').getByText('A little magic').waitFor()
+      await thief.getByRole('dialog').locator('.timer').waitFor()
+      if (!deadlines || round !== 1) await click(thief, 'Steal this card')
+      await tv.locator('.steal-guess').waitFor({ timeout: 18000 })
+      assert.equal(await tv.locator('.steal-guess h1').textContent(), word)
       await tv.locator('.secret-reveal').waitFor()
       assert.equal(await tv.locator('.secret-reveal b').textContent(), word)
       if (round === 1) await capture(tv, 'grinch-verdict-tv')
@@ -338,6 +395,7 @@ try {
     await click(tv, 'Back to shelf')
     await tv.locator('.tv-lobby').waitFor()
   }
+  for (const p of phones) assert.equal(await p.evaluate(() => window.bgm.size), 0)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

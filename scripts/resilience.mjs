@@ -148,6 +148,8 @@ try {
   await tv.locator('button.start').click()
   await tv.locator('.intro').waitFor()
   await skip()
+  await small.locator('.choice:enabled').first().waitFor()
+  await inspect('sleigh-pick', '.decision-foot')
   await small.locator('.choice').first().click()
   await child.goto('about:blank')
   await tv.waitForTimeout(3400)
@@ -156,6 +158,9 @@ try {
   assert.equal(await child.locator('.choice').count(), 4)
   await child.goto('about:blank')
   await tv.locator('.reveal-guesses').waitFor({ timeout: 8500 })
+  await skip()
+  await small.locator('.reveal-truth').waitFor()
+  await inspect('sleigh-truth', '.cheer-bar button')
   console.log('PASS brief disconnect retained the vote, longer dropout advanced the phase')
   assert.deepEqual(errors, [])
 } finally {

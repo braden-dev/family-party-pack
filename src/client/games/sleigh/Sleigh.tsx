@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { Check } from 'lucide-react'
 import { dilemmas, type SleighView } from '../../../shared/games/sleigh'
 import { Character, Star } from '../../art/Characters'
-import { useRoom } from '../../room'
+import { usePhaseDelay, useRoom } from '../../room'
 import { playerById, Prop, ScoreStrip, StatusCount, Wait } from '../../ui'
 import './sleigh.css'
 
@@ -26,10 +26,9 @@ function HotSeat({ id }: { id: string }) {
     </div>
   )
 }
-function Card({ g, index: i }: { g: SleighView; index: number }) {
+function Card({ g, index: i, canPick }: { g: SleighView; index: number; canPick: boolean }) {
   const { tv, state, send } = useRoom()
   const choice = dilemmas[g.question].choices[i]
-  const locked = g.mine !== undefined
   const pick = g.mine === i
   const correct = g.answer === i
   const flipped = g.answer !== undefined
@@ -50,17 +49,24 @@ function Card({ g, index: i }: { g: SleighView; index: number }) {
       <div className="choice-label">{choice.label}</div>
       {tv && g.guesses && (
         <div className="predictors">
-          {voters.slice(0, 6).map((p) => (
-            <Character key={p.id} index={p.avatar} />
+          {voters.slice(0, voters.length > 12 ? 11 : 12).map((p) => (
+            <div key={p.id}>
+              <Character index={p.avatar} />
+              <b>{p.name}</b>
+            </div>
           ))}
-          {voters.length > 6 && <b>+{voters.length - 6}</b>}
+          {voters.length > 12 && (
+            <div>
+              <b>+{voters.length - 11}</b>
+            </div>
+          )}
           {voters.length === 0 && <span>—</span>}
         </div>
       )}
       {shown && (
         <div className="choice-ribbon">
           <Check strokeWidth={3.5} />
-          {flipped ? (g.santa ? 'Santa’s guess' : 'The pick!') : 'Locked in'}
+          {flipped ? (g.santa ? 'Santa’s guess' : 'The pick!') : 'Your pick'}
         </div>
       )}
     </>
@@ -76,7 +82,7 @@ function Card({ g, index: i }: { g: SleighView; index: number }) {
       style={style}
       aria-label={letters[i] + ' ' + choice.label}
       aria-pressed={pick}
-      disabled={state.phase !== 'pick' || locked}
+      disabled={!canPick}
       onClick={() => send({ type: 'choose', index: i })}
     >
       {face}
@@ -85,12 +91,13 @@ function Card({ g, index: i }: { g: SleighView; index: number }) {
 }
 export function Sleigh({ game: g }: { game: SleighView }) {
   const { state, tv, me } = useRoom()
+  const safeToTap = usePhaseDelay(700)
   const hot = me?.id === g.hotSeat
   const person = playerById(state, g.hotSeat)?.name ?? 'Santa'
   const phase = state.phase
   const guesses = phase === 'guesses'
   const truth = phase === 'truth'
-  const prompt = hot ? 'You’re in the hot seat!' : `What would ${person} pick?`
+  const prompt = hot ? 'Hot seat · YOUR real answer' : `What would ${person} pick?`
   const outcome = g.santa
     ? 'Santa’s guess!'
     : g.bonus === 100 && Object.values(g.guesses ?? {}).every((v) => v !== g.answer)
@@ -107,7 +114,7 @@ export function Sleigh({ game: g }: { game: SleighView }) {
       <div className="question-heading">
         <HotSeat id={g.hotSeat} />
         <div>
-          <p className="kicker">
+          <p className={'kicker' + (hot && phase === 'pick' ? ' hot-banner' : '')}>
             {guesses
               ? 'The family guessed…'
               : truth
@@ -121,7 +128,7 @@ export function Sleigh({ game: g }: { game: SleighView }) {
       </div>
       <section className="choice-deck" key={g.question}>
         {letters.map((letter, i) => (
-          <Card key={letter} index={i} g={g} />
+          <Card key={letter} index={i} g={g} canPick={phase === 'pick' && safeToTap} />
         ))}
       </section>
       <div className="decision-foot">
@@ -136,7 +143,7 @@ export function Sleigh({ game: g }: { game: SleighView }) {
             ) : (
               <>
                 <p>{person} chooses in secret. Everyone else predicts!</p>
-                <StatusCount {...g} verb="locked in" />
+                <StatusCount {...g} verb="picked" />
               </>
             )}
             {truth && <ScoreStrip />}
@@ -154,7 +161,7 @@ export function Sleigh({ game: g }: { game: SleighView }) {
               : guesses
                 ? 'Here comes the reveal…'
                 : g.mine !== undefined
-                  ? 'Locked in! Watch the TV.'
+                  ? 'Tap another card to change your pick.'
                   : hot
                     ? 'Pick your own favorite.'
                     : 'Tap what you think they’ll choose.'}

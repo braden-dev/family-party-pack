@@ -5,6 +5,7 @@ import {
   complete,
   fail,
   phase,
+  present,
   player,
   seat,
   type Change,
@@ -16,6 +17,7 @@ import * as snow from './games/snow'
 import * as choir from './games/choir'
 import * as sleigh from './games/sleigh'
 import * as grinch from './games/grinch'
+import * as kart from './games/kart'
 
 export function createRoom(code: string, tvKey: string, now = Date.now()): Room {
   return {
@@ -50,6 +52,8 @@ function gameView(r: Room, id?: string): GameView | undefined {
       return sleigh.view(r, g, id)
     case 'grinch':
       return grinch.view(r, g, id)
+    case 'kart':
+      return kart.view(r, g)
   }
 }
 // Deliberately construct every public field. Internal credentials, unrevealed
@@ -77,14 +81,16 @@ export function buildSnapshotFor(r: Room, viewer: Viewer): Snapshot {
 export function advance(r: Room, now: number) {
   if (r.phase === 'awards' || r.phase === 'lobby') return
   if (r.phase === 'intro') {
-    const count = active(r).length
+    const count = present(r).length
     if (count < games[r.selected].min) {
       lobby(r, now)
       return
     }
     r.round = 1
-    r.rounds = { doodle: 3, snow: 2, choir: 2, sleigh: Math.min(8, count), grinch: 2 }[r.selected]
-    return { doodle, snow, choir, sleigh, grinch }[r.selected].begin(r, now)
+    r.rounds = { doodle: 3, snow: 2, choir: 2, sleigh: Math.min(8, count), grinch: 2, kart: 4 }[
+      r.selected
+    ]
+    return { doodle, snow, choir, sleigh, grinch, kart }[r.selected].begin(r, now)
   }
   const g = r.game
   switch (g?.id) {
@@ -98,19 +104,19 @@ export function advance(r: Room, now: number) {
       return sleigh.next(r, g, now)
     case 'grinch':
       return grinch.next(r, g, now)
+    case 'kart':
+      return kart.next(r, g, now)
   }
 }
 export function deadline(r: Room) {
-  return Math.min(r.phaseEndsAt ?? Infinity, ...Object.values(r.grace))
+  const lock = r.phase === 'debate' && r.game?.id === 'grinch' ? r.game.debate?.lockAt : undefined
+  return Math.min(r.phaseEndsAt ?? Infinity, lock ?? Infinity, ...Object.values(r.grace))
 }
 export function expire(r: Room, now: number) {
-  if (r.phaseEndsAt !== null && r.phaseEndsAt <= now) {
-    advance(r, now)
-    return true
-  }
   if (deadline(r) > now) return false
   for (const [id, until] of Object.entries(r.grace)) if (until <= now) delete r.grace[id]
-  fastForward(r, now)
+  if (r.phaseEndsAt !== null && r.phaseEndsAt <= now) advance(r, now)
+  else rosterChanged(r, now)
   return true
 }
 // Redrawing remains valid through all three waves, including the instant
@@ -129,8 +135,11 @@ export function validTurn(r: Room, command: Command, turn?: number) {
 function fastForward(r: Room, now: number) {
   const g = r.game
   if (!g) return
-  // Grace belongs to this phase only. The original timer is never extended.
-  if (Object.values(r.grace).some((until) => now < until)) return
+  if (g.id === 'grinch' && r.phase === 'steal' && !present(r).includes(g.accused ?? '')) {
+    advance(r, now)
+    return
+  }
+  if (g.id === 'grinch' && r.phase === 'debate') return grinch.scheduleDebate(r, g, now)
   const ready =
     (g.id === 'doodle' && r.phase === 'sketch' && complete(doodle.readiness(r, g))) ||
     (g.id === 'snow' &&
@@ -138,15 +147,12 @@ function fastForward(r: Room, now: number) {
       complete(snow.readiness(r, g))) ||
     (g.id === 'sleigh' && r.phase === 'pick' && complete(sleigh.readiness(r, g))) ||
     (g.id === 'grinch' &&
-      ((r.phase === 'clue' && r.spoken && !active(r).includes(g.speaker ?? '')) ||
-        ((r.phase === 'debate' || (r.phase === 'clue' && !r.spoken)) &&
-          complete(grinch.readiness(r, g)))))
-  if (ready) {
-    if (g.id === 'grinch' && r.phase === 'debate') grinch.lock(r, g, now)
-    else advance(r, now)
-  }
+      ((r.phase === 'clue' && r.spoken && !present(r).includes(g.speaker ?? '')) ||
+        (r.phase === 'clue' && !r.spoken && complete(grinch.readiness(r, g)))))
+  if (ready) advance(r, now)
 }
 function rosterChanged(r: Room, now: number) {
+  if (r.game?.id === 'kart') kart.checkFinish(r, r.game, now)
   if (r.game?.id === 'snow') snow.joined(r, r.game)
   if (r.game?.id === 'choir') choir.rosterChanged(r, r.game, now)
   fastForward(r, now)
@@ -155,24 +161,8 @@ export function connection(r: Room, v: Viewer, connected: boolean, now: number) 
   const p = seat(r, v)
   if (!p || p.connected === connected) return false
   p.connected = connected
-  const g = r.game
-  const pending =
-    g &&
-    ((g.id === 'doodle' && r.phase === 'sketch' && !g.drawings[p.id]) ||
-      (g.id === 'snow' &&
-        ((r.phase === 'build' && g.assignments[p.id]?.some((part) => !g.made[p.id]?.[part])) ||
-          (r.phase === 'voting' && g.votes[p.id] === undefined))) ||
-      (g.id === 'sleigh' &&
-        r.phase === 'pick' &&
-        g.roster.includes(p.id) &&
-        g.choices[p.id] === undefined) ||
-      (g.id === 'grinch' &&
-        g.roster.includes(p.id) &&
-        ((r.phase === 'clue' && (r.spoken ? g.speaker === p.id : !g.clues[p.id])) ||
-          (r.phase === 'debate' && !g.votes[p.id]))))
-  if (!connected && !p.isSpectator && pending) r.grace[p.id] = now + 6000
+  if (!connected && !p.isSpectator) r.grace[p.id] = now + 6000
   else delete r.grace[p.id]
-  if (!connected && g?.id === 'grinch' && r.phase === 'steal' && g.accused === p.id) advance(r, now)
   rosterChanged(r, now)
   return true
 }
@@ -233,11 +223,15 @@ function hostAction(r: Room, c: Command, now: number): Change {
       return {}
     case 'extend':
       if (r.game?.id !== 'grinch' || r.phase !== 'debate' || r.game.locking || !r.phaseEndsAt) break
-      r.phaseEndsAt += 30000
+      grinch.scheduleDebate(r, r.game, now, true)
       return {}
     case 'song':
       if (r.game?.id !== 'choir' || r.phase !== 'setup') break
       choir.changeSong(r, r.game, c.index)
+      return {}
+    case 'kartSetup':
+      if (r.game?.id !== 'kart' || r.phase !== 'setup') break
+      kart.configure(r, r.game, c)
       return {}
   }
   return fail('That option is unavailable now.')
@@ -256,6 +250,8 @@ function play(r: Room, p: Player, c: Command, now: number): Change {
       return sleigh.play(r, g, p, c)
     case 'grinch':
       return grinch.play(r, g, p, c, now)
+    case 'kart':
+      return kart.play(r, g, p, c, now)
   }
 }
 export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
@@ -268,7 +264,7 @@ export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
     r.host = c.id
     return {}
   }
-  if (['select', 'spoken', 'start', 'next', 'lobby', 'song', 'extend'].includes(c.type)) {
+  if (['select', 'spoken', 'start', 'next', 'lobby', 'song', 'extend', 'kartSetup'].includes(c.type)) {
     if (v.role !== 'tv' && r.host !== p?.id) return fail('The host controls the TV.')
     return hostAction(r, c, now)
   }

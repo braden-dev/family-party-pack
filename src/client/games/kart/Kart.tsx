@@ -1,0 +1,108 @@
+import { useEffect, type CSSProperties } from 'react'
+import { Crown } from 'lucide-react'
+import { cups, cupTracks, tracks, type KartView } from '../../../shared/games/kart'
+import { Character } from '../../art/Characters'
+import { useRoom } from '../../room'
+import { Confetti, HostControls, Prop } from '../../ui'
+import { Race, place } from './Race'
+import { Postcard, Setup } from './Setup'
+import './kart.css'
+import './race.css'
+
+function Standings({ game }: { game: KartView }) {
+  const { state } = useRoom()
+  const next = cupTracks(game.cup)[state.round]
+  return (
+    <main className="k-results rise">
+      <div className="k-next">
+        <p className="kicker">Coming up · Race {state.round + 1} / 4</p>
+        <Postcard track={next} />
+        <h2>{tracks[next].name}</h2>
+        <p>{tracks[next].hint}</p>
+      </div>
+      <div className="k-table">
+        <p className="kicker">
+          {cups[game.cup]} · Race {state.round} complete
+        </p>
+        <h1>Cup standings</h1>
+        <ol>
+          {game.standings.map((p, i) => (
+            <li
+              key={p.id}
+              className="rise"
+              style={{ animationDelay: i * 0.065 + 's', '--kart': p.color } as CSSProperties}
+            >
+              <strong>{place(i + 1)}</strong>
+              <Character index={p.avatar} />
+              <b>{p.name}</b>
+              <small>{p.gained ? '+' + p.gained : '—'}</small>
+              <em>{p.points} pts</em>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </main>
+  )
+}
+
+const awardIcons: Record<string, string> = {
+  'Drift Wizard': '💫',
+  'Snowball Sniper': '⚪',
+  'Boost Junkie': '🔥',
+  'Clean Driver': '⭐',
+}
+
+function Awards({ game }: { game: KartView }) {
+  const { state, tv } = useRoom()
+  const cup = game.mode === 'cup'
+  const champion = game.standings[0]
+  const ribbons = state.awards.map((a) => ({ ...a, racer: game.standings.find((p) => p.id === a.id) }))
+  return (
+    <main className="k-ceremony rise">
+      <Confetti />
+      <p className="kicker">
+        {cup ? cups[game.cup] : tracks[game.track].name} · {cup ? 'Cup champion' : 'Race winner'}
+      </p>
+      <h1>
+        <Prop symbol="🏆" /> {champion?.name ?? 'Team North Pole'} wins!
+      </h1>
+      <div className="k-platform">
+        {game.standings.slice(0, 3).map((p, i) => (
+          <div className={'k-medal medal-' + i} key={p.id}>
+            {i === 0 && <Crown />}
+            <Character index={p.avatar} />
+            <section>
+              <b>{p.name}</b>
+              <span>{p.points} pts</span>
+              <strong>{place(i + 1)}</strong>
+            </section>
+          </div>
+        ))}
+      </div>
+      <div className="k-ribbons">
+        {ribbons.map(({ title, value, racer }) => (
+          <article key={title}>
+            <Prop symbol={awardIcons[title]} />
+            <div>
+              <h3>{title}</h3>
+              <b>{racer?.name}</b>
+              <small>{value}</small>
+            </div>
+          </article>
+        ))}
+      </div>
+      {tv && <HostControls />}
+    </main>
+  )
+}
+export function Kart({ game, camera }: { game: KartView; camera: number }) {
+  const { state } = useRoom()
+  useEffect(() => {
+    // Fetch the renderer while the family is choosing the cup.
+    void import('./Scene3D').catch(() => {})
+  }, [])
+  if (state.phase === 'setup') return <Setup game={game} />
+  if (state.phase === 'standings') return <Standings game={game} />
+  if (state.phase === 'awards') return <Awards game={game} />
+  return <Race key={state.round} game={game} camera={camera} />
+}

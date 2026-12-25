@@ -45,6 +45,22 @@ class Synth {
     this.muted = value
     this.setVolume(this.volume)
   }
+  // Music and effects share the master gain, mute ramp and compressor.
+  musicChannel(audio: HTMLAudioElement) {
+    if (!this.context || !this.output) return
+    const gain = this.context.createGain()
+    gain.gain.value = 0
+    this.context.createMediaElementSource(audio).connect(gain).connect(this.output)
+    return gain
+  }
+  snare(strength: number) {
+    this.noise(0.12, 0.32 * strength, 3200 + Math.random() * 420)
+    this.voice(186, 0.11, 0.15 * strength, 'triangle', 0, 117)
+  }
+  raceLight(go: boolean) {
+    this.voice(go ? 988 : 494, go ? 0.52 : 0.21, 0.32, 'triangle')
+    this.voice(go ? 1976 : 988, go ? 0.44 : 0.16, 0.1, 'sine')
+  }
   private voice(
     freq: number,
     length: number,

@@ -221,15 +221,39 @@
   opacity: 0.77;
 }
 .predictors {
-  height: min(6.3dvh, 3.8vw);
-  max-width: 98%;
+  width: 94%;
+  min-height: min(8.6dvh, 5vw);
+  gap: 0.25em;
   animation: rise 0.45s ease both;
+  flex-wrap: wrap;
+  align-content: center;
+}
+.predictors > div {
+  min-width: 0;
+  max-width: 45%;
+  flex: 1 1 23%;
 }
 .predictors .character {
-  width: min(4.1vw, 6.9dvh);
-  margin: 0 -0.23em;
-  min-width: 0;
-  flex-shrink: 1;
+  width: min(3.1vw, 5.6dvh);
+  max-width: 100%;
+  margin: auto;
+}
+.predictors b {
+  display: block;
+  font-size: min(1.06vw, 1.92dvh);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.stage-cards .choice-deck:has(.predictors > :nth-child(5)) .choice-art {
+  height: min(11dvh, 7vw);
+}
+.predictors:has(> :nth-child(5)) .character {
+  width: 4.3dvh;
+}
+.predictors:has(> :nth-child(9)) .character {
+  width: 3dvh;
 }
 .predictors span {
   color: #957257;
@@ -237,7 +261,7 @@
 }
 .reveal-guesses .choice-art,
 .reveal-truth .choice-art {
-  height: min(18.6dvh, 12vw);
+  height: min(16.5dvh, 10vw);
 }
 .decision-foot {
   justify-content: space-between;
@@ -286,6 +310,20 @@
 .phone-cards .question-heading .kicker {
   font-size: 0.86rem;
   letter-spacing: 0.055em;
+}
+.phone-cards .question-heading .hot-banner {
+  color: #5a3015;
+  background: linear-gradient(#ffed9a, #ffc451);
+  border-radius: 8px;
+  display: inline-block;
+  padding: 0.3em 0.5em;
+  box-shadow: 0 3px #9c552a;
+  font-size: clamp(0.69rem, 3.15vw, 0.92rem);
+  letter-spacing: 0.035em;
+  text-transform: none;
+}
+.phone-cards .choice:disabled {
+  pointer-events: none;
 }
 .phone-cards .question-heading h2 {
   font-size: clamp(1.27rem, 5.35vw, 1.77rem);
@@ -360,5 +398,55 @@
   .stage-cards .decision-foot {
     flex-wrap: wrap;
     justify-content: center;
+  }
+}
+
+@media (max-height: 710px) and (max-width: 610px) {
+  .phone-sleigh:is(.phase-pick, .phase-guesses, .phase-truth) {
+    gap: 9px;
+    padding-block: max(12px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
+  }
+  .phone-sleigh .phone-cards {
+    gap: 1.4dvh;
+  }
+  .phone-cards .question-heading h2 {
+    font-size: clamp(1.06rem, 4.85vw, 1.3rem);
+  }
+  .phone-cards .throne {
+    width: 15vw;
+  }
+  .phone-cards .choice-deck {
+    gap: 17px 12px;
+  }
+  .phone-cards .choice {
+    height: clamp(117px, 22.6dvh, 157px);
+    padding: 10px;
+  }
+  .phone-cards .choice-art {
+    height: 10.7dvh;
+  }
+  .phone-cards .choice-label {
+    font-size: clamp(0.92rem, 4.2vw, 1.12rem);
+    margin: 0;
+  }
+  .phone-cards .decision-foot {
+    font-size: 0.9rem;
+  }
+  .phone-cards.reveal-truth .choice {
+    height: clamp(94px, 18.6dvh, 126px);
+  }
+  .phone-cards.reveal-truth .choice-art {
+    height: 7.2dvh;
+  }
+  .phone-sleigh.phase-truth .cheer-bar:not(.big) {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .phone-sleigh.phase-truth .cheer-bar:not(.big) button {
+    width: 100%;
+    min-height: 46px;
+    font-size: 1.5rem;
+    border-radius: 14px;
   }
 }

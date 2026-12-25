@@ -10,7 +10,7 @@ import {
 import type { Player } from '../../shared/protocol'
 import type { Command } from '../commands'
 import {
-  active,
+  present,
   artEntry,
   best,
   drawIndex,
@@ -37,7 +37,7 @@ export type SnowState = {
   stats: Record<string, { parts: number; votes: number; crowns: number }>
 }
 function assign(r: Room, g: SnowState) {
-  const ids = active(r)
+  const ids = present(r)
   for (const [i, id] of ids.entries()) {
     if (!g.assignments[id]) {
       const count = ids.length <= 4 ? 3 : ids.length <= 11 ? 2 : 1
@@ -67,10 +67,10 @@ export function begin(r: Room, now: number, previous?: SnowState) {
   }
   r.game = g
   assign(r, g)
-  phase(r, 'build', now, active(r).length <= 11 ? 50 : 35)
+  phase(r, 'build', now, present(r).length <= 11 ? 50 : 35)
 }
 export function readiness(r: Room, g: SnowState) {
-  return progress(active(r), (id) =>
+  return progress(present(r), (id) =>
     r.phase === 'build'
       ? !!g.assignments[id]?.every((part) => !!g.made[id]?.[part])
       : g.votes[id] !== undefined,

@@ -5,9 +5,10 @@ import type { DoodleState } from './games/doodle'
 import type { SnowState } from './games/snow'
 import type { SleighState } from './games/sleigh'
 import type { GrinchState } from './games/grinch'
+import type { KartState } from './games/kart'
 
 export type Viewer = { role: 'player'; playerId: string } | { role: 'tv' }
-export type Game = ChoirState | DoodleState | SnowState | SleighState | GrinchState
+export type Game = ChoirState | DoodleState | SnowState | SleighState | GrinchState | KartState
 export type Room = {
   code: string
   tvKey: string
@@ -42,7 +43,14 @@ export const seat = (r: Room, v: Viewer) =>
   v.role === 'player' ? player(r, r.credentials[v.playerId]) : undefined
 export const active = (r: Room) =>
   r.players.filter((p) => p.connected && !p.isSpectator).map((p) => p.id)
-export const online = (r: Room, roster: string[]) => roster.filter((id) => active(r).includes(id))
+// The room alarm prunes these leases even across phase boundaries. Keep
+// connection badges truthful while reserving a seat through a brief Wi-Fi drop.
+export const present = (r: Room) =>
+  r.players.filter((p) => !p.isSpectator && (p.connected || !!r.grace[p.id])).map((p) => p.id)
+export const online = (r: Room, roster: string[]) => {
+  const ids = new Set(present(r))
+  return roster.filter((id) => ids.has(id))
+}
 export const points = (r: Room, id: string, n: number) => {
   const p = player(r, id)
   if (p) p.score += n
@@ -56,7 +64,6 @@ export function shuffle<T>(items: readonly T[]): T[] {
   return copy
 }
 export function phase(r: Room, name: Phase, now: number, seconds?: number) {
-  r.grace = {}
   r.turn++
   r.phase = name
   r.phaseStartedAt = now

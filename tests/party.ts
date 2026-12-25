@@ -1,7 +1,7 @@
 import { expect } from 'vitest'
 import type { GameId } from '../src/shared/catalog'
 import type { Command, GameView } from '../src/shared/protocol'
-import { act, buildSnapshotFor, connection, createRoom, expire } from '../src/worker/engine'
+import { act, buildSnapshotFor, connection, createRoom, deadline, expire } from '../src/worker/engine'
 import type { Game, Viewer } from '../src/worker/state'
 
 export const tv: Viewer = { role: 'tv' }
@@ -35,9 +35,15 @@ export function party(count: number) {
   }
   const tick = () => {
     if (!r.phaseEndsAt) throw Error('No deadline in ' + r.phase)
-    now = r.phaseEndsAt
-    expect(expire(r, now - 1)).toBe(false)
-    expect(expire(r, now)).toBe(true)
+    const turn = r.turn
+    // Alarms for Wi-Fi grace and discussion can precede the phase timer.
+    while (r.turn === turn) {
+      now = deadline(r)
+      if (!Number.isFinite(now)) throw Error('Missing alarm in ' + r.phase)
+      expect(expire(r, now - 1)).toBe(false)
+      expect(expire(r, now)).toBe(true)
+      if (deadline(r) <= now) throw Error('Alarm did not advance in ' + r.phase)
+    }
   }
   const start = (game: GameId) => {
     ok({ type: 'select', game })
@@ -49,7 +55,8 @@ export function party(count: number) {
   const next = () => ok({ type: 'next' })
   const grace = () => {
     const until = Math.min(...Object.values(r.grace))
-    expect(until - now).toBe(6000)
+    expect(until - now).toBeGreaterThan(0)
+    expect(until - now).toBeLessThanOrEqual(6000)
     expect(expire(r, until - 1)).toBe(false)
     now = until
     expect(expire(r, now)).toBe(true)

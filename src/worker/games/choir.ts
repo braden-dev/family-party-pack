@@ -14,6 +14,7 @@ import type { Player } from '../../shared/protocol'
 import type { Command } from '../commands'
 import {
   active,
+  present,
   best,
   drawIndex,
   fail,
@@ -36,7 +37,7 @@ export function begin(r: Room, now: number, prev?: ChoirState) {
     shakers = prev?.shakers ?? []
   const lanes = assignLanes(
     song,
-    active(r).filter((id) => !shakers.includes(id)),
+    present(r).filter((id) => !shakers.includes(id)),
   )
   r.game = {
     id: 'choir',
@@ -57,7 +58,7 @@ export function begin(r: Room, now: number, prev?: ChoirState) {
   phase(r, 'setup', now, 15)
 }
 export function rosterChanged(r: Room, g: ChoirState, now: number) {
-  const ids = active(r)
+  const ids = r.phase === 'setup' ? present(r) : active(r)
   if (r.phase === 'setup') {
     g.lanes = assignLanes(
       g.song,

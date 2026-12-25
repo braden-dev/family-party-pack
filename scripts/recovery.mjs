@@ -84,6 +84,20 @@ const role = async (p) => {
 try {
   await start()
   for (const page of pages) page.setDefaultTimeout(9000)
+  await tv.addInitScript(() => {
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('message', (event) => {
+          const packet = JSON.parse(event.data)
+          if (packet.type === 'kartFrame') {
+            window.firstKartFrame ??= packet
+            window.kartFrame = packet
+          }
+        })
+      }
+    }
+  })
   await tv.goto(origin)
   await click(tv, 'Host on TV')
   const code = await tv.locator('.room-code').textContent()
@@ -135,6 +149,27 @@ try {
   assert.equal(await tv.getByText('Shiny', { exact: true }).count(), 0)
   assert((await host.locator('.saved-clue').textContent()).includes('Shiny'))
   console.log('PASS second restart, same private roles and secret, private clue and active phase')
+  await click(tv, 'Shelf')
+  await click(tv, 'Back to shelf')
+  await tv.locator('.row-kart').click()
+  await tv.locator('.row-kart[aria-pressed=true]').waitFor()
+  await click(tv, 'Start game')
+  await click(tv, 'Skip')
+  await click(tv, 'Start race')
+  await tv.waitForFunction(() => window.kartFrame?.poses[0][0] > 0.14, null, { timeout: 20000 })
+  const race = await tv.evaluate(() => window.kartFrame)
+  await restart()
+  await Promise.all(phones.map((p) => p.locator('.k-stick').waitFor()))
+  await tv.waitForFunction((travel) => window.kartFrame?.poses[0][0] > travel + 0.02, race.poses[0][0], {
+    timeout: 14000,
+  })
+  const restored = await tv.evaluate(() => window.firstKartFrame)
+  assert.equal(restored.turn, race.turn)
+  assert.equal(restored.endsAt, race.endsAt)
+  assert.equal(restored.poses.length, 6)
+  // The last durable checkpoint can be up to two seconds behind the relay.
+  assert(restored.poses[0][0] > race.poses[0][0] - 0.1)
+  console.log('PASS third restart, kart checkpoint, original deadline and live six-racer relay')
 } finally {
   await browser.close()
   await stop()

@@ -8,7 +8,7 @@ import {
 } from '../../shared/games/doodle'
 import type { Command } from '../commands'
 import {
-  active,
+  present,
   artEntry,
   best,
   fail,
@@ -55,7 +55,7 @@ export function begin(r: Room, now: number) {
   }
   phase(r, 'sketch', now, 20)
 }
-export const readiness = (r: Room, g: DoodleState) => progress(active(r), (id) => !!g.drawings[id])
+export const readiness = (r: Room, g: DoodleState) => progress(present(r), (id) => !!g.drawings[id])
 export function view(r: Room, g: DoodleState, id?: string): DoodleView {
   return {
     id: g.id,
@@ -87,7 +87,7 @@ export function next(r: Room, g: DoodleState, now: number) {
     g.drawings = { ...g.drafts, ...g.drawings }
     g.drafts = {}
   }
-  g.goal = Math.max(1, active(r).length) * 22
+  g.goal = Math.max(1, present(r).length) * 22
   g.hits = 0
   phase(r, 'wave', now, 40)
 }

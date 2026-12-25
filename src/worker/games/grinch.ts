@@ -2,8 +2,9 @@ import { boards, type GrinchView, type Outcome } from '../../shared/games/grinch
 import type { Command } from '../commands'
 import type { Player } from '../../shared/protocol'
 import {
-  active,
+  present,
   best,
+  complete,
   drawIndex,
   fail,
   finish,
@@ -29,10 +30,12 @@ export type GrinchState = {
   accused?: string
   result?: Outcome
   locking?: boolean
+  debate?: { earliest: number; deadline: number; lockAt?: number }
+  guess?: number
   stats: Record<string, { wins: number; detective: number; steals: number }>
 }
 export function begin(r: Room, now: number, previous?: GrinchState) {
-  const roster = active(r)
+  const roster = present(r)
   const board = drawIndex(r, 'grinch', boards.length)
   const culprits = shuffle(roster)
     .sort(
@@ -86,6 +89,7 @@ export function view(r: Room, g: GrinchState, id?: string): GrinchView {
   if (end) {
     info.secret = boards[g.board].cards[g.secret]
     info.result = g.result
+    if (g.guess !== undefined) info.guess = boards[g.board].cards[g.guess]
     info.culprits = g.culprits
   }
   return info
@@ -106,10 +110,22 @@ function verdict(r: Room, g: GrinchState, now: number, result: Outcome) {
   if (result === 'stolen' && g.accused) stats(g, g.accused).steals++
   phase(r, 'verdict', now, 8)
 }
-export function lock(r: Room, g: GrinchState, now: number) {
-  if (g.locking) return
-  g.locking = true
-  r.phaseEndsAt = Math.min(r.phaseEndsAt ?? Infinity, now + 3000)
+// Fast votes leave room for at least 30 seconds of discussion, followed by
+// a visible three-second last call. Remember the full deadline in case a
+// temporarily absent voter returns before the lock.
+export function scheduleDebate(r: Room, g: GrinchState, now: number, extend = false) {
+  if (g.locking || !r.phaseEndsAt) return
+  const debate = (g.debate ??= { earliest: r.phaseStartedAt + 30000, deadline: r.phaseEndsAt })
+  if (extend) {
+    debate.earliest = Math.max(now, debate.earliest) + 30000
+    debate.deadline += 30000
+  }
+  debate.lockAt = undefined
+  r.phaseEndsAt = debate.deadline
+  if (!complete(readiness(r, g))) return
+  if (now < debate.earliest) debate.lockAt = debate.earliest
+  else g.locking = true
+  r.phaseEndsAt = Math.min(debate.deadline, Math.max(now, debate.earliest) + 3000)
 }
 function speak(r: Room, g: GrinchState, now: number) {
   if (g.speaker) g.clues[g.speaker] = 'spoken'
@@ -133,7 +149,7 @@ export function next(r: Room, g: GrinchState, now: number) {
       break
     case 'unmask':
       if (g.accused && g.culprits.includes(g.accused)) {
-        if (active(r).includes(g.accused)) phase(r, 'steal', now, 15)
+        if (present(r).includes(g.accused)) phase(r, 'steal', now, 15)
         else verdict(r, g, now, 'caught')
       } else verdict(r, g, now, 'escaped')
       break
@@ -141,7 +157,7 @@ export function next(r: Room, g: GrinchState, now: number) {
       verdict(r, g, now, 'caught')
       break
     case 'verdict':
-      if (r.round < r.rounds && active(r).length >= 2) {
+      if (r.round < r.rounds && present(r).length >= 2) {
         r.round++
         begin(r, now, g)
       } else
@@ -190,6 +206,7 @@ export function play(r: Room, g: GrinchState, { id }: Player, c: Command, now: n
     return {}
   }
   if (c.type === 'steal' && r.phase === 'steal' && id === g.accused && g.culprits.includes(id)) {
+    g.guess = c.index
     verdict(r, g, now, c.index === g.secret ? 'stolen' : 'caught')
     return {}
   }

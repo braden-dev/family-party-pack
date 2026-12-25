@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boards } from '../src/shared/games/grinch'
+import { deadline, expire } from '../src/worker/engine'
 import { party } from './party'
 
 describe('Grinch Undercover', () => {
@@ -59,9 +60,14 @@ describe('Grinch Undercover', () => {
         ok({ type: 'accuse', id: ids.find((v) => v !== id)! }, id)
       }
       expect(r.phase).toBe('debate')
-      expect(get('grinch').locking).toBe(true)
+      expect(get('grinch').locking).toBeFalsy()
       if (count >= 3) ok({ type: 'accuse', id: ids[2] }, ids[0])
-      expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(3000)
+      expect(deadline(r) - r.phaseStartedAt).toBe(30000)
+      expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(33000)
+      expect(expire(r, r.phaseStartedAt + 29999)).toBe(false)
+      expect(expire(r, r.phaseStartedAt + 30000)).toBe(true)
+      expect(get('grinch').locking).toBe(true)
+      expect(send({ type: 'extend' }).error).toBeTruthy()
       privateCheck()
       tick()
       expect(r.phase).toBe('unmask')
@@ -100,6 +106,13 @@ describe('Grinch Undercover', () => {
       expect(send({ type: 'steal', index: g.secret }, culprit).error).toBeTruthy()
       expect(r.phase).toBe('verdict')
       expect(get('grinch').result).toBe(outcome === 'timeout' ? 'caught' : outcome)
+      expect(get('grinch').guess).toBe(
+        outcome === 'stolen'
+          ? boards[g.board].cards[g.secret]
+          : outcome === 'caught'
+            ? boards[g.board].cards[(g.secret + 1) % 16]
+            : undefined,
+      )
       expect(get('grinch').card).toBeUndefined()
       for (const id of [...ids, guest, undefined])
         expect(get('grinch', id).secret).toBe(boards[g.board].cards[g.secret])
@@ -135,14 +148,15 @@ describe('Grinch Undercover', () => {
     ok({ type: 'accuse', id: 'p1' }, 'p2')
     connect('p3', false)
     grace()
-    expect(get('grinch').locking).toBe(true)
+    expect(get('grinch').locking).toBeFalsy()
+    expect(deadline(r) - r.phaseStartedAt).toBe(30000)
     tick()
     expect(r.phase).toBe('unmask')
   })
 })
 
-it('gives 75 seconds of debate and resolves the steal immediately when the caught culprit is away', () => {
-  const { r, ids, start, state, get, ok, tick, connect } = party(4)
+it('honors extra debate time and gives the caught culprit six seconds to reconnect across unmask', () => {
+  const { r, ids, start, state, get, ok, tick, connect, grace } = party(4)
   start('grinch')
   const culprit = state('grinch').culprits[0]
   tick()
@@ -152,10 +166,14 @@ it('gives 75 seconds of debate and resolves the steal immediately when the caugh
   expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(105000)
   for (const id of ids)
     ok({ type: 'accuse', id: id === culprit ? ids.find((v) => v !== id)! : culprit }, id)
+  expect(deadline(r) - r.phaseStartedAt).toBe(60000)
   tick()
   connect(culprit, false)
   expect(get('grinch').secret).toBeUndefined()
   tick()
+  expect(r.phase).toBe('steal')
+  expect(deadline(r) - r.phaseStartedAt).toBe(2000)
+  grace()
   expect(r.phase).toBe('verdict')
   expect(get('grinch').result).toBe('caught')
 })

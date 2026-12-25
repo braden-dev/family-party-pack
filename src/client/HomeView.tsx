@@ -5,6 +5,7 @@ import { Character } from './art/Characters'
 import { Lodge, Wordmark } from './art/Backdrop'
 import { go, newSeat, saveTicket, status, ticket } from './room'
 import { synth } from './audio/synth'
+import { bgm } from './audio/bgm'
 
 export function HomeView({ initial = '' }: { initial?: string }) {
   const [code, setCode] = useState(initial)
@@ -16,6 +17,7 @@ export function HomeView({ initial = '' }: { initial?: string }) {
     setBusy(true)
     setMessage('')
     void synth.unlock()
+    bgm.play('/audio/lobby.mp3')
     try {
       const res = await fetch('/api/rooms', { method: 'POST', signal: AbortSignal.timeout(10000) })
       if (!res.ok) throw Error()
@@ -52,7 +54,7 @@ export function HomeView({ initial = '' }: { initial?: string }) {
     <main className="home">
       <div className="home-poster">
         <Wordmark />
-        <p>Five games for the whole family</p>
+        <p>Six games for the whole family</p>
         <Lodge />
       </div>
       <section className="ticket home-ticket rise">

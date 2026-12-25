@@ -18,7 +18,9 @@ describe('Sleigh Dilemmas', () => {
       const { hotSeat } = get('sleigh')
       hosts.add(hotSeat)
       ok({ type: 'choose', index: 3 }, hotSeat)
-      expect(send({ type: 'choose', index: 2 }, hotSeat).error).toBeTruthy()
+      ok({ type: 'choose', index: 2 }, hotSeat)
+      expect(get('sleigh', hotSeat).mine).toBe(2)
+      ok({ type: 'choose', index: 3 }, hotSeat)
       expect(get('sleigh').answer).toBeUndefined()
       expect(get('sleigh', hotSeat).mine).toBe(3)
       for (const id of ids.filter((id) => id !== hotSeat)) {
@@ -27,6 +29,7 @@ describe('Sleigh Dilemmas', () => {
         ok({ type: 'choose', index: i === 1 ? 3 : 1 }, id)
       }
       expect(r.phase).toBe('guesses')
+      expect(send({ type: 'choose', index: 2 }, hotSeat).error).toBeTruthy()
       expect(get('sleigh').guesses![hotSeat]).toBeUndefined()
       expect(get('sleigh').answer).toBeUndefined()
       expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(4000)

@@ -115,7 +115,7 @@ export function useClock(interval = 150) {
   return now()
 }
 export function applyBurst(state: Snapshot, e: Burst): Snapshot {
-  if (e.type === 'cheer') return state
+  if (e.type === 'cheer' || e.type === 'kartFrame' || e.type === 'kartItem') return state
   const id = e.type === 'ring' ? e.ring.id : e.path.id
   const players = state.players.map((p) => (p.id === id ? { ...p, score: e.score } : p))
   const g = state.game
@@ -299,6 +299,8 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
             break
           default:
             for (const fn of listeners) fn(data)
+            // Racing owns an interpolated frame buffer outside the React room tree.
+            if (data.type === 'kartFrame' || data.type === 'kartItem') break
             setState((s) => (s ? applyBurst(s, data) : s))
         }
       }
@@ -364,6 +366,26 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
       )}
     </Context.Provider>
   )
+}
+
+// One-shot phase choreography shares the room clock. A reconnect midway
+// through a phase should join the reveal in progress, not replay it.
+export function usePhaseDelay(delay: number) {
+  const {
+    state: { phaseStartedAt, turn },
+    now,
+  } = useRoom()
+  const [elapsed, setElapsed] = useState(-1)
+  useEffect(() => {
+    const remaining = phaseStartedAt + delay - now()
+    if (remaining <= 0) {
+      setElapsed(turn)
+      return
+    }
+    const timer = window.setTimeout(() => setElapsed(turn), remaining)
+    return () => clearTimeout(timer)
+  }, [phaseStartedAt, turn, delay, now])
+  return elapsed === turn
 }
 
 export function useBeforeDeadline(save: () => void, enabled = true) {

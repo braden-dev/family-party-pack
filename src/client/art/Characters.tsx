@@ -274,6 +274,33 @@ function RibbonGift({ x, y, color }: { x: number; y: number; color: string }) {
 export function GameArt({ game, className = '' }: { game: GameId; className?: string }) {
   let art: ReactNode
   switch (game) {
+    case 'kart':
+      art = (
+        <g transform="rotate(-8 70 70)">
+          <path d="M16 51h24M8 72h20M15 90h25" stroke={cream} strokeWidth="8" />
+          <path d="M33 76V12" stroke={ink} strokeWidth="6" />
+          <path fill={cream} d="M33 13h51v34H33Z" />
+          <path stroke="none" fill={ink} d="M33 13h17v17H33ZM67 13h17v17H67ZM50 30h17v17H50Z" />
+          <path d="M46 70Q43 39 72 38Q101 36 100 73" fill="#1e5b66" />
+          <path d="M51 77Q51 46 73 59Q90 45 95 76" fill={cream} stroke="none" />
+          <path d="M42 49Q56 9 85 21L111 44 80 48" fill={red} />
+          <circle cx="108" cy="45" r="8" fill={cream} />
+          <rect x="43" y="40" width="57" height="12" rx="6" fill={cream} />
+          <path d="M69 65v3M87 63v3" strokeWidth="6" />
+          <path d="M71 72h14l-6 7Z" fill={gold} strokeWidth="2" />
+          <path d="M26 64Q43 63 48 80H86Q97 63 120 77L128 97 113 111H40Q20 108 26 64" fill={red} />
+          <path d="M31 69L47 84H90L100 78" fill="none" stroke={gold} strokeWidth="6" />
+          {[48, 105].map((x) => (
+            <g key={x}>
+              <circle cx={x} cy="109" r="17" fill="#41345b" />
+              <circle cx={x} cy="109" r="8" fill={gold} strokeWidth="3" />
+            </g>
+          ))}
+          <Star x={76} y={99} size={11} />
+          <circle cx="119" cy="87" r="7" fill={cream} />
+        </g>
+      )
+      break
     case 'doodle':
       art = (
         <g transform="rotate(12 70 70)">

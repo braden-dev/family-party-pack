@@ -21,8 +21,8 @@ for (const page of [tv, phone]) {
   page.setDefaultTimeout(6500)
   page.on('pageerror', (e) => errors.push(e.message))
 }
-async function until(check) {
-  const stop = Date.now() + 6500
+async function until(check, timeout = 6500) {
+  const stop = Date.now() + timeout
   while (!check()) {
     assert(Date.now() < stop, 'Timed out waiting for ' + check.toString())
     await delay(40)
@@ -168,6 +168,9 @@ try {
   const culprit = bad[0].state.me
   for (const g of family) g.send({ type: 'accuse', id: g === bad[0] ? nice.state.me : culprit })
   await click(phone, 'Accuse ' + bad[0].state.players.find((p) => p.id === culprit).name)
+  await until(() => guest.state.game.ready === 8)
+  assert(!guest.state.game.locking)
+  await skip()
   await tv.locator('.phase-unmask').waitFor()
   await shot('unmask', ['.case-notes'])
   concealed()
@@ -175,7 +178,9 @@ try {
   await until(() => remotes.every((g) => g.state.phase === 'steal'))
   concealed()
   bad[0].ws.close()
-  await until(() => guest.state.phase === 'verdict')
+  await until(() => guest.state.players.find((p) => p.id === culprit)?.connected === false)
+  assert.equal(guest.state.phase, 'steal')
+  await until(() => guest.state.phase === 'verdict', 10500)
   assert.equal(guest.state.game.secret, word)
   assert.equal(guest.state.game.result, 'caught')
   await tv.locator('.secret-reveal').waitFor()

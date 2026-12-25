@@ -6,6 +6,7 @@ import { HomeView, JoinView } from './HomeView'
 import { PhoneView } from './PhoneView'
 import { TVView } from './TVView'
 import { Party, ticket } from './room'
+import { bgm } from './audio/bgm'
 import './style.css'
 import './shell.css'
 
@@ -20,6 +21,11 @@ function Route() {
   const code = (match?.[2] ?? url.searchParams.get('room') ?? '').toUpperCase()
   const tv = match?.[1] === 'tv'
   const inRoom = validCode(code)
+  useEffect(() => {
+    // The shared home page becomes a TV only after the host gesture.
+    if (inRoom && !tv) bgm.play(null, true)
+    if (!inRoom && bgm.hosting) bgm.play('/audio/lobby.mp3')
+  }, [tv, inRoom])
   return (
     <>
       <Backdrop home={!inRoom} />

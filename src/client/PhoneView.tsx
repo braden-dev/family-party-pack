@@ -108,6 +108,7 @@ function PhoneEnd() {
           choir: 'Jingle Star',
           sleigh: 'Sleigh Scout',
           grinch: 'Polar Detective',
+          kart: 'Sleigh Pilot',
         }[state.selected])
   return (
     <main className="phone-finale rise">
@@ -136,6 +137,8 @@ export function PhoneView() {
   const { state, me } = useRoom()
   if (!me) return null
   const shelf = state.phase === 'lobby'
+  const kart = state.game?.id === 'kart'
+  const race = kart && ['countdown', 'racing'].includes(state.phase)
   const passive =
     me.isSpectator ||
     shelf ||
@@ -152,7 +155,7 @@ export function PhoneView() {
       'interlude',
     ].includes(state.phase)
   return (
-    <div className={`phone phase-${state.phase} phone-${state.selected}`}>
+    <div className={`phone phase-${state.phase} phone-${state.selected} ${race ? 'driving' : ''}`}>
       <header className="phone-top">
         {shelf ? (
           <span className="phone-code">
@@ -169,9 +172,9 @@ export function PhoneView() {
       </header>
       {shelf ? (
         <GreenRoom />
-      ) : state.phase === 'awards' ? (
+      ) : state.phase === 'awards' && !kart ? (
         <PhoneEnd />
-      ) : me.isSpectator && state.phase !== 'verdict' ? (
+      ) : me.isSpectator && state.phase !== 'verdict' && state.phase !== 'steal' && !kart ? (
         <Wait title="Cheer squad" symbol="🎉">
           Send a little love to the big screen!
         </Wait>
@@ -184,7 +187,7 @@ export function PhoneView() {
       ) : (
         <GameScreen />
       )}
-      {passive && (
+      {passive && !race && (
         <footer className="phone-reactions">
           {shelf && <p>Send a cheer to the TV</p>}
           <CheerBar large={me.isSpectator && !shelf} />

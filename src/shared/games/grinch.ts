@@ -145,5 +145,6 @@ export type GrinchView = {
   result?: Outcome
   culprits?: string[]
   secret?: string
+  guess?: string
   locking?: boolean
 }
