@@ -1,8 +1,10 @@
 import { clamp } from '../../../shared/catalog'
 import {
+  angleDelta,
   avoidTraffic,
   course,
   drive,
+  launch,
   lerp,
   poseFor,
   projectileSpeed,
@@ -25,7 +27,7 @@ export type CameraMode = (typeof cameras)[number] | 'Chase'
 export class Session {
   drivers: Driver[]
   shots: Projectile[]
-  controls: Controls = { steer: 0, drift: false, brake: false, assist: false }
+  controls: Controls = { steer: 0, gas: false, drift: false, brake: false, assist: false }
   tilt = 0
   keys = new Set<string>()
   mine: number
@@ -37,6 +39,7 @@ export class Session {
   private active = true
   private lastTime = 0
   private usedAt = 0
+  private launchHold = 0
   constructor(
     private game: KartView,
     id?: string,
@@ -51,6 +54,18 @@ export class Session {
   get me() {
     return this.drivers[this.mine]
   }
+  get input(): Controls {
+    const down = (...codes: string[]) => codes.some((code) => this.keys.has(code))
+    const keySteer = Number(down('ArrowRight', 'KeyD')) - Number(down('ArrowLeft', 'KeyA'))
+    const drift = this.controls.drift || down('ShiftLeft', 'ShiftRight', 'Space')
+    return {
+      steer: keySteer || this.controls.steer || this.tilt,
+      gas: this.controls.gas || drift || down('ArrowUp', 'KeyW'),
+      brake: this.controls.brake || down('ArrowDown', 'KeyS'),
+      drift,
+      assist: this.controls.assist,
+    }
+  }
   get order() {
     return this.drivers.map((_, i) => i).sort((a, b) => raceOrder(this.drivers[a], this.drivers[b]))
   }
@@ -60,6 +75,11 @@ export class Session {
   }
   ready(racing: boolean, connected: boolean) {
     if (!this.active && connected) this.drivers = this.targets.map((d) => ({ ...d }))
+    if (!connected) this.clearInput()
+    if (racing && !this.running) {
+      this.lastTime = this.frame.now
+      this.elapsed = 0
+    }
     this.active = connected
     this.running = racing
   }
@@ -72,7 +92,12 @@ export class Session {
     const d = this.me,
       server = this.targets[this.mine]
     if (!d) return
-    if (reset || server.finishedAt || Math.abs(d.travel - server.travel) > 0.14) {
+    if (
+      reset ||
+      server.finishedAt ||
+      Math.abs(d.travel - server.travel) > 0.14 ||
+      Math.hypot(d.x - server.x, d.z - server.z) > 40
+    ) {
       Object.assign(d, server)
       return
     }
@@ -87,8 +112,9 @@ export class Session {
     d.readyAt = server.readyAt
   }
   clearInput() {
+    this.launchHold = 0
     this.controls.steer = this.tilt = 0
-    this.controls.drift = this.controls.brake = false
+    this.controls.gas = this.controls.drift = this.controls.brake = false
     this.keys.clear()
   }
   fire(send: Send, now: number) {
@@ -111,7 +137,15 @@ export class Session {
     const dt = clamp((now - (this.lastTime || now)) / 1000, 0, 0.25)
     this.lastTime = now
     const { track, laps } = this.game
-    if (!this.running || !this.active) return
+    if (!this.active) return
+    const input = this.input
+    if (!this.running) {
+      // Store time remaining at the start of the *current* uninterrupted hold.
+      // A release lets an over-eager driver try again before the lights go green.
+      if (!input.gas || input.brake) this.launchHold = 0
+      else if (!this.launchHold) this.launchHold = Math.max(0, (this.frame.endsAt ?? now) - now)
+      return
+    }
     const prediction = clamp(now - this.frame.now, 0, 155) * 0.001
     const length = course(track).length
     for (const [i, shot] of this.shots.entries())
@@ -121,27 +155,28 @@ export class Session {
       if (i === this.mine) continue
       const target = this.targets[i]
       const mix = 1 - Math.exp(-dt * 18)
-      const travel = target.finishedAt
-        ? target.travel
-        : target.travel + (target.speed * prediction) / length
-      const lane = lerp(d.lane, target.lane, mix)
-      const estimate = lerp(d.travel, travel, mix)
-      Object.assign(d, target, { travel: estimate, lane })
+      const distance = target.finishedAt || target.rescueUntil ? 0 : target.speed * prediction
+      const heading = target.yaw - target.slip
+      Object.assign(d, target, {
+        x: lerp(d.x, target.x + Math.sin(heading) * distance, mix),
+        y: lerp(d.y, target.y, mix),
+        z: lerp(d.z, target.z - Math.cos(heading) * distance, mix),
+        yaw: d.yaw + angleDelta(target.yaw - d.yaw) * mix,
+        slip: lerp(d.slip, target.slip, mix),
+        travel: lerp(d.travel, target.travel, mix),
+        lane: lerp(d.lane, target.lane, mix),
+      })
     }
     const d = this.me
     if (d && !this.targets[this.mine].finishedAt) {
-      const down = (...codes: string[]) => codes.some((code) => this.keys.has(code))
-      const keySteer = Number(down('ArrowRight', 'KeyD')) - Number(down('ArrowLeft', 'KeyA'))
-      const input = {
-        steer: keySteer || this.controls.steer || this.tilt,
-        brake: this.controls.brake || down('ArrowDown', 'KeyS'),
-        drift: this.controls.drift || down('ShiftLeft', 'ShiftRight', 'Space'),
-        assist: this.controls.assist,
+      if (this.launchHold) {
+        if (input.gas && !input.brake && !input.assist) launch(d, track, now, this.launchHold)
+        this.launchHold = 0
       }
       this.elapsed += dt
       while (this.elapsed >= 1 / 60) {
         drive(d, input, this.game, now - this.elapsed * 1000, 1 / 60)
-        if (d.rescueUntil < now) avoidTraffic(d, this.mine, this.drivers, track, 1 / 60)
+        avoidTraffic(d, this.mine, this.drivers, track, 1 / 60)
         this.elapsed -= 1 / 60
       }
       if (now - this.lastSent >= 65) {

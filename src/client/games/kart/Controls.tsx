@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronsUp,
   CircleGauge,
   LifeBuoy,
   Smartphone,
@@ -9,7 +10,14 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { clamp } from '../../../shared/catalog'
-import { driftLevel, itemNames, items, steerCurve, type Item } from '../../../shared/games/kart'
+import {
+  driftLevel,
+  itemNames,
+  items,
+  rocketTime,
+  steerCurve,
+  type Item,
+} from '../../../shared/games/kart'
 import { useRoom } from '../../room'
 import { Prop } from '../../ui'
 import type { Session } from './Session'
@@ -29,13 +37,17 @@ const keys = [
 ]
 export function useKeyboard(session: Session) {
   const { send, now } = useRoom()
+  // The room changes send() at GO. Keep the listeners and any held fingers
+  // or keys alive across that turn boundary while firing on the current turn.
+  const latest = useRef({ send, now })
+  latest.current = { send, now }
   useEffect(() => {
     if (session.mine < 0) return
     const press = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]') || e.metaKey || e.altKey || e.ctrlKey) return
       if (keys.includes(e.code)) session.keys.add(e.code)
       else if (['KeyE', 'KeyF', 'Enter'].includes(e.code)) {
-        if (!e.repeat) session.fire(send, now())
+        if (!e.repeat) session.fire(latest.current.send, latest.current.now())
       } else return
       e.preventDefault()
     }
@@ -52,7 +64,7 @@ export function useKeyboard(session: Session) {
       window.removeEventListener('blur', reset)
       document.removeEventListener('visibilitychange', reset)
     }
-  }, [session, send, now])
+  }, [session])
 }
 
 type MotionSupport = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }
@@ -62,19 +74,9 @@ let tiltGranted = false
 export function Assist({ session }: { session?: Session }) {
   const { me, state, send } = useRoom()
   const assist = !!me && state.game?.id === 'kart' && state.game.assists.includes(me.id)
-  const loaded = useRef(false)
   useEffect(() => {
     if (session) session.controls.assist = assist
-    else if (!loaded.current) {
-      loaded.current = true
-      try {
-        if (!assist && sessionStorage.getItem('kart-assist') === 'on')
-          send({ type: 'kartAssist', on: true })
-      } catch {
-        /* private mode */
-      }
-    }
-  }, [session, assist, send])
+  }, [session, assist])
   const [gyro, setGyro] = useState(() => {
     try {
       const sensor = window.DeviceOrientationEvent as MotionSupport | undefined
@@ -183,12 +185,9 @@ export function Assist({ session }: { session?: Session }) {
           onClick={() => {
             send({ type: 'kartAssist', on: !assist })
             if (session) session.controls.assist = !assist
-            setHint(assist ? 'Kid Assist off' : 'Kid Assist on · Safer turns at 94% speed')
-            try {
-              sessionStorage.setItem('kart-assist', assist ? 'off' : 'on')
-            } catch {
-              /* private mode */
-            }
+            setHint(
+              assist ? 'Kid Assist off · Hold GAS to drive' : 'Kid Assist · Auto-gas + steering at 92%',
+            )
           }}
         >
           <LifeBuoy /> Kid Assist
@@ -227,6 +226,7 @@ function Joystick({ session }: { session: Session }) {
       aria-label="Steering joystick"
       onPointerDown={(e) => {
         if (pointer.current !== undefined) return
+        e.preventDefault()
         pointer.current = e.pointerId
         e.currentTarget.setPointerCapture(e.pointerId)
         apply(e)
@@ -261,18 +261,27 @@ function ItemIcon({ item }: { item: Item }) {
   return <Prop symbol={{ snowball: '⚪', cocoa: '☕', star: '⭐', fruitcake: '🍰' }[item]} />
 }
 export function Controls({ session, time }: { session: Session; time: number }) {
-  const { send, now } = useRoom()
+  const { send, now, state } = useRoom()
   const d = session.me
+  const input = session.input
   const rolling = d.readyAt > time && d.item
-  function hold(key: 'brake' | 'drift') {
-    const release = () => {
+  type Pedal = 'gas' | 'brake' | 'drift'
+  const fingers = useRef<Partial<Record<Pedal, number>>>({})
+  function hold(key: Pedal) {
+    const release = (e: PointerEvent<HTMLButtonElement>) => {
+      if (fingers.current[key] !== e.pointerId) return
+      delete fingers.current[key]
       session.controls[key] = false
     }
     return {
       onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+        e.preventDefault()
+        if (session.controls[key]) return
         e.currentTarget.setPointerCapture(e.pointerId)
+        fingers.current[key] = e.pointerId
         session.controls[key] = true
       },
+      'aria-pressed': input[key],
       onPointerCancel: release,
       onPointerUp: release,
       onLostPointerCapture: release,
@@ -282,9 +291,9 @@ export function Controls({ session, time }: { session: Session; time: number }) 
     <>
       <Joystick session={session} />
       <div className="k-actions">
-        <button className="k-brake" aria-label="Brake" {...hold('brake')}>
-          <TriangleAlert />
-          Brake
+        <button aria-label="Gas" className="k-gas" {...hold('gas')}>
+          <ChevronsUp />
+          <b>GAS</b>
         </button>
         <button className={'k-drift level-' + driftLevel(d.drift)} aria-label="Drift" {...hold('drift')}>
           <CircleGauge />
@@ -295,6 +304,10 @@ export function Controls({ session, time }: { session: Session; time: number }) 
             ))}
           </span>
         </button>
+        <button className="k-brake" aria-label="Brake / Reverse" {...hold('brake')}>
+          <TriangleAlert />
+          <b>BRAKE / REV</b>
+        </button>
         <button
           className={'k-item' + (rolling ? ' rolling' : d.item ? ' ready' : '')}
           aria-label="Use item"
@@ -302,6 +315,7 @@ export function Controls({ session, time }: { session: Session; time: number }) 
           title={d.item ? itemNames[d.item] : 'Collect a gift'}
           onPointerDown={(e) => {
             e.preventDefault()
+            e.currentTarget.setPointerCapture(e.pointerId)
             session.fire(send, now())
           }}
           onClick={(e) => {
@@ -320,6 +334,12 @@ export function Controls({ session, time }: { session: Session; time: number }) 
         <div className="k-event">
           <Prop symbol="🎅" /> Elf Rescue!
         </div>
+      ) : d.wrongWay ? (
+        <div className="k-event k-wrong" role="alert">
+          ⚠️ WRONG WAY!
+        </div>
+      ) : d.stallUntil > time ? (
+        <div className="k-event">Over-rev! Too early</div>
       ) : d.spinUntil > time ? (
         <div className="k-event">
           Bonked! <Prop symbol="💫" />
@@ -327,7 +347,15 @@ export function Controls({ session, time }: { session: Session; time: number }) 
       ) : d.shieldUntil > time ? (
         <div className="k-event">★ Shield · {Math.ceil((d.shieldUntil - time) / 1000)}s</div>
       ) : d.boostUntil > time ? (
-        <div className="k-event k-boost">TURBO!</div>
+        <div className="k-event k-boost">
+          {time - state.phaseStartedAt < rocketTime ? 'ROCKET START!' : 'TURBO!'}
+        </div>
+      ) : d.surface === 'offroad' ? (
+        <div className="k-event">Deep snow</div>
+      ) : !input.assist && state.phase === 'countdown' ? (
+        <div className="k-event">Hold GAS from 2 for a boost</div>
+      ) : !input.assist && !input.gas && !input.brake && !d.speed ? (
+        <div className="k-event">Hold GAS or DRIFT to drive</div>
       ) : null}
     </>
   )

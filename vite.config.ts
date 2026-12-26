@@ -47,8 +47,19 @@ function props(): Plugin {
     },
   }
 }
+// A type-only reference to a deck is erased. Fail a client build if anyone
+// accidentally turns it into a runtime import, even through a shared helper.
+const privateDecks: Plugin = {
+  name: 'keep-game-decks-private',
+  apply: 'build',
+  load(id) {
+    if (id.replaceAll('\\', '/').includes('/src/worker/decks/'))
+      this.error('Only the room Worker can read private decks: ' + id)
+  },
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), props()],
+  plugins: [react(), tailwindcss(), props(), privateDecks],
   server: { proxy: { '/api': { target: 'http://localhost:8787', ws: true } } },
   build: {
     target: 'es2022',

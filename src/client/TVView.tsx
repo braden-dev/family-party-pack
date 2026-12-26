@@ -1,3 +1,5 @@
+import { hasWheelTeams } from '../shared/games/wheel'
+import { teamNames } from '../shared/teams'
 import { useEffect, useRef, useState } from 'react'
 import { VolumeX, Volume2, Volume1, Music2, Video } from 'lucide-react'
 import { cups, tracks } from '../shared/games/kart'
@@ -6,7 +8,7 @@ import { bgm, soundtrack } from './audio/bgm'
 import { games } from '../shared/catalog'
 import { ribbon } from '../shared/quips'
 import { bustDelay } from '../shared/games/stocking'
-import { phaseCue, revealCue } from './audio/cues'
+import { gameShowCue, phaseCue, revealCue } from './audio/cues'
 import { Character, GameArt } from './art/Characters'
 import { synth } from './audio/synth'
 import { useClock, useRoom } from './room'
@@ -49,6 +51,8 @@ function Sound() {
   }, [path])
   useEffect(() => {
     if (state.players.length > prev.current.players.length) synth.effect('join')
+    const showCue = gameShowCue(state, prev.current)
+    if (showCue) synth.effect(showCue)
     if (state.turn !== prev.current.turn) {
       if (state.phase === 'racing') synth.raceLight(true)
       const cue = phaseCue(state)
@@ -84,10 +88,22 @@ function Sound() {
   useEffect(() => {
     if (
       seconds > 0 &&
-      seconds <= 3 &&
-      !['song', 'unmask', 'guesses', 'pull', 'wrap'].includes(state.phase)
+      seconds <= (state.phase === 'question' || state.phase === 'tabooTurn' ? 5 : 3) &&
+      ![
+        'song',
+        'unmask',
+        'guesses',
+        'pull',
+        'wrap',
+        'spinning',
+        'feudBoard',
+        'solved',
+        'tabooRecap',
+        'answer',
+      ].includes(state.phase)
     ) {
       if (state.phase === 'countdown') synth.raceLight(false)
+      else if (state.phase === 'question' || state.phase === 'wager') synth.effect('countdown')
       else synth.effect('tick')
     }
   }, [seconds, state.phase])
@@ -155,19 +171,47 @@ function Lobby() {
 }
 function Awards() {
   const { state } = useRoom()
-  const players = state.podium.map((id) => state.players.find((p) => p.id === id)!)
+  const players = state.podium
+    .map((id) => state.players.find((p) => p.id === id)!)
+    .sort((a, b) => b.score - a.score)
   const choir = state.game?.id === 'choir' ? state.game : undefined
-  const headline = {
-    sketch: 'The Louvre Said No',
-    stocking: 'Greed Worked! (For One Person)',
-    sleigh: 'So THAT’S Who You People Are',
-    grinch: 'Trust Is Gone. Merry Christmas!',
-    choir:
-      choir && harmony(choir.performed, choir.possible) >= 55
-        ? 'They Let You Finish!'
-        : 'Please Stop Clapping',
-    kart: 'Photo Finish!',
-  }[state.selected]
+  const teamGame = state.game?.id === 'feud' || state.game?.id === 'taboo' ? state.game : undefined
+  const winningTeam = teamGame?.teams?.[players[0]?.id]
+  const teamTitle =
+    winningTeam && teamGame
+      ? teamGame.scores.red === teamGame.scores.green
+        ? 'Both teams tie!'
+        : teamNames[winningTeam] + ' win!'
+      : undefined
+  const wheelWinners =
+    state.game?.id === 'wheel' && hasWheelTeams(state.game.seats)
+      ? state.game.seats.filter((s) => s.members.some((id) => state.podium.includes(id)))
+      : []
+  const wheelTitle =
+    wheelWinners.length > 1 ? 'Teams tie!' : wheelWinners[0] && wheelWinners[0].name + ' win!'
+  const headline =
+    teamTitle ??
+    wheelTitle ??
+    {
+      sketch: 'The Louvre Said No',
+      stocking: 'Greed Worked! (For One Person)',
+      sleigh: 'So THAT’S Who You People Are',
+      grinch: 'Trust Is Gone. Merry Christmas!',
+      choir:
+        choir && harmony(choir.performed, choir.possible) >= 55
+          ? 'They Let You Finish!'
+          : 'Please Stop Clapping',
+      kart: 'Photo Finish!',
+      feud: 'Survey says…',
+      wheel: 'The big payout!',
+      taboo:
+        state.game?.id === 'taboo' && state.game.cooperative
+          ? players[0]?.score >= 15
+            ? 'You beat the clock!'
+            : 'So close to 15!'
+          : 'Time’s up!',
+      trivia: 'The final scores',
+    }[state.selected]
   return (
     <main className={`awards rise finale-${state.selected}`}>
       {(!choir || !banned(choir)) && <Confetti />}
@@ -182,13 +226,20 @@ function Awards() {
       {state.game?.id === 'grinch' && <h3 className="gold">Secret word · {state.game.secret}</h3>}
       <div className="podium-row">
         {state.game?.id === 'sketch' && <Gallery entries={state.game.gallery ?? []} />}
-        <div className="podium">
-          {players.map((p, i) => (
-            <div key={p.id} className={`podium-step place-${i}`}>
+        <div className={'podium' + (players.length > 5 ? ' full-team' : '')}>
+          {players.map((p) => (
+            <div
+              key={p.id}
+              className={`podium-step place-${players.findIndex((q) => q.score === p.score)}`}
+            >
               <Character index={p.avatar} />
               <div>
                 <b>{p.name}</b>
-                <span>{p.score} pts</span>
+                <span>
+                  {state.selected === 'wheel'
+                    ? '$' + p.score.toLocaleString('en-US')
+                    : p.score + (p.score === 1 ? ' pt' : ' pts')}
+                </span>
               </div>
             </div>
           ))}
@@ -245,8 +296,16 @@ export function TVView() {
                 {games[state.selected].title}
                 {state.round > 0 && state.phase !== 'awards' && (
                   <small>
-                    {state.selected === 'sketch' ? 'Drawing' : kart ? 'Race' : 'Round'} {state.round} /{' '}
-                    {state.rounds}
+                    {state.selected === 'sketch'
+                      ? 'Drawing'
+                      : state.selected === 'trivia'
+                        ? 'Question'
+                        : state.selected === 'taboo'
+                          ? 'Turn'
+                          : kart
+                            ? 'Race'
+                            : 'Round'}{' '}
+                    {state.round} / {state.rounds}
                   </small>
                 )}
               </span>

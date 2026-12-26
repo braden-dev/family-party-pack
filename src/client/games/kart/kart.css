@@ -649,6 +649,7 @@
 }
 .k-medal {
   flex: 0 1 min(20vw, 34dvh);
+  min-width: 0;
   color: #25233a;
   position: relative;
   padding-top: 4.5dvh;
@@ -699,7 +700,7 @@
   line-height: 1;
   color: #582d28;
 }
-.medal-1 {
+.k-medal:nth-child(2) {
   order: -1;
 }
 .medal-1 section {
@@ -787,6 +788,7 @@
   font-size: 1rem;
 }
 .phone-kart .k-medal .character {
+  max-width: 100%;
   width: 78px;
 }
 .phone-kart .k-medal section {
@@ -877,10 +879,11 @@
   .phone-kart .k-ribbons {
     grid-column: 2;
     grid-row: 1 / 4;
-    font-size: min(0.86rem, 1.75vw);
+    font-size: min(0.86rem, 1.75vw, 3.4dvh);
+    margin-top: 0;
   }
   .phone-kart .k-ribbons article {
-    padding: 1.7dvh 1vw;
+    padding: 1dvh 1vw;
     min-width: 0;
   }
   .phone-kart.phase-awards .cheer-bar {

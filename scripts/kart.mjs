@@ -174,6 +174,7 @@ async function hud(p) {
   const boxes = await p.evaluate(() => {
     const targets = [
       '.k-stick',
+      '.k-gas',
       '.k-drift',
       '.k-item',
       '.k-brake',
@@ -202,7 +203,7 @@ async function hud(p) {
       .filter(Boolean)
   })
   const { width, height } = p.viewportSize()
-  assert.ok(boxes.length >= 8, JSON.stringify(boxes))
+  assert.ok(boxes.length >= 9, JSON.stringify(boxes))
   for (const [i, b] of boxes.entries()) {
     assert.ok(
       b.width > 0 &&
@@ -213,7 +214,7 @@ async function hud(p) {
         b.bottom <= height + 1,
       JSON.stringify(b),
     )
-    if (i < 4) assert.ok(b.transparent, b.selector + ' must be translucent')
+    if (i < 5) assert.ok(b.transparent, b.selector + ' must be translucent')
     for (const a of boxes.slice(0, i))
       assert.ok(
         a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y,
@@ -271,7 +272,7 @@ async function simulatedTilt(host, tv) {
   console.log('PASS simulated iOS denial, permission on tap, calibration and steering')
 }
 
-async function touchDrive(host, tv) {
+async function touchControls(host) {
   const cdp = await host.context().newCDPSession(host)
   const finger = async (selector, id, axis = 0.5) => {
     const { x, y, width, height } = await host.locator(selector).boundingBox()
@@ -282,23 +283,7 @@ async function touchDrive(host, tv) {
       type: points.length ? 'touchStart' : 'touchEnd',
       touchPoints: points,
     })
-  try {
-    await touch([await finger('.k-stick', 1, 0.13), await finger('.k-drift', 2)])
-    await tv.waitForFunction(() => window.probe.frame.poses[window.probe.host][3] < -2.2)
-    await host.locator('.k-drift.level-3').waitFor()
-    await capture(host, 'drift-purple-phone')
-    await touch([])
-    await host.waitForFunction(
-      () => window.probe.frame.poses[window.probe.host][5] > window.probe.frame.now + 800,
-    )
-    await capture(host, 'turbo-phone', 120)
-    await touch([await finger('.k-brake', 1)])
-    await tv.waitForFunction(() => window.probe.frame.poses[window.probe.host][2] < 10)
-    await touch([])
-    console.log('PASS simultaneous steering and purple drift, turbo, then brake')
-  } finally {
-    await cdp.detach()
-  }
+  return { touch, finger, release: () => cdp.detach() }
 }
 async function setup(tv, host) {
   await tv.locator('.row-kart').click()
@@ -307,6 +292,106 @@ async function setup(tv, host) {
   await phase(tv, 'intro')
   await click(tv, "Got it — Let's Play! ▶")
   await phase(host, 'setup')
+}
+async function freeDrive(tv, host, guest) {
+  await click(tv, 'Single Race 1 track')
+  await click(tv, 'AI Bot Racers')
+  await tv.waitForFunction(() => !window.probe.state.game.bots)
+  await click(tv, 'Start race')
+  await phase(host, 'countdown')
+  assert.equal(await button(host, 'Kid Assist').getAttribute('aria-pressed'), 'false')
+  const right = await touchControls(host)
+  const left = await touchControls(guest)
+  try {
+    await host.locator('.k-lights b').filter({ hasText: /^2$/ }).waitFor()
+    const gas = await right.finger('.k-gas', 1)
+    await right.touch([gas])
+    await phase(host, 'racing')
+    await host.getByText('ROCKET START!').waitFor()
+    await capture(host, 'rocket-start')
+    await tv.waitForFunction(() => window.probe.frame?.poses[window.probe.host][2] > 25)
+    await guest.waitForFunction(() => window.probe.poses.length >= 5)
+    const idle = await guest.evaluate(() =>
+      window.probe.poses.filter((p) => p.turn === window.probe.state.turn),
+    )
+    assert.ok(
+      idle.length > 0 && idle.every((p) => p.speed === 0 && p.x === idle[0].x && p.z === idle[0].z),
+    )
+    await capture(guest, 'manual-grid')
+    // The second phone holds just two fingers down. Drift supplies gas.
+    await left.touch([await left.finger('.k-stick', 1, 0.08), await left.finger('.k-drift', 2)])
+    await guest.locator('.k-drift.level-3').waitFor()
+    await tv.waitForFunction(() => window.probe.frame.poses[window.probe.guest][3] <= -2.2)
+    await capture(guest, 'drift-purple-phone')
+    await left.touch([])
+    await guest.waitForFunction(
+      () => window.probe.frame.poses[window.probe.guest][5] > window.probe.frame.now + 800,
+    )
+    await capture(guest, 'turbo-phone', 100)
+    await host.getByText('Deep snow').waitFor()
+    await capture(host, 'deep-snow')
+    const straight = await host.evaluate(() =>
+      window.probe.poses.filter((p) => p.turn === window.probe.state.turn),
+    )
+    assert.ok(straight.every((p) => p.angle === straight[0].angle))
+    await host.locator('.k-item.ready').waitFor()
+    await right.touch([gas, await right.finger('.k-stick', 2, 0.6)])
+    await right.touch([gas, await right.finger('.k-stick', 2, 0.6), await right.finger('.k-item', 3)])
+    await tv.waitForFunction(() =>
+      window.probe.items.some((e) => e.turn === window.probe.state.turn && e.actor === 'p1'),
+    )
+    await right.touch([])
+    await right.touch([await right.finger('.k-brake', 1)])
+    await tv.waitForFunction(() => window.probe.frame.poses[window.probe.host][2] < -2)
+    assert.equal(await host.locator('.k-wrong').count(), 0)
+    await capture(host, 'reversing')
+    await right.touch([])
+    await orientations(host)
+    console.log(
+      'PASS idle grid, touch rocket, no auto-steer, deep snow, two-thumb purple drift, turbo, multi-touch item and no warning while braking',
+    )
+  } finally {
+    await Promise.all([right.release(), left.release()])
+  }
+  await tv.locator('.tv-controls .host-actions button').first().click()
+  await phase(tv, 'awards')
+  // Exercise a tied two-person podium without changing the live room score.
+  for (const page of [tv, host]) {
+    await phase(page, 'awards')
+    await page.evaluate(() => {
+      const state = structuredClone(window.probe.state)
+      for (const row of state.game.standings) row.points = 42
+      state.awards = [
+        'Drift Wizard',
+        'Snowball Sniper',
+        'Boost Junkie',
+        'Fruitcake Magnet',
+        'Clean Driver',
+      ].map((title, i) => ({ id: state.game.standings[i % 2].id, title, value: '1 bonus' }))
+      window.probe.socket.dispatchEvent(
+        new MessageEvent('message', { data: JSON.stringify({ type: 'state', state, now: Date.now() }) }),
+      )
+    })
+    await page.getByText('2 drivers tie for first!').waitFor()
+    const medals = await page.locator('.k-medal').evaluateAll((els) =>
+      els.map((el) => {
+        const section = el.querySelector('section')
+        return [
+          el.querySelector('strong').textContent,
+          section.offsetHeight,
+          getComputedStyle(section).backgroundImage,
+          getComputedStyle(el.querySelector('.character')).width,
+        ]
+      }),
+    )
+    assert.equal(medals.length, 2)
+    assert.equal(medals[0][0], '1st')
+    assert.deepEqual(medals[0], medals[1])
+    await capture(page, page === tv ? 'tied-podium-tv' : 'tied-podium-phone')
+  }
+  console.log('PASS tied points show matching rank, podium height, medal color and avatar size')
+  await click(tv, 'Back to game shelf')
+  await phase(host, 'lobby')
 }
 const tv = await client('TV', 1440, 810)
 try {
@@ -344,11 +429,12 @@ try {
   for (const width of [1280, 1440]) {
     await tv.setViewportSize({ width, height: (width * 9) / 16 })
     await capture(tv, width === 1280 ? 'lobby-shelf-720' : 'lobby-shelf', 470)
-    const rows = await tv
-      .locator('.game-row')
-      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().bottom))
-    assert.equal(rows.length, 6)
-    assert.ok(rows.at(-1) < (await tv.locator('.start').boundingBox()).y)
+    const kart = await tv.locator('.row-kart').boundingBox()
+    assert.ok(kart.y + kart.height < (await tv.locator('.start').boundingBox()).y)
+  }
+  if (!quick) {
+    await setup(tv, host)
+    await freeDrive(tv, host, guest)
   }
   await setup(tv, host)
   assert.equal(await tv.evaluate(() => window.probe.state.phaseEndsAt), null)
@@ -356,7 +442,7 @@ try {
   await tv.waitForFunction(() => window.probe.state.game.assists.includes('p1'))
   assert.equal(await button(guest, 'Kid Assist').getAttribute('aria-pressed'), 'false')
   // Leave the second controller on family steering for real-time, multi-lap runs.
-  if (long) await button(guest, 'Kid Assist').tap()
+  await button(guest, 'Kid Assist').tap()
   await host.evaluate(() => {
     window.permissionTaps = []
     Object.defineProperty(DeviceOrientationEvent, 'requestPermission', {
@@ -436,7 +522,7 @@ try {
   )
   // Check the audio clock directly. Software graphics can spend the entire
   // 600 ms ramp compiling shaders before the next animation frame arrives.
-  await tv.waitForFunction(() => window.probe.ramps.some((d) => d.path === '/audio/kart/evergreen.mp3'))
+  await tv.waitForFunction(() => window.probe.ramps.at(-1)?.path === '/audio/kart/evergreen.mp3')
   const fades = await tv.evaluate(() => window.probe.ramps.slice(-2))
   assert.deepEqual(
     fades.map((d) => [d.path, d.value]),
@@ -543,7 +629,6 @@ try {
       await host.waitForTimeout(580)
       await host.mouse.up()
       if (id === 'candycane') {
-        await touchDrive(host, tv)
         const ready = host.locator('.k-item.ready')
         await ready.waitFor()
         await host.waitForFunction(
@@ -558,7 +643,7 @@ try {
         window.probe.poses.filter((p) => p.turn === window.probe.state.turn),
       )
       assert.ok(samples.length > 30 && samples.at(-1).progress > 0.07)
-      assert.ok(samples.some((p) => p.drift > 0.7))
+      assert.ok(samples.some((p) => Math.abs(p.drift) >= 0.7))
       const hz = ((samples.length - 1) * 1000) / (samples.at(-1).sent - samples[0].sent)
       assert.ok(hz <= 16.5 && hz > (gpu ? 12 : 6), 'pose Hz ' + hz)
       const timing = await tv.evaluate(() => {
@@ -595,19 +680,22 @@ try {
       await click(tv, 'Bird’s Eye')
       if (id === 'starlight') {
         await assist(false)
+        await host.keyboard.down('w')
         await host.keyboard.down('ArrowRight')
         await host.getByText('Elf Rescue!').waitFor()
         await host.keyboard.up('ArrowRight')
+        await host.keyboard.up('w')
         await tv.waitForFunction(
           () => window.probe.frame.poses[window.probe.host][8] > window.probe.frame.now,
         )
+        await capture(host, 'elf-rescue', 270)
         await assist(true)
         await host.getByText('Elf Rescue!').waitFor({ state: 'hidden' })
-        const prior = await tv.evaluate(() => window.probe.frame.poses[window.probe.host][8])
+        await tv.waitForFunction(() => !window.probe.frame.poses[window.probe.host][8])
         await host.keyboard.down('ArrowRight')
         await host.waitForTimeout(2400)
         await host.keyboard.up('ArrowRight')
-        assert.equal(await tv.evaluate(() => window.probe.frame.poses[window.probe.host][8]), prior)
+        assert.equal(await tv.evaluate(() => window.probe.frame.poses[window.probe.host][8]), 0)
         console.log('PASS Elf Rescue and Kid Assist')
       }
       await host.setViewportSize({ width: 390, height: 844 })
@@ -618,7 +706,11 @@ try {
       await click(host, 'Tilt Steer')
       await host.getByText(/Tilt unavailable/).waitFor({ timeout: 4500 })
       if (id === 'candycane') {
+        await assist(false)
+        await host.keyboard.down('w')
         await simulatedTilt(host, tv)
+        await host.keyboard.up('w')
+        await assist(true)
         await orientations(host)
       }
       await hud(host)
@@ -682,8 +774,9 @@ try {
   }
   await capture(tv, 'awards-tv', 830)
   const topHuman = await tv.evaluate(() => window.probe.state.game.standings.find((p) => !p.bot).name)
-  assert.equal(await tv.locator('.medal-0 b').textContent(), topHuman)
-  assert((await tv.locator('.k-ceremony h1').textContent()).includes(topHuman))
+  assert.equal(await tv.locator('.medal-0 b').first().textContent(), topHuman)
+  const heading = await tv.locator('.k-ceremony h1').textContent()
+  assert(heading.includes(topHuman) || heading.includes('tie for first'))
   await capture(host, 'awards-phone')
   await click(tv, 'Back to game shelf')
   await phase(host, 'lobby')
@@ -693,8 +786,22 @@ try {
     await click(tv, 'Start race')
     for (const id of ['workshop', 'reindeer', 'chimney', 'starlight']) {
       await phase(tv, 'countdown')
+      if (id === 'workshop') {
+        await host.locator('.k-gas').waitFor()
+        await host.keyboard.down('w')
+        await host.getByText('Over-rev! Too early').waitFor()
+        await capture(host, 'over-rev')
+      }
       if (id !== 'starlight') await race(id)
       else await phase(tv, 'racing')
+      if (id === 'workshop') {
+        await tv.waitForFunction(
+          () => window.probe.frame.poses[window.probe.host][19] > window.probe.frame.now,
+        )
+        await host.keyboard.up('w')
+        await capture(host, 'wall-rebound')
+        console.log('PASS early keyboard gas stalls, recovers and hits the Workshop rail')
+      }
       await skip()
       if (id === 'starlight') break
       await phase(tv, 'standings')
@@ -708,6 +815,9 @@ try {
   }
   await click(tv, 'Single Race 1 track')
   await click(tv, 'Starlight Sleighway')
+  for (const phone of phones)
+    if ((await button(phone, 'Kid Assist').getAttribute('aria-pressed')) !== 'true')
+      await button(phone, 'Kid Assist').tap()
   if (long) await click(tv, '3 laps')
   await capture(tv, 'setup-single-tv', 260)
   await click(tv, 'Start race')

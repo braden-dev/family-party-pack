@@ -1,5 +1,6 @@
 import { avatars, clamp } from '../../shared/catalog'
 import {
+  advance,
   angleDelta,
   avoidTraffic,
   colors,
@@ -8,18 +9,26 @@ import {
   cupPoints,
   cupTracks,
   drive,
+  driverLap,
   driftRate,
+  edgeLimit,
+  gatesPerLap,
   gotGift,
   gotPad,
   gridDriver,
+  isWrongWay,
   packDriver,
+  projectTrack,
   projectileSpeed,
   raceOrder,
   rescueTime,
+  rocketTime,
   sampleTrack,
   trackIds,
   tracks,
   turboTime,
+  turnRate,
+  unwrapTravel,
   wrap,
   type Driver,
   type Item,
@@ -90,9 +99,39 @@ export function resume(g: KartState, delay: number) {
     entry.lastPose += delay
     const d = entry.driver
     if (d.finishedAt) d.finishedAt += delay
-    for (const key of ['readyAt', 'boostUntil', 'spinUntil', 'rescueUntil', 'shieldUntil'] as const)
+    for (const key of [
+      'readyAt',
+      'boostUntil',
+      'spinUntil',
+      'rescueUntil',
+      'shieldUntil',
+      'wallUntil',
+      'stallUntil',
+    ] as const)
       if (d[key]) d[key] += delay
   }
+}
+// A persisted room can resume mid-race after the physics upgrade. Convert
+// its last lane-only snapshot once, preserving scores, inventory and timers.
+function worldDriver(g: KartState, id: string) {
+  const entry = g.entries[id]
+  const d = entry.driver
+  if (d.x !== undefined) return d
+  const { x, y, z, angle } = sampleTrack(g.track, d.travel, d.lane)
+  const falling = d.rescueUntil > g.simulatedAt
+  entry.driver = {
+    ...gridDriver(g.track, 0),
+    ...d,
+    x,
+    y,
+    z,
+    yaw: angle,
+    checkpoint: Math.max(0, Math.floor(d.travel * gatesPerLap)),
+    surface: falling ? 'void' : projectTrack(g.track, x, z, d.travel).surface,
+    rescueUntil: falling ? d.rescueUntil : 0,
+  }
+  entry.credit = 4
+  return entry.driver
 }
 export function frame(r: Room, g: KartState): KartFrame {
   return {
@@ -100,7 +139,7 @@ export function frame(r: Room, g: KartState): KartFrame {
     turn: r.turn,
     now: g.simulatedAt,
     endsAt: r.phaseEndsAt,
-    poses: g.grid.map(({ id }) => packDriver(g.entries[id].driver)),
+    poses: g.grid.map(({ id }) => packDriver(worldDriver(g, id))),
     shots: g.shots,
   }
 }
@@ -154,7 +193,7 @@ function lineUp(r: Room, g: KartState, now: number) {
   g.simulatedAt = now
   for (const [i, racer] of g.grid.entries()) {
     const { id } = racer
-    g.entries[id] = { driver: gridDriver(g.track, i), lastPose: now, credit: 0.006, driftCharge: 0 }
+    g.entries[id] = { driver: gridDriver(g.track, i), lastPose: now, credit: 4, driftCharge: 0 }
     g.stats[id] ??= { drift: 0, shots: 0, boosts: 0, hits: 0, distance: 0 }
     const previous = g.standings.find((row) => row.id === id)
     if (previous) Object.assign(previous, racer)
@@ -342,7 +381,7 @@ export function simulate(r: Room, g: KartState, now: number) {
   const leader = Math.max(...distances),
     trailer = Math.min(...distances)
   const bots = g.grid.filter((p) => p.bot)
-  const pack = g.grid.map((racer) => g.entries[racer.id].driver)
+  const pack = g.grid.map((racer) => worldDriver(g, racer.id))
   let clock = Math.max(g.simulatedAt, now - 500)
   while (clock < now) {
     const ms = Math.min(1000 / 60, now - clock),
@@ -364,6 +403,7 @@ export function simulate(r: Room, g: KartState, now: number) {
         d,
         {
           steer: clamp((lane - d.lane) * 0.25 + bend * 0.5, -1, 1),
+          gas: true,
           brake: false,
           assist: true,
           drift: Math.abs(bend) > 0.38 && i % 3 !== 0,
@@ -397,64 +437,134 @@ function acceptPose(
   now: number,
 ) {
   const entry = g.entries[id],
-    d = entry.driver
-  const travel = c.lap - 1 + c.progress
-  const elapsed = Math.max(0, now - entry.lastPose)
-  const credit = Math.min(0.13, entry.credit + elapsed * 0.000056)
-  // Trust local steering, never client timestamps, lap jumps or remote identities.
-  // The distance budget absorbs network jitter without accumulating per-packet slack.
-  if (
-    d.finishedAt ||
-    c.lap > g.laps ||
-    travel < d.travel - 1e-6 ||
-    travel - d.travel > credit ||
-    c.speed > cruise(g.track) * 1.56
-  )
-    return
-  const center = sampleTrack(g.track, travel),
-    dx = c.x - center.x,
-    dz = c.z - center.z
-  const lane = dx * Math.cos(center.angle) + dz * Math.sin(center.angle)
-  if (
-    Math.abs(lane) > tracks[g.track].halfWidth + 4 ||
-    Math.abs(c.y - center.y - center.bank * lane) > 0.4 ||
-    Math.abs(dx * Math.sin(center.angle) - dz * Math.cos(center.angle)) > 0.35
-  )
-    return
+    d = worldDriver(g, id)
+  const { track, laps } = g
+  const { halfWidth, edge } = tracks[track]
+  const top = cruise(track)
+  if (d.finishedAt || c.lap > laps || c.speed > top * 1.56 || now < entry.lastPose) return
+  const elapsed = now - entry.lastPose
+  const dx = c.x - d.x,
+    dz = c.z - d.z
+  const distance = Math.hypot(dx, dz)
+  // Spend a metre budget in every direction, including sideways and reverse.
+  // Allow short gaps between packets, but never bank an entire idle straight.
+  const credit = Math.min(course(track).length * 0.09, entry.credit + elapsed * top * 0.00172)
+  if (distance > credit) return
+  // Queued poses can spend saved distance, but a single packet cannot jump
+  // across the track perpendicular to the kart's previous heading.
+  const sideways = Math.abs(dx * Math.cos(d.yaw) + dz * Math.sin(d.yaw))
+  if (!c.rescue && d.surface !== 'void' && sideways > 5 + elapsed * top * 0.00172) return
   const before = d.travel
-  entry.credit = Math.max(0, credit - (travel - before))
+  const p = projectTrack(track, c.x, c.z, before)
+  const projected = Math.min(laps, unwrapTravel(before, p.progress))
+  const reported = c.lap - 1 + c.progress
+  const fall = !!c.rescue && edge === 'void'
+  const wasFalling = d.surface === 'void'
+  // The command bottoms out at -0.03. Keep following the true position when
+  // a driver backs further than that, even across a previously earned lap.
+  const clipped = c.progress === -0.03 && projected < reported
+  const travel = clipped ? (fall && wasFalling ? before : projected) : reported
+  const lap = driverLap(d, laps)
+  if (
+    Math.abs(travel - before) >= 1 / gatesPerLap ||
+    (c.lap !== lap && !(c.lap === lap + 1 && d.checkpoint === lap * gatesPerLap - 1 && travel >= lap))
+  )
+    return
+
+  let lane = p.lane
+  if (fall) {
+    // During the lift, the nearest point can move along a tight inside bend.
+    // Lock the kart to the cross-section where the fall started instead.
+    const anchor = sampleTrack(track, travel)
+    const rx = c.x - anchor.x,
+      rz = c.z - anchor.z
+    const sin = Math.sin(anchor.angle),
+      cos = Math.cos(anchor.angle)
+    lane = rx * cos + rz * sin
+    const height = c.y - anchor.y - anchor.bank * lane
+    if (
+      travel >= laps ||
+      (wasFalling ? Math.abs(travel - before) > 0.00001 : Math.abs(lane) < halfWidth) ||
+      Math.abs(lane) > halfWidth + 3.1 ||
+      // Deep reverse has no precise progress on the wire. Its takeoff point
+      // comes from the prior projection and can differ by one or two samples.
+      Math.abs(rx * sin - rz * cos) > (clipped ? 2 : 0.04) ||
+      c.speed ||
+      height < -8.1 ||
+      height > 2.6
+    )
+      return
+  } else {
+    if (
+      c.rescue ||
+      Math.abs(lane) > edgeLimit(track) + 0.08 ||
+      Math.abs(c.y - p.y) > 0.35 ||
+      (wasFalling && now + 240 < d.rescueUntil) ||
+      (travel === laps && (d.checkpoint !== laps * gatesPerLap - 1 || projected < laps - 0.000002))
+    )
+      return
+    if (Math.abs(projected - travel) * course(track).length > 0.28) {
+      // Millimetre wire rounding can swap two equally near segments in deep
+      // powder. Require the claimed point to be just as close in world space.
+      if (p.surface !== 'offroad') return
+      const claim = sampleTrack(track, travel)
+      if (Math.hypot(c.x - claim.x, c.z - claim.z) > Math.abs(lane) + 0.002) return
+    }
+  }
+
+  const yaw = angleDelta(c.angle)
+  const turn = angleDelta(yaw - d.yaw)
+  const longitudinal = dx * Math.sin(yaw) - dz * Math.cos(yaw)
+  const reverse = c.speed <= top * 0.36 && (longitudinal < -0.001 || (!distance && d.speed < 0))
+  const speed = reverse ? -c.speed : c.speed
+  const rate = turnRate((d.speed + speed) / 2, !!c.drift)
+  const steer = elapsed && rate ? clamp((turn * 1000) / (rate * elapsed), -1, 1) : 0
+  entry.credit = Math.min(top * 1.2, credit - distance)
   entry.lastPose = now
-  d.travel = travel
+  if (
+    edge === 'rail' &&
+    Math.abs(lane) > halfWidth - 0.65 &&
+    Math.abs(d.speed) > 3 &&
+    c.speed < Math.abs(d.speed) * 0.8
+  )
+    d.wallUntil = now + 260
+  if (fall && !wasFalling) {
+    d.rescueUntil = now + rescueTime
+    d.boostUntil = 0
+  } else if (!fall) d.rescueUntil = 0
+  d.x = c.x
+  d.y = c.y
+  d.z = c.z
+  d.yaw = yaw
   d.lane = lane
-  d.steer = clamp(angleDelta(c.angle - center.angle) / 0.28, -1, 1)
-  d.speed = c.speed
-  if (d.spinUntil <= now && c.drift) {
-    // Cap the reported local charge as well. The 90 ms allowance applies
-    // once per slide, never per packet, and a turbo cannot charge another.
-    const available = Math.max(0, Math.min(elapsed, now - d.boostUntil))
-    if (available > 0) entry.driftCharge += (Math.min(available, 250) / 1000) * driftRate(d.steer)
+  d.surface = fall ? 'void' : d.wallUntil > now ? 'wall' : p.surface
+  d.speed = speed
+  d.steer = steer
+  d.slip = c.drift ? Math.sign(c.drift) * (0.125 + Math.abs(steer) * 0.235) : 0
+  d.wrongWay = isWrongWay(speed, yaw, p.center.angle)
+  advance(d, travel, laps, now)
+  // Rocket launches are the only way to reach this speed so soon after GO.
+  if (now - r.phaseStartedAt < 540 && speed > top * 0.9 && !d.boostUntil) {
+    d.boostUntil = r.phaseStartedAt + rocketTime
+    g.stats[id].boosts++
+  }
+  if (d.spinUntil <= now && !fall && c.drift) {
+    // Recover actual wheel input from yaw change, not the angle to the road.
+    // The small jitter allowance applies once per slide, never per packet.
+    const available = Math.max(0, Math.min(elapsed, now - d.boostUntil, now - d.shieldUntil, 250))
+    if (speed > 5 && distance > 0.02) entry.driftCharge += (available / 1000) * driftRate(steer)
     const limit = entry.driftCharge ? entry.driftCharge + 0.09 : 0
     d.drift = Math.sign(c.drift) * Math.min(Math.abs(c.drift), limit)
     if (d.drift) g.stats[id].drift += Math.min(elapsed, 150) / 1000
   } else {
-    if (d.spinUntil <= now && turboTime(d.drift)) {
+    if (!fall && speed > 5 && d.wallUntil <= now && d.spinUntil <= now && turboTime(d.drift)) {
       d.boostUntil = Math.max(d.boostUntil, now + turboTime(d.drift))
       g.stats[id].boosts++
     }
     d.drift = entry.driftCharge = 0
   }
-  if (
-    c.rescue &&
-    g.track === 'starlight' &&
-    Math.abs(lane) > tracks[g.track].halfWidth * 0.55 &&
-    now >= d.rescueUntil
-  )
-    d.rescueUntil = now + rescueTime
-  pickup(g, id, before, now)
-  if (travel >= g.laps) {
-    d.finishedAt = now
-    checkFinish(r, g, now)
-  }
+  if (!fall) pickup(g, id, before, now)
+  if (d.finishedAt) checkFinish(r, g, now)
 }
 
 export function play(r: Room, g: KartState, p: Player, c: Command, now: number): Change {

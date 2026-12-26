@@ -1,17 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import QRCode from 'qrcode'
-import {
-  Check,
-  ChevronRight,
-  Clock3,
-  Copy,
-  Crown,
-  LayoutGrid,
-  Play,
-  RotateCcw,
-  SkipForward,
-  X,
-} from 'lucide-react'
+import { Check, Clock3, Copy, Crown, LayoutGrid, Play, RotateCcw, SkipForward, X } from 'lucide-react'
 import { cheers, complexity, games, keys } from '../shared/catalog'
 import { propKey } from '../shared/props'
 import { songs } from '../shared/games/choir'
@@ -235,7 +224,7 @@ export function Shelf({ remote = false }: { remote?: boolean }) {
       {!remote && (
         <div className="shelf-heading">
           <h1>Game shelf</h1>
-          <span>Pick a game to play</span>
+          <span>{playing(state).length} ready to play</span>
         </div>
       )}
       <div className="game-rows">
@@ -256,23 +245,21 @@ export function Shelf({ remote = false }: { remote?: boolean }) {
                 <h3>{game.title}</h3>
                 {!remote && <p>{game.hook}</p>}
               </div>
-              <div className="game-info">
-                <span className="stars" aria-label={`Complexity ${game.stars} of 4`}>
-                  {complexity(id)}
-                </span>
-                <span className="age-time">
-                  <b>{game.age}+</b> <span>~{game.minutes} min</span>
-                </span>
-              </div>
-              <span className="card-select">
-                {state.selected === id ? (
-                  <Check strokeWidth={3.5} />
-                ) : remote ? (
-                  <ChevronRight />
-                ) : (
-                  index + 1
-                )}
-              </span>
+              {!remote && (
+                <>
+                  <div className="game-info">
+                    <span className="stars" aria-label={`Complexity ${game.stars} of 4`}>
+                      {complexity(id)}
+                    </span>
+                    <span className="age-time">
+                      <b>{game.age}+</b> <span>~{game.minutes} min</span>
+                    </span>
+                  </div>
+                  <span className="card-select">
+                    {state.selected === id ? <Check strokeWidth={3.5} /> : index + 1}
+                  </span>
+                </>
+              )}
             </button>
           )
         })}
@@ -291,7 +278,9 @@ export function Shelf({ remote = false }: { remote?: boolean }) {
         ) : (
           <span className="selected-summary">
             {enough
-              ? `${playing(state).length} ready to play`
+              ? remote
+                ? `${playing(state).length} ready to play`
+                : games[state.selected].hook
               : `Needs ${min} player${min === 1 ? '' : 's'}`}
           </span>
         )}
@@ -321,11 +310,11 @@ export function HostControls({ remote = false, onAction }: { remote?: boolean; o
         ? 'Next Race'
         : phase === 'clue' && state.spoken
           ? 'Next speaker'
-          : ['truth', 'rating', 'verdict', 'wrap'].includes(phase)
+          : ['truth', 'rating', 'verdict', 'wrap', 'feudBoard', 'tabooRecap', 'answer'].includes(phase)
             ? state.round === state.rounds
               ? 'Awards'
               : 'Next round'
-            : phase === 'reveal'
+            : phase === 'reveal' || phase === 'solved'
               ? 'Next'
               : 'Skip'
   return (
@@ -477,8 +466,8 @@ export function Crew({ players }: { players: Player[] }) {
                 party stars
               </p>
               <p>
-                Podium places earn 3, 2 and 1 stars. Each ribbon adds one. Santa draws lots for ties
-                outside Kart.
+                Podium places earn 3, 2 and 1 stars. In Feud and Taboo teams, winners earn 2 each and
+                rivals earn 1. Each ribbon adds a star.
               </p>
               <p>
                 {!chosen.connected

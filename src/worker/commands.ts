@@ -99,6 +99,24 @@ const commands = z.discriminatedUnion('type', [
     finishedAt: z.number().nonnegative().nullable(),
     rescue: z.boolean().optional(),
   }),
+  z.object({ type: z.literal('buzz') }), // Face-Off and Toss-Up
+  z.object({ type: z.literal('feudControl'), play: z.boolean() }),
+  z.object({ type: z.literal('feudGuess'), text: label(42) }),
+  z.object({ type: z.literal('feudHuddle'), text: label(42) }),
+  z.object({ type: z.literal('spin') }),
+  z.object({ type: z.literal('letter'), letter: z.string().regex(/^[A-Z]$/) }), // consonant or vowel
+  z.object({ type: z.literal('mystery'), open: z.boolean() }),
+  z.object({ type: z.literal('solve'), text: label(60) }),
+  z.object({ type: z.literal('solving') }), // reserves the turn while they type
+  z.object({ type: z.literal('tabooGo') }),
+  z.object({
+    type: z.literal('tabooJudge'),
+    result: z.enum(['got', 'skip', 'buzz']),
+    seq: z.number().int().nonnegative(),
+  }),
+  z.object({ type: z.literal('triviaVote'), index: index(3) }),
+  z.object({ type: z.literal('triviaAnswer'), index: index(4) }),
+  z.object({ type: z.literal('triviaWager'), percent: z.number().int().min(0).max(100) }),
   z.object({ type: z.literal('kartAssist'), on: z.boolean() }),
   z.object({ type: z.literal('kartFire') }),
 ])

@@ -1,3 +1,4 @@
+import type { FeudView, WheelView, TabooView, TriviaView } from './games/classics'
 import type { GameId, cheers } from './catalog'
 import type { ChoirView, Ring } from './games/choir'
 import type { SketchView, SketchMode } from './games/sketch'
@@ -42,8 +43,37 @@ export type Phase =
   | 'unmask'
   | 'steal'
   | 'verdict'
+  | 'faceoff'
+  | 'control'
+  | 'survey'
+  | 'feudSteal'
+  | 'feudBoard'
+  | 'tossup'
+  | 'spin'
+  | 'spinning'
+  | 'letter'
+  | 'mystery'
+  | 'solve'
+  | 'solved'
+  | 'tabooReady'
+  | 'tabooTurn'
+  | 'tabooRecap'
+  | 'category'
+  | 'question'
+  | 'answer'
+  | 'wager'
 export type Award = { id: string; title: string; value: string }
-export type GameView = SketchView | StockingView | ChoirView | SleighView | GrinchView | KartView
+export type GameView =
+  | SketchView
+  | StockingView
+  | ChoirView
+  | SleighView
+  | GrinchView
+  | KartView
+  | FeudView
+  | WheelView
+  | TabooView
+  | TriviaView
 export type Snapshot = {
   code: string
   players: Player[]

@@ -35,7 +35,7 @@ function Standings({ game }: { game: KartView }) {
               className="rise"
               style={{ animationDelay: i * 0.065 + 's', '--kart': p.color } as CSSProperties}
             >
-              <strong>{place(i + 1)}</strong>
+              <strong>{place(game.standings.findIndex((row) => row.points === p.points) + 1)}</strong>
               <Character index={p.avatar} />
               <b>{p.name}</b>
               <small>{p.gained ? '+' + p.gained : '—'}</small>
@@ -60,8 +60,10 @@ function Awards({ game }: { game: KartView }) {
   const { state, tv } = useRoom()
   const cup = game.mode === 'cup'
   const overall = game.standings[0]
-  const podium = game.standings.filter((p) => !p.bot).slice(0, 3)
+  const standings = game.standings.filter((p) => !p.bot)
+  const podium = standings.filter((p) => state.podium.includes(p.id))
   const champion = podium[0]
+  const winners = standings.filter((p) => p.points === champion.points)
   const ribbons = state.awards.map((a) => ({ ...a, racer: game.standings.find((p) => p.id === a.id) }))
   return (
     <main className="k-ceremony rise">
@@ -76,21 +78,26 @@ function Awards({ game }: { game: KartView }) {
         )}
       </p>
       <h1>
-        <Prop symbol="🏆" /> {champion?.name ?? 'Team North Pole'}{' '}
-        {overall?.bot ? 'wins the human race!' : 'wins!'}
+        <Prop symbol="🏆" />
+        {winners.length > 1
+          ? winners.length + ' drivers tie for first!'
+          : (champion?.name ?? 'Team North Pole') + (overall?.bot ? ' wins the human race!' : ' wins!')}
       </h1>
       <div className="k-platform">
-        {podium.map((p, i) => (
-          <div className={'k-medal medal-' + i} key={p.id}>
-            {i === 0 && <Crown />}
-            <Character index={p.avatar} />
-            <section>
-              <b>{p.name}</b>
-              <span>{p.points} pts</span>
-              <strong>{place(i + 1)}</strong>
-            </section>
-          </div>
-        ))}
+        {podium.map((p) => {
+          const rank = standings.findIndex((row) => row.points === p.points)
+          return (
+            <div className={'k-medal medal-' + rank} key={p.id}>
+              {rank === 0 && <Crown />}
+              <Character index={p.avatar} />
+              <section>
+                <b>{p.name}</b>
+                <span>{p.points} pts</span>
+                <strong>{place(rank + 1)}</strong>
+              </section>
+            </div>
+          )
+        })}
       </div>
       <div className="k-ribbons">
         {ribbons.map(({ title, value, racer }) => (

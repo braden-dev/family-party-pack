@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { games, keys, validCode } from '../src/shared/catalog'
 import { parseMessage } from '../src/worker/commands'
 import { buildSnapshotFor, connection, deadline, expire, restoreRoom } from '../src/worker/engine'
@@ -243,19 +243,18 @@ describe('A full night at the lodge', () => {
     restoreRoom(restored, 5000)
     expect(restored.players.map((q) => q.stars)).toEqual([3, 1, 4, 3, 0])
   })
-  it('draws tied podium places once so the first phone cannot win every duet by join order', () => {
-    const p = party(2)
+  it.each([
+    { scores: [400, 400, 400, 400, 400, 400], stars: [3, 3, 3, 3, 3, 3] },
+    { scores: [400, 400, 300, 300, 200], stars: [3, 3, 1, 1, 0] },
+    { scores: [400, 300, 300, 300, 200], stars: [3, 2, 2, 2, 0] },
+  ])('shares podium places and stars across ties for $scores', ({ scores, stars }) => {
+    const p = party(scores.length)
     p.start('sleigh')
-    p.r.players.forEach((player) => (player.score = 400))
-    const draw = vi.spyOn(Math, 'random').mockReturnValue(0)
-    try {
-      finish(p.r, 2000, [])
-    } finally {
-      draw.mockRestore()
-    }
-    expect(p.snapshot().podium).toEqual(['p2', 'p1'])
+    p.r.players.forEach((player, i) => (player.score = scores[i]))
+    finish(p.r, 2000, [])
+    expect(p.snapshot().podium).toEqual(p.ids.filter((_, i) => stars[i]))
     expect(p.snapshot('p2').podium).toEqual(p.snapshot().podium)
-    expect(p.snapshot().players.map((player) => player.stars)).toEqual([2, 3])
+    expect(p.snapshot().players.map((player) => player.stars)).toEqual(stars)
   })
   it('hands the remote to the longest connected guest and restores only the original host', () => {
     const p = party(3)

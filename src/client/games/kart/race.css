@@ -322,6 +322,25 @@
   font-style: italic;
   background: #ea3e1de0;
 }
+.k-wrong {
+  font-style: italic;
+  color: #fffcb6;
+  background: #a70b30ed;
+  border-color: #ffeca4;
+  animation: k-alert 0.46s ease-in-out infinite alternate;
+}
+@keyframes k-alert {
+  to {
+    color: white;
+    background: #ea3b17;
+    box-shadow: 0 0 15px #ffcd55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-wrong {
+    animation: none;
+  }
+}
 .k-watching,
 .k-finished {
   top: var(--top);
@@ -557,6 +576,7 @@
 .k-stick,
 .k-actions button {
   touch-action: none;
+  -webkit-tap-highlight-color: transparent;
   color: white;
   border-radius: 50%;
   border: 2px solid #fff9;
@@ -591,6 +611,8 @@
   border: 2px solid #ffedb6;
   display: grid;
   place-items: center;
+  will-change: transform;
+  pointer-events: none;
 }
 .k-stick i {
   width: 55%;
@@ -612,12 +634,13 @@
   right: 4%;
 }
 .k-actions {
-  --size: clamp(84px, min(13vw, 26dvh), 139px);
+  --size: clamp(80px, min(13vw, 25dvh), 139px);
+  --pedal: max(42px, calc(var(--size) * 0.46));
   position: absolute;
   bottom: var(--bottom);
   right: max(26px, var(--right));
-  width: calc(2.1 * var(--size));
-  height: calc(1.69 * var(--size));
+  width: calc(2.12 * var(--size));
+  height: calc(2.08 * var(--size) + var(--pedal));
   pointer-events: none;
 }
 .k-actions button {
@@ -629,14 +652,21 @@
   flex-direction: column;
   pointer-events: auto;
   font-weight: 600;
+  padding: 0;
+  transition:
+    box-shadow 90ms ease-out,
+    border-color 90ms ease-out;
 }
 .k-actions b {
   font-weight: 650;
   font-style: italic;
 }
-.k-actions button:active {
+.k-actions button:active,
+.k-actions button[aria-pressed='true'] {
+  border-color: white;
   box-shadow:
     inset 0 0 0 5px #ffffff50,
+    inset 0 0 25px #ffffff25,
     0 0 19px #fff9;
 }
 .k-actions svg {
@@ -644,10 +674,27 @@
   width: 1.75em;
   stroke-width: 2.5;
 }
+.k-actions .k-gas {
+  bottom: calc(var(--pedal) + var(--size) * 0.12);
+  right: 0;
+  background: linear-gradient(145deg, #12d984bf, #037039d9);
+  border-color: #c9ffeacf;
+  gap: 0;
+}
+.k-gas b {
+  font-size: 1.25em;
+  line-height: 1;
+}
+.k-actions .k-gas svg {
+  width: 2.08em;
+  height: 2.08em;
+  stroke-width: 3;
+}
 .k-actions .k-drift {
-  bottom: 0;
+  bottom: calc(var(--pedal) + var(--size) * 0.12);
   left: 0;
-  background: linear-gradient(140deg, #247df1b8, #163482c7);
+  background: linear-gradient(140deg, #249fffd4, #143eafce);
+  border-color: #c4edffcf;
 }
 .k-drift span {
   display: flex;
@@ -680,8 +727,10 @@
   border-color: #ec76ff;
 }
 .k-actions .k-item {
-  right: 0;
+  right: calc(var(--size) * 0.075);
   top: 0;
+  width: calc(var(--size) * 0.85);
+  font-size: calc(var(--size) * 0.16);
   background: linear-gradient(145deg, #fe426cbf, #a21946c9);
 }
 .k-item.ready {
@@ -704,14 +753,17 @@
   }
 }
 .k-actions .k-brake {
-  width: calc(var(--size) * 0.57);
-  min-width: 46px;
+  width: max(116px, calc(var(--size) * 1.43));
+  height: var(--pedal);
+  aspect-ratio: auto;
   bottom: 0;
-  right: calc(var(--size) * 0.22);
-  font-size: calc(var(--size) * 0.124);
-  gap: 0.12em;
-  background: #1821419e;
-  border-width: 1px;
+  right: calc(var(--size) * 0.21);
+  border-radius: 3em;
+  flex-direction: row;
+  font-size: max(12px, calc(var(--size) * 0.14));
+  gap: 0.32em;
+  background: #121c3ebb;
+  border-width: 1.5px;
 }
 .k-brake svg {
   width: 1.38em;
@@ -743,7 +795,7 @@
   .k-phone .k-event {
     left: var(--left);
     transform: none;
-    top: calc(var(--top) + 55px);
+    top: calc(var(--top) + clamp(44px, 6.5vw, 70px));
     bottom: auto;
   }
 }
@@ -826,7 +878,12 @@
     top: calc(var(--top) + 169px);
   }
   .k-phone .k-event {
-    bottom: calc(var(--bottom) + 30dvh);
+    top: calc(var(--top) + 101px);
+    left: var(--left);
+    bottom: auto;
+    transform: none;
+    font-size: clamp(0.79rem, 3.5vw, 1rem);
+    max-width: 68vw;
   }
   .k-phone .k-time {
     bottom: var(--bottom);
@@ -855,7 +912,7 @@
     font-size: 13px;
   }
   .k-actions {
-    --size: 74px;
+    --size: min(74px, 22vw);
   }
   .k-stick {
     width: 99px;
@@ -869,7 +926,7 @@
     display: none;
   }
   .k-actions {
-    --size: 76px;
+    --size: min(76px, 24dvh);
   }
   .k-phone .k-event {
     font-size: 0.89rem;

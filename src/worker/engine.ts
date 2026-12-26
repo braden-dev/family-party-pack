@@ -1,3 +1,8 @@
+import { tabooTurns } from './decks/taboo.logic'
+import * as feud from './games/feud'
+import * as wheel from './games/wheel'
+import * as taboo from './games/taboo'
+import * as trivia from './games/trivia'
 import { avatars, games, keys } from '../shared/catalog'
 import type { Command, GameView, Player, Snapshot } from '../shared/protocol'
 import {
@@ -57,6 +62,14 @@ function gameView(r: Room, id?: string): GameView | undefined {
       return sleigh.view(r, g, id)
     case 'grinch':
       return grinch.view(r, g, id)
+    case 'feud':
+      return feud.view(r, g, id)
+    case 'wheel':
+      return wheel.view(r, g, id)
+    case 'taboo':
+      return taboo.view(r, g, id)
+    case 'trivia':
+      return trivia.view(r, g, id)
     case 'kart':
       return kart.view(r, g)
   }
@@ -104,8 +117,14 @@ export function advance(r: Room, now: number) {
       sleigh: Math.max(4, Math.min(8, count)),
       grinch: count >= 5 ? 3 : 2,
       kart: 4,
+      feud: 4,
+      wheel: 3,
+      taboo: tabooTurns(count),
+      trivia: 8,
     }[r.selected]
-    return { sketch, stocking, choir, sleigh, grinch, kart }[r.selected].begin(r, now)
+    return { sketch, stocking, choir, sleigh, grinch, kart, feud, wheel, taboo, trivia }[
+      r.selected
+    ].begin(r, now)
   }
   const g = r.game
   switch (g?.id) {
@@ -119,15 +138,26 @@ export function advance(r: Room, now: number) {
       return sleigh.next(r, g, now)
     case 'grinch':
       return grinch.next(r, g, now)
+    case 'feud':
+      return feud.next(r, g, now)
+    case 'wheel':
+      return wheel.next(r, g, now)
+    case 'taboo':
+      return taboo.next(r, g, now)
+    case 'trivia':
+      return trivia.next(r, g, now)
     case 'kart':
       return kart.next(r, g, now)
   }
 }
 export function deadline(r: Room) {
   const lock = r.phase === 'debate' && r.game?.id === 'grinch' ? r.game.debate?.lockAt : undefined
+  const wheelTick = r.game?.id === 'wheel' ? r.game.revealAt : undefined
   // Network leases and the host remote run on wall time, even while the game is frozen.
   const game =
-    r.pausedAt === undefined ? Math.min(r.phaseEndsAt ?? Infinity, lock ?? Infinity) : Infinity
+    r.pausedAt === undefined
+      ? Math.min(r.phaseEndsAt ?? Infinity, lock ?? Infinity, wheelTick ?? Infinity)
+      : Infinity
   return Math.min(game, r.handoffAt ?? Infinity, ...Object.values(r.grace))
 }
 export function expire(r: Room, now: number) {
@@ -140,7 +170,10 @@ export function expire(r: Room, now: number) {
   }
   if (r.pausedAt !== undefined) return true
   if (r.phaseEndsAt !== null && r.phaseEndsAt <= now) advance(r, now)
-  else rosterChanged(r, now)
+  else {
+    if (r.game?.id === 'wheel') wheel.reveal(r, r.game, now)
+    rosterChanged(r, now)
+  }
   return true
 }
 // Commands from an old screen must never act on the next drawing or pull.
@@ -150,6 +183,7 @@ export function validTurn(r: Room, command: Command, turn?: number) {
 function fastForward(r: Room, now: number) {
   const g = r.game
   if (!g) return
+  if (g.id === 'trivia' && complete(trivia.readiness(r, g))) return advance(r, now)
   if (g.id === 'grinch' && r.phase === 'steal' && !present(r).includes(g.accused ?? '')) {
     advance(r, now)
     return
@@ -168,6 +202,10 @@ function fastForward(r: Room, now: number) {
 }
 function rosterChanged(r: Room, now: number) {
   if (r.pausedAt !== undefined) return
+  if (r.phase === 'awards') return
+  if (r.game?.id === 'feud') feud.rosterChanged(r, r.game, now)
+  if (r.game?.id === 'wheel') wheel.rosterChanged(r, r.game, now)
+  if (r.game?.id === 'taboo') taboo.rosterChanged(r, r.game, now)
   if (r.game?.id === 'stocking') stocking.rosterChanged(r, r.game, now)
   if (r.game?.id === 'kart') kart.checkFinish(r, r.game, now)
   if (r.game?.id === 'choir') choir.rosterChanged(r, r.game, now)
@@ -204,6 +242,8 @@ function television(r: Room, connected: boolean, now: number) {
     g.debate.deadline += delay
     if (g.debate.lockAt !== undefined) g.debate.lockAt += delay
   }
+  if (g?.id === 'wheel') wheel.resume(g, delay)
+  if (g?.id === 'taboo') g.shownAt += delay
   if (g?.id === 'kart') kart.resume(g, delay)
   rosterChanged(r, now)
   return true
@@ -364,6 +404,14 @@ function play(r: Room, p: Player, c: Command, now: number): Change {
       return sleigh.play(r, g, p, c)
     case 'grinch':
       return grinch.play(r, g, p, c, now)
+    case 'feud':
+      return feud.play(r, g, p, c, now)
+    case 'wheel':
+      return wheel.play(r, g, p, c, now)
+    case 'taboo':
+      return taboo.play(r, g, p, c, now)
+    case 'trivia':
+      return trivia.play(r, g, p, c, now)
     case 'kart':
       return kart.play(r, g, p, c, now)
   }
@@ -430,6 +478,6 @@ export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
     return {}
   }
   const change = play(r, p, c, now)
-  if (!change.error && !change.burst && !change.privateOnly) fastForward(r, now)
+  if (!change.ignore && !change.error && !change.burst && !change.privateOnly) fastForward(r, now)
   return change
 }

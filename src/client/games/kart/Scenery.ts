@@ -1,5 +1,5 @@
 import { Group, InstancedMesh, Matrix4, MeshBasicMaterial, Object3D, type Scene } from 'three'
-import { course, sampleTrack, tracks, type TrackId } from '../../../shared/games/kart'
+import { course, sampleTrack, snowWidth, tracks, type TrackId } from '../../../shared/games/kart'
 import {
   candy,
   canvasMap,
@@ -260,12 +260,13 @@ export function scenery(scene: Scene, b: Shapes, palette: Palette, track: TrackI
   }
   // Populate the verges in road coordinates. Reject placements encroaching
   // on another segment, especially the inside of a hairpin.
+  const verge = tracks[track].edge === 'snow' ? snowWidth : 0
   for (const side of [-1, 1]) {
     for (let i = 0; i < 58; i++) {
       const t = (i + 0.43) / 58,
-        p = sampleTrack(track, t, side * (w + 3 + random() * 1.6))
+        p = sampleTrack(track, t, side * (w + verge + 3 + random() * 1.6))
       const facing = -p.angle - side * half + side * 0.41
-      if (!clear(p.x, p.z, 2.4)) continue
+      if (!clear(p.x, p.z, verge + 2.4)) continue
       if (tracks[track].edge === 'snow') {
         b.on(p, () => b.add('plane', '#aaaaff', 0, -0.045, 0, 6.4, 5.65, 1, -half, 0, 0, 'shadow'))
       }
@@ -331,8 +332,8 @@ export function scenery(scene: Scene, b: Shapes, palette: Palette, track: TrackI
     }
     for (let i = 0; i < 36; i++) {
       const t = (i + 0.43) / 36,
-        p = sampleTrack(track, t, side * (w + 10.75 + random() * 3.7))
-      if (!clear(p.x, p.z, 7.9)) continue
+        p = sampleTrack(track, t, side * (w + verge + 10.75 + random() * 3.7))
+      if (!clear(p.x, p.z, verge + 7.9)) continue
       const house =
         track === 'gingerbread' ||
         track === 'chimney' ||
@@ -402,7 +403,7 @@ export function scenery(scene: Scene, b: Shapes, palette: Palette, track: TrackI
   for (let i = 0; i < 280; i++) {
     const x = random() * 435 - 116,
       z = random() * 435 - 219
-    if (!clear(x, z, 17)) continue
+    if (!clear(x, z, verge + 17)) continue
     const h = random() * 7
     b.add('rock', theme.shade, x, -5, z, 8 + h, 10 + h, 9 + h, 0, random() * pi, 0, 'matte')
     b.add('bead', theme.ground, x, h - 0.5, z, 9, 5, 10)

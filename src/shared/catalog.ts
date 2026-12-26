@@ -16,9 +16,93 @@ export const avatars = [
   'Starry Owl',
   'Mittens Bunny',
 ]
-export const keys = ['sketch', 'stocking', 'choir', 'sleigh', 'grinch', 'kart'] as const
+export const keys = [
+  'kart',
+  'feud',
+  'wheel',
+  'taboo',
+  'trivia',
+  'sketch',
+  'stocking',
+  'choir',
+  'sleigh',
+  'grinch',
+] as const
 export type GameId = (typeof keys)[number]
+// Three lines each: the goal, the twist, how you win. Nothing else on the intro.
+const feud = [
+  'Guess the most popular answers to a survey.',
+  'Three strikes and the other team can steal it all.',
+  'Round 4 pays double. Highest score wins.',
+] as const
+const wheel = [
+  'Spin, call letters and solve the puzzle.',
+  'Hit Bankrupt and this round’s cash is gone.',
+  'Only the solver keeps their cash. Most money wins.',
+] as const
+const taboo = [
+  'Get your team to say the word before time runs out.',
+  'Five words are off-limits, and the other team is listening.',
+  'Correct +1. Buzzed −1. Highest score wins.',
+] as const
+const trivia = [
+  'Answer fast. Quicker is worth more.',
+  'The room votes on what comes next.',
+  'Bet up to everything on the final question. Top score wins.',
+] as const
+const classics = {
+  feud: {
+    title: 'Holiday Feud',
+    age: 6,
+    minutes: 6,
+    stars: 2,
+    min: 2,
+    hook: 'We surveyed the North Pole. What did they say?',
+    steps: feud,
+    summary: feud,
+    stakes: '',
+    icons: ['📋', '❌', '🏆'],
+  },
+  wheel: {
+    title: 'Wheel of Noel',
+    age: 8,
+    minutes: 7,
+    stars: 2,
+    min: 2,
+    hook: 'Big wheel. Missing letters. One very rude Bankrupt.',
+    steps: wheel,
+    summary: wheel,
+    stakes: '',
+    icons: ['🎡', '💀', '💰'],
+  },
+  taboo: {
+    title: 'Festive Taboo',
+    age: 10,
+    minutes: 6,
+    stars: 3,
+    min: 2,
+    hook: 'Describe a snowman without saying “carrot.” Good luck.',
+    steps: taboo,
+    summary: taboo,
+    stakes: '',
+    icons: ['💬', '🚨', '🏆'],
+  },
+  trivia: {
+    title: 'Grand Trivia Night',
+    age: 8,
+    minutes: 6,
+    stars: 2,
+    min: 1,
+    hook: 'Seven decades, eight categories, one reckless final bet.',
+    steps: trivia,
+    summary: trivia,
+    stakes: '',
+    icons: ['⚡', '🗳️', '🎲'],
+  },
+} as const
+
 export const games = {
+  ...classics,
   sketch: {
     title: 'Sketch & Bluff',
     age: 4,
@@ -26,7 +110,11 @@ export const games = {
     stars: 2,
     min: 2,
     hook: 'Draw silly holiday prompts — guess the real one or fool the room!',
-    steps: ['Draw your secret prompt', 'Write a fake title for each picture', 'Spot the real title'],
+    steps: [
+      'Draw your secret prompt.',
+      'Write a fake title for each picture.',
+      'Score for spotting the truth or fooling friends.',
+    ],
     icons: ['🎨', '✏️', '🔍'],
     stakes:
       '+100 per player you fool or correct guess. Artists get +50 per correct guess. Most points wins!',
@@ -40,9 +128,9 @@ export const games = {
     min: 1,
     hook: 'Grab gifts from the stocking — bank safe or get greedy and BUST!',
     steps: [
-      'Split each gift with everyone still in',
-      'Stay for more or bank & run',
-      'Two matching traps wipe out your stash!',
+      'Split each gift with everyone still in.',
+      'Bank your share or stay for more.',
+      'A repeat trap wipes out unbanked gifts!',
     ],
     icons: ['🎁', '🏃', '💥'],
     stakes:
@@ -57,9 +145,9 @@ export const games = {
     min: 1,
     hook: 'Ring along to carols. Try it again with cats!',
     steps: [
-      'Follow your three tracks',
-      'Match the shape on the gold line',
-      'Wrong bell? CLANK! Miss? Silence!',
+      'Watch the shapes on your three tracks.',
+      'Tap the matching bell at the gold line.',
+      'Keep Harmony above 35% to stay on stage!',
     ],
     stakes:
       'Perfect +25 · Good +15 · Clank −10 and a short jam. Shake on the beat. Below 35% Harmony? Banned!',
@@ -73,7 +161,11 @@ export const games = {
     stars: 3,
     min: 2,
     hook: 'Predict the wild choice your family would make.',
-    steps: ['One player takes the Hot Seat', 'Everyone predicts their pick', 'Watch the answers flip'],
+    steps: [
+      'One player takes the Hot Seat.',
+      'Everyone else predicts their pick.',
+      'Match their answer for 100 points.',
+    ],
     stakes:
       'Match for +100 each in pairs. Larger group? Hot Seat gets +50 per match (max 200), or +50 for fooling 3+ guessers!',
     summary: ['In the Hot Seat? Choose your favorite.', 'Everyone else guesses for +100!'],
@@ -86,7 +178,11 @@ export const games = {
     stars: 4,
     min: 2,
     hook: 'Give a clue. Spot the bluffer before they steal!',
-    steps: ['Peek at your secret role', 'Give a clue or bluff', 'Vote to catch a Grinch'],
+    steps: [
+      'Give a clue without saying the secret word.',
+      'Grinch? Bluff your way through.',
+      'Catch a Grinch before they steal the word!',
+    ],
     stakes:
       'Stop the steal for +100 each. Voted for the caught Grinch? +50 extra! Escape +200 · Steal +150.',
     summary: ['Give a clue without saying the word.', 'Vote for a bluffer or steal if caught!'],
@@ -100,12 +196,12 @@ export const games = {
     min: 1,
     hook: 'Drift, boost and race for the cup! Kid Assist keeps you on track.',
     steps: [
-      'Tilt or drag to steer',
-      'Drift through turns, then release to boost',
+      'Hold Gas and steer (or toggle Kid Assist)',
+      'Hold Drift into turns, then release to boost',
       'Grab gifts and tap Item to fire',
     ],
-    stakes: 'Finish 1st to 6th for 15, 12, 10, 8, 6 or 4 points. Most points wins. Falls cost time!',
-    summary: ['Steer by touch or tilt. Hold Drift to turn.', 'Release for a boost. Tap Item to fire!'],
+    stakes: 'Finish 1st to 6th for 15, 12, 10, 8, 6 or 4 points. Most points wins. Off-road slows you down!',
+    summary: ['Hold Gas to drive (press at GO for a Rocket Start!).', 'Hold Drift through turns, tap Item to fire!'],
     icons: ['🏎️', '🔥', '🎁'],
   },
 } as const satisfies Record<
@@ -127,7 +223,11 @@ export const complexity = (id: GameId) => '★'.repeat(games[id].stars) + '☆'.
 export const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n))
 
 export const familyGuide = {
-  steps: ['Draw the two pictures together', 'Look at the artwork on TV', 'Tap the matching picture'],
+  steps: [
+    'Draw the picture on your phone.',
+    'Look at the artwork on TV.',
+    'Tap the matching picture to score.',
+  ],
   icons: ['🎨', '👀', '👆'],
   stakes: 'Correct guess +100. Artist +50 per match. Wrong guesses earn nothing. Most points wins!',
   summary: ['Draw your secret picture on your phone.', 'Tap the matching picture to win points!'],

@@ -274,6 +274,117 @@ function RibbonGift({ x, y, color }: { x: number; y: number; color: string }) {
 export function GameArt({ game, className = '' }: { game: GameId; className?: string }) {
   let art: ReactNode
   switch (game) {
+    case 'feud':
+      art = (
+        <g transform="rotate(-5 70 70)">
+          <rect x="7" y="18" width="125" height="86" rx="19" fill="#b95c1e" />
+          <rect x="7" y="12" width="125" height="84" rx="19" fill={gold} />
+          <rect x="17" y="22" width="105" height="64" rx="12" fill="#203758" strokeWidth="3" />
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <g
+              key={i}
+              transform={'translate(' + (23 + 49 * (i % 2)) + ' ' + (28 + 18 * Math.floor(i / 2)) + ')'}
+            >
+              <rect width="44" height="14" rx="4" fill="#4b91cd" strokeWidth="2.3" />
+              <path d="M7 7H24" stroke={cream} strokeWidth="3" />
+              <circle cx="36" cy="7" r="3.4" fill={gold} stroke="none" />
+            </g>
+          ))}
+          {[24, 40, 56, 72, 88, 104, 120].map((x) => (
+            <circle key={x} cx={x} cy="17" r="2.7" stroke="none" fill={cream} />
+          ))}
+          <path d="M29 107Q28 96 70 96T112 107V119Q112 132 70 132T29 119Z" fill="#b95c1e" />
+          <ellipse cx="70" cy="107" rx="42" ry="12" fill={gold} />
+          <path d="M39 104C39 65 100 65 101 104Q70 118 39 104" fill={red} />
+          <path d="M49 94Q54 84 68 84" stroke="#ffdac0" fill="none" strokeWidth="6" />
+          <Star x={114} y={33} size={15} />
+          <Star x={16} y={102} size={10} color={cream} />
+        </g>
+      )
+      break
+    case 'wheel':
+      art = (
+        <g transform="rotate(11 70 70)">
+          <path d="M35 130L62 58H80L111 130Z" fill="#cf6337" />
+          <circle cx="70" cy="68" r="61" fill="#c56a30" />
+          <circle cx="70" cy="63" r="59" fill={gold} />
+          {Array.from({ length: 12 }, (_, i) => (
+            <g key={i} transform={'rotate(' + i * 30 + ' 70 63)'}>
+              <path
+                d="M70 63L56.8 13.74A51 51 0 0 1 83.2 13.74Z"
+                strokeWidth="2.8"
+                fill={[red, cream, mint, '#80bfed'][i % 4]}
+              />
+              <circle cx="70" cy="8" r="2.8" fill={cream} stroke="none" />
+              <path d="M70 23v10" stroke="#fff" strokeWidth="4" opacity=".8" />
+            </g>
+          ))}
+          <circle cx="70" cy="63" r="19" fill="#7e3340" />
+          <Star x={70} y={63} size={15} />
+          <path d="M60 2Q70-2 80 2L70 24Z" fill={red} />
+          <path d="M39 132H101" strokeWidth="10" />
+          <path d="M39 130H101" stroke={gold} strokeWidth="5" />
+          <Star x={15} y={105} size={10} color={cream} />
+          <Star x={121} y={18} size={9} />
+        </g>
+      )
+      break
+    case 'taboo':
+      art = (
+        <>
+          <g transform="rotate(15 82 55)">
+            <rect x="56" y="10" width="72" height="97" rx="10" fill="#cd7e4d" />
+            <rect x="50" y="5" width="72" height="97" rx="10" fill={cream} />
+            <path d="M60 23H112" strokeWidth="11" stroke={red} />
+            {[39, 51, 63, 75, 87].map((y) => (
+              <path key={y} d={'M63 ' + y + 'h42'} stroke="#bc7c69" strokeWidth="5" />
+            ))}
+            <path d="M85 47L107 69M107 47 85 69" stroke={ink} strokeWidth="12" />
+            <path d="M85 47L107 69M107 47 85 69" stroke={red} strokeWidth="7" />
+          </g>
+          <path d="M14 104L14 75C14 27 84 27 84 75V104Z" fill="#db2638" />
+          <path d="M21 82V74C21 39 74 39 77 74L77 84Q47 94 21 82" fill="#ff6254" stroke="none" />
+          <path d="M30 72Q30 55 48 55" stroke="#fff5ce" strokeWidth="7" fill="none" />
+          <path d="M5 106Q5 96 49 96T93 106V119Q93 130 49 130T5 119Z" fill="#355172" />
+          <ellipse cx="49" cy="106" rx="44" ry="10" fill="#80aabf" />
+          <path d="M47 77v-9M47 86v1" stroke={cream} strokeWidth="7" />
+          <path d="M5 52L-1 46M18 36L12 24M36 29L37 14" stroke={gold} strokeWidth="7" />
+          <Star x={114} y={109} size={13} />
+        </>
+      )
+      break
+    case 'trivia':
+      art = (
+        <g transform="rotate(6 70 70)">
+          <path
+            d="M18 48Q5 42 9 63Q20 96 58 90M122 48Q135 42 131 63Q120 96 82 90"
+            fill="none"
+            strokeWidth="14"
+          />
+          <path
+            d="M18 48Q5 42 9 63Q20 96 58 90M122 48Q135 42 131 63Q120 96 82 90"
+            fill="none"
+            stroke={gold}
+            strokeWidth="7"
+          />
+          <path d="M61 86L56 115H84L79 86" fill="#e78f28" />
+          <rect x="34" y="112" width="72" height="19" rx="7" fill="#933d3a" />
+          <path d="M44 112H96M60 122H80" stroke={gold} strokeWidth="6" />
+          <circle cx="70" cy="56" r="45" fill="#64bdec" />
+          <path
+            d="M44 20L57 26L48 40L39 42L44 56L56 55L66 64L57 77L55 91L43 82L38 65L26 58Q24 34 44 20ZM76 13L76 28L91 37L80 45L91 66L112 57Q115 23 76 13Z"
+            fill={mint}
+            stroke="#176a67"
+            strokeWidth="3"
+          />
+          <path d="M39 39Q48 22 69 21" fill="none" stroke={cream} strokeWidth="6" opacity=".9" />
+          <path d="M19 63Q70 86 121 63Q112 101 70 104T19 63" fill={gold} />
+          <Star x={70} y={81} size={17} color={cream} />
+          <Star x={107} y={25} size={17} />
+          <Star x={20} y={19} size={9} color={cream} />
+        </g>
+      )
+      break
     case 'kart':
       art = (
         <g transform="rotate(-8 70 70)">

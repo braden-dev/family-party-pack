@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, ChevronLeft, PartyPopper, Smartphone, Tv } from 'lucide-react'
-import { avatars, validCode } from '../shared/catalog'
+import { avatars, keys, validCode } from '../shared/catalog'
 import { Character } from './art/Characters'
 import { Lodge, Wordmark } from './art/Backdrop'
 import { go, newSeat, saveTicket, status, ticket } from './room'
@@ -54,7 +54,7 @@ export function HomeView({ initial = '' }: { initial?: string }) {
     <main className="home">
       <div className="home-poster">
         <Wordmark />
-        <p>Six games for the whole family</p>
+        <p>{keys.length} games for the whole family</p>
         <Lodge />
       </div>
       <section className="ticket home-ticket rise">

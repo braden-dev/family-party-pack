@@ -9,8 +9,9 @@ import {
   WebGLRenderer,
 } from 'three'
 import {
-  course,
+  angleDelta,
   lerp,
+  rescueTime,
   sampleTrack,
   type Driver,
   type Projectile,
@@ -48,6 +49,8 @@ export class Scene3D {
   private width = 0
   private height = 0
   private mode?: CameraMode
+  private heading = 0
+  private angularSpeed = 0
   private scale = 1
   private slow = 0
   private fast = 0
@@ -89,52 +92,79 @@ export class Scene3D {
   }
   private follow(d: Driver, mode: CameraMode, now: number, dt: number) {
     const { track, camera, eye, look } = this
-    const p = sampleTrack(track, d.travel, d.lane),
-      length = course(track).length
+    const road = sampleTrack(track, d.travel, d.lane)
     const portrait = this.width < this.height
     const chase = mode === 'Chase'
-    const drift = Math.sign(d.drift) * Math.min(1, Math.abs(d.drift) * 3)
     const turbo = d.boostUntil > now || d.shieldUntil > now
-    let fov = chase ? (portrait ? 66 : 54) + (turbo ? 8 : 0) : 54
+    const cut = this.mode !== mode || this.lastFocus.distanceTo(this.shift.set(d.x, d.y, d.z)) > 44
+    let fov = chase ? (portrait ? 66 : 54) + (turbo ? 8 : 0) + Math.min(2, Math.abs(d.speed) / 14) : 54
     if (mode === 'Bird’s Eye') {
-      eye.set(p.x + 1, p.y + 54, p.z + 22)
-      look.set(p.x, p.y, p.z)
+      eye.set(d.x + 1, d.y + 54, d.z + 22)
+      look.set(d.x, d.y, d.z)
       fov = 64
     } else if (mode === 'Cinema Orbit') {
       const orbit = now * 0.00032
       eye.set(
-        p.x + Math.cos(orbit) * 7.27,
-        p.y + 4.4 + Math.cos(orbit * 2) * 0.69,
-        p.z + Math.sin(orbit) * 7.27,
+        d.x + Math.cos(orbit) * 7.27,
+        d.y + 4.4 + Math.cos(orbit * 2) * 0.69,
+        d.z + Math.sin(orbit) * 7.27,
       )
-      look.set(p.x, p.y + 1.25, p.z)
+      look.set(d.x, d.y + 1.25, d.z)
     } else {
       const dist = chase ? (portrait ? 8.25 : 7.76) : 17.56
       const height = chase ? (portrait ? 4.45 : 3.9) : 6.18
-      if (chase) {
-        const s = Math.sin(p.angle),
-          c = Math.cos(p.angle)
-        const swing = drift * 1.37
-        eye.set(p.x - s * dist - c * swing, p.y + height - p.slope * dist, p.z + c * dist - s * swing)
-        look.set(p.x + s * 7, p.y + 0.87 + p.slope * 7, p.z - c * 7)
-      } else {
-        const behind = sampleTrack(track, d.travel - dist / length, d.lane * 0.44)
-        const ahead = sampleTrack(track, d.travel + 6 / length, d.lane * 0.23)
-        eye.set(behind.x, behind.y + height, behind.z)
-        look.set(ahead.x, ahead.y + 1.24, ahead.z)
+      // Critically damp the shortest arc around the chassis. A little weight
+      // on the tyre direction reveals the kart's sideways slip in a drift.
+      const target = d.yaw - d.slip * 0.54
+      const spring = chase ? 22 : 10
+      const delta = cut ? 0 : angleDelta(this.heading - target)
+      const decay = Math.exp(-spring * dt)
+      const velocity = cut ? 0 : this.angularSpeed + spring * delta
+      this.heading = target + (delta + velocity * dt) * decay
+      this.angularSpeed = (velocity - spring * (delta + velocity * dt)) * decay
+      const s = Math.sin(this.heading),
+        c = Math.cos(this.heading)
+      const angle = this.heading - road.angle
+      const slope = road.slope * Math.cos(angle) + road.bank * Math.sin(angle)
+      const sight = this.heading + d.slip * 0.5 + d.steer * 0.045
+      const impact = Math.max(0, d.wallUntil - now) / 260
+      const shake = Math.sin(now * 0.082) * impact * 0.115
+      eye.set(
+        d.x - s * dist + c * shake,
+        d.y + height - slope * dist + shake,
+        d.z + c * dist + s * shake,
+      )
+      look.set(d.x + Math.sin(sight) * 7, d.y + 0.87 + slope * 7, d.z - Math.cos(sight) * 7)
+      if (d.rescueUntil > now) {
+        // Swing outside the lip before the kart drops behind the road deck.
+        // Keep the deck in view as the kart falls and returns to the centre.
+        const left = Math.min(1, (d.rescueUntil - now) / rescueTime)
+        const swing = Math.min(1, (1 - left) * 6, left * 3)
+        const side = Math.sign(d.lane) * 4.6
+        const tx = Math.sin(road.angle),
+          tz = -Math.cos(road.angle)
+        eye.lerp(
+          this.shift.set(
+            d.x - tx * 6.5 - tz * side,
+            Math.max(d.y, road.y) + 5,
+            d.z - tz * 6.5 + tx * side,
+          ),
+          swing,
+        )
+        look.lerp(this.shift.set(d.x + tx, d.y + 0.9, d.z + tz), swing)
+        fov += swing * 5
       }
     }
-    const cut = this.mode !== mode || camera.position.distanceTo(eye) > 44
     this.mode = mode
     if (
       !cut &&
-      (chase || this.lastFocus.distanceToSquared(this.shift.set(p.x, p.y, p.z)) < (dt * 67 + 0.4) ** 2)
+      (chase || this.lastFocus.distanceToSquared(this.shift.set(d.x, d.y, d.z)) < (dt * 67 + 0.4) ** 2)
     ) {
-      this.shift.set(p.x, p.y, p.z).sub(this.lastFocus)
+      this.shift.set(d.x, d.y, d.z).sub(this.lastFocus)
       camera.position.add(this.shift)
       this.aim.add(this.shift)
     }
-    this.lastFocus.set(p.x, p.y, p.z)
+    this.lastFocus.set(d.x, d.y, d.z)
     camera.position.lerp(eye, cut ? 1 : 1 - Math.exp(-dt * (chase ? 15 : 6.7)))
     this.aim.lerp(look, cut ? 1 : 1 - Math.exp(-dt * (chase ? 18 : 7.6)))
     camera.lookAt(this.aim)
@@ -234,10 +264,13 @@ export class Scene3D {
     this.sky(this.camera.position, now * 0.001, dt)
     this.scenery(now * 0.001)
     for (let i = 0; i < drivers.length; i++) {
-      const behind = (drivers[focus].travel - drivers[i].travel) * course(this.track).length
+      const dx = drivers[i].x - drivers[focus].x,
+        dz = drivers[i].z - drivers[focus].z
+      const behind = dz * Math.cos(this.heading) - dx * Math.sin(this.heading)
+      const across = dx * Math.cos(this.heading) + dz * Math.sin(this.heading)
       const car = this.cars[i]
       // Keep the driver's view clear of pursuers between the bumper and lens.
-      car.root.visible = mode !== 'Chase' || behind < 0.86 || behind > 13
+      car.root.visible = mode !== 'Chase' || behind < 0.86 || behind > 13 || Math.abs(across) > 2.25
       car.update(this.track, drivers[i], now, dt)
       if (i !== focus && this.camera.position.distanceTo(car.root.position) < 4.45)
         car.root.visible = false

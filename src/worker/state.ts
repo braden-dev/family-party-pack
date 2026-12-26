@@ -1,3 +1,8 @@
+import { hasWheelTeams } from '../shared/games/wheel'
+import type { FeudState } from './games/feud'
+import type { WheelState } from './games/wheel'
+import type { TabooState } from './games/taboo'
+import type { TriviaState } from './games/trivia'
 import type { GameId } from '../shared/catalog'
 import type { Award, Burst, Phase, Player } from '../shared/protocol'
 import type { ChoirState } from './games/choir'
@@ -9,7 +14,17 @@ import type { GrinchState } from './games/grinch'
 import type { KartState } from './games/kart'
 
 export type Viewer = { role: 'player'; playerId: string } | { role: 'tv' }
-export type Game = ChoirState | SketchState | StockingState | SleighState | GrinchState | KartState
+export type Game =
+  | ChoirState
+  | SketchState
+  | StockingState
+  | SleighState
+  | GrinchState
+  | KartState
+  | FeudState
+  | WheelState
+  | TabooState
+  | TriviaState
 export type Room = {
   code: string
   tvKey: string
@@ -35,7 +50,7 @@ export type Room = {
   round: number
   rounds: number
   awards: Award[]
-  drawn?: Partial<Record<GameId, number[]>>
+  drawn?: Partial<Record<string, number[]>>
   grace: Record<string, number>
   artNext: number
   lastCheer: Record<string, number>
@@ -97,24 +112,44 @@ export function finish(r: Room, now: number, awards: (Nomination | undefined)[])
   r.awards = nominations.map(({ title, value }) => ({ title, value, id: winners.get(title)! }))
   // Use the same human podium on the TV, on phones and for party stars.
   // A late arrival without a turn (or a bot) cannot pick up a free place.
-  // Draw lots once before the stable sort so ties don't always favor the host.
-  // Kart already breaks points ties using the latest race result.
   const game = r.game
-  r.podium =
-    game?.id === 'kart'
-      ? game.standings
-          .filter((p) => !p.bot)
-          .slice(0, 3)
-          .map((p) => p.id)
-      : shuffle(r.players)
-          .filter((p) => !p.isSpectator && (!game || p.score > 0 || p.id in game.stats))
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 3)
-          .map((p) => p.id)
-  for (const p of r.players) {
-    const place = r.podium.indexOf(p.id)
-    p.stars += (place < 0 ? 0 : 3 - place) + r.awards.filter((a) => a.id === p.id).length
+  if (game?.id === 'wheel' && hasWheelTeams(game.seats)) {
+    const high = Math.max(...game.seats.map((s) => s.total))
+    r.podium = game.seats.filter((s) => s.total === high).flatMap((s) => s.members)
+    for (const s of game.seats)
+      for (const id of s.members) {
+        const member = player(r, id)
+        if (member) member.stars += s.total === high ? 2 : 1
+      }
+  } else if ((game?.id === 'feud' || game?.id === 'taboo') && game.teams) {
+    const { teams, scores } = game
+    const high = Math.max(scores.red, scores.green)
+    r.podium = r.players.filter((p) => teams[p.id] && scores[teams[p.id]] === high).map((p) => p.id)
+    for (const p of r.players) {
+      if (teams[p.id]) p.stars += r.podium.includes(p.id) ? 2 : 1
+    }
+  } else if (game?.id === 'taboo' && game.roster.length === 2) {
+    // In cooperative mode the pair shares a target, a podium and a reward.
+    r.podium = game.roster.slice()
+    for (const p of r.players) if (r.podium.includes(p.id)) p.stars += p.score >= 15 ? 2 : 1
+  } else {
+    const ranked =
+      game?.id === 'kart'
+        ? game.standings.filter((p) => !p.bot).map((p) => ({ id: p.id, score: p.points }))
+        : r.players
+            .filter((p) => !p.isSpectator && (!game || p.score > 0 || p.id in game.stats))
+            .sort((a, b) => b.score - a.score)
+    // Competition ranks: 1, 1, 3, 3 share gold and bronze, including the fourth player.
+    r.podium = []
+    for (const { id, score } of ranked) {
+      const rank = ranked.findIndex((p) => p.score === score)
+      if (rank >= 3) break
+      r.podium.push(id)
+      const winner = player(r, id)
+      if (winner) winner.stars += 3 - rank
+    }
   }
+  for (const p of r.players) p.stars += r.awards.filter((a) => a.id === p.id).length
   phase(r, 'awards', now)
 }
 export function best<T>(
@@ -149,7 +184,7 @@ export function plurality<T extends string | number>(votes: T[]) {
 
 // Keep a deck per room, including between games. At the end of the deck,
 // carry over just this game's earlier draws so it can't repeat a prompt.
-export function drawIndex(r: Room, game: GameId, size: number, keep = r.round - 1) {
+export function drawIndex(r: Room, game: string, size: number, keep = r.round - 1) {
   const drawn = ((r.drawn ??= {})[game] ??= [])
   const previous = drawn.at(-1)
   if (drawn.length >= size) drawn.splice(0, size - Math.min(keep, size - 1))

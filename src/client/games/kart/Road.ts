@@ -13,6 +13,7 @@ import {
   padHalfWidth,
   pads,
   sampleTrack,
+  snowWidth,
   tracks,
   type TrackId,
 } from '../../../shared/games/kart'
@@ -205,7 +206,15 @@ export function buildRoad(scene: Scene, b: Shapes, track: TrackId) {
     ribbon((w + 0.18) * s, (w + 0.95) * s, 0.13, 0.15, Math.round(length / (space ? 2.5 : 5.8)), band)
     ribbon((w + 0.95) * s, (w + 1.08) * s, 0.15, 0.03, 1, light)
     ribbon((w + 1.08) * s, (w + 1.08) * s, 0.03, -1.2, 1, trim)
-    if (edge === 'snow') ribbon((w + 1.05) * s, (w + 17) * s, -0.035, -0.5, 1, foundation)
+    if (edge === 'snow') {
+      // Carry the powder all the way out to a visible, rounded snowbank.
+      const bank = w + snowWidth
+      const height = -snowWidth * 0.029
+      ribbon((w + 1.05) * s, bank * s, -0.03, height, 1, foundation)
+      ribbon(bank * s, (bank + 1.2) * s, height, 0.45, 1, foundation)
+      ribbon((bank + 1.2) * s, (bank + 2.4) * s, 0.45, 0.61, 1, foundation)
+      ribbon((bank + 2.4) * s, (bank + 11) * s, 0.61, -0.75, 1, foundation)
+    }
     if (edge === 'rail') {
       ribbon((w + 0.75) * s, (w + 0.75) * s, 0.66, 0.98, 1, trim)
       ribbon((w + 0.75) * s, (w + 0.75) * s, 0.98, 1.075, 1, light)
@@ -282,7 +291,7 @@ export function buildRoad(scene: Scene, b: Shapes, track: TrackId) {
     const bend = sampleTrack(track, i / 64).bend
     if (Math.abs(bend) < 0.77 || space || i < 3) continue
     const s = Math.sign(bend)
-    const p = sampleTrack(track, i / 64, -s * (w + 1.55))
+    const p = sampleTrack(track, i / 64, -s * (w + (edge === 'snow' ? snowWidth : 0) + 1.55))
     b.at(p.x, p.y, p.z, -p.angle + s * 0.72, 1, () => {
       b.box('#3d3457', 0, 1.45, 0, 0.18, 2.9, 0.18)
       b.add('soft', '#342550', 0, 2.4, 0, 3.6, 1.65, 0.21)

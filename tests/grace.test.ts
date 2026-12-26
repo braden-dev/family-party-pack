@@ -13,7 +13,11 @@ describe('six-second connection grace', () => {
     p.connect(spectator, false)
     expect(p.r.grace).toEqual({ p4: p.r.phaseStartedAt + 6000 })
     p.next()
-    expect(deadline(p.r)).toBe(Math.min(p.r.phaseEndsAt ?? Infinity, p.r.phaseStartedAt + 6000))
+    const wake = game === 'wheel' ? p.r.phaseStartedAt + 900 : (p.r.phaseEndsAt ?? Infinity)
+    expect(deadline(p.r)).toBe(Math.min(wake, p.r.phaseStartedAt + 6000))
+    if (game === 'wheel') expect(p.get(game).seats.flatMap((s) => s.members)).toContain('p4')
+    if (game === 'taboo' || game === 'feud') expect(p.get(game).teams?.p4).toBeTruthy()
+    if (game === 'trivia') expect(p.get(game).needed).toBe(4)
     if (game === 'sketch' || game === 'stocking') expect(p.get(game).needed).toBe(4)
     if (game === 'sketch') expect(p.get('sketch', 'p4').prompt).toBeDefined()
     if (game === 'stocking') expect(p.get('stocking').runners.p4).toBeDefined()
@@ -30,7 +34,7 @@ describe('six-second connection grace', () => {
     }
     p.connect('p4', true)
     expect(p.r.grace).toEqual({})
-    expect(deadline(p.r)).toBe(p.r.phaseEndsAt ?? Infinity)
+    expect(deadline(p.r)).toBe(game === 'wheel' ? wake : (p.r.phaseEndsAt ?? Infinity))
   })
 
   it('does not erase a queued hot seat on either a brief or long absence', () => {

@@ -1,7 +1,7 @@
 import type { Snapshot } from '../../shared/protocol'
 import { synth } from './synth'
 
-export function soundtrack({ phase, selected, game }: Snapshot) {
+export function soundtrack({ phase, selected, game, round }: Snapshot) {
   if (phase === 'lobby') return '/audio/lobby.mp3'
   if (selected === 'choir' && phase === 'song') return null
   if (selected === 'sketch')
@@ -10,6 +10,9 @@ export function soundtrack({ phase, selected, game }: Snapshot) {
     return game?.id === 'stocking' && game.warnings.length >= 2 && phase !== 'awards'
       ? '/audio/sneaky.mp3'
       : '/audio/action.mp3'
+  if (selected === 'taboo' || (selected === 'trivia' && round === 8 && phase !== 'awards'))
+    return '/audio/sneaky.mp3'
+  if (selected === 'feud' || selected === 'wheel' || selected === 'trivia') return '/audio/action.mp3'
   if (selected === 'grinch' || selected === 'sleigh') return '/audio/sneaky.mp3'
   if (game?.id === 'kart' && (phase === 'countdown' || phase === 'racing'))
     return '/audio/kart/' + game.track + '.mp3'

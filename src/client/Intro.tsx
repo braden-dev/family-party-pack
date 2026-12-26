@@ -36,6 +36,26 @@ export function Intro() {
   const host = tv || me?.id === state.host
   const ready = !!me && state.ready.includes(me.id)
   const group = playing(state)
+  const steps =
+    state.selected === 'feud' && group.length < 4
+      ? [
+          'Buzz in for the most popular answer.',
+          'Take turns. Two misses and you’re out for the round.',
+          'Round 4 pays double. Highest score wins.',
+        ]
+      : state.selected === 'taboo' && group.length < 4
+        ? group.length === 2
+          ? [
+              'Take turns giving clues for 60 seconds.',
+              'Avoid the five forbidden words.',
+              'Get 15 words together in four turns.',
+            ]
+          : [
+              'Take turns giving clues, guessing and buzzing.',
+              'Avoid the five forbidden words or get buzzed.',
+              'Giver and guesser score together. Most points wins.',
+            ]
+        : guide.steps
   useEffect(() => {
     if (!tv) return
     const key = (event: KeyboardEvent) => {
@@ -71,7 +91,7 @@ export function Intro() {
             </span>
           ))}
         <div>
-          {guide.summary.map((line) => (
+          {steps.map((line) => (
             <p key={line}>{line}</p>
           ))}
         </div>
@@ -86,13 +106,7 @@ export function Intro() {
             {ready ? <Check /> : '👍'} I'm Ready!
           </button>
         )}
-        <small>
-          {host
-            ? 'Start when everyone understands.'
-            : ready
-              ? 'Waiting for the host. Tap again to undo.'
-              : 'The host starts the game.'}
-        </small>
+        {!host && <small>{ready ? 'Ready! Tap again to undo.' : 'The host starts the game.'}</small>}
       </main>
     )
   return (
@@ -100,7 +114,7 @@ export function Intro() {
       <h1>How to play</h1>
       {sketch && <ModePicker />}
       <div className="steps">
-        {guide.steps.map((step, i) => (
+        {steps.map((step, i) => (
           <div className="step-card" key={step}>
             <b>{i + 1}</b>
             <Prop symbol={guide.icons[i]} />
@@ -108,7 +122,6 @@ export function Intro() {
           </div>
         ))}
       </div>
-      <p className="stakes">{guide.stakes}</p>
       <div className="ready-crew" aria-label="Ready check">
         {group.map((p) => (
           <span className={state.ready.includes(p.id) ? 'checked' : ''} key={p.id}>

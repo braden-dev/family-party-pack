@@ -1,3 +1,7 @@
+import { Trivia } from './classics/Trivia'
+import { Taboo } from './classics/Taboo'
+import { Wheel } from './classics/Wheel'
+import { Feud } from './classics/Feud'
 import { Grinch } from './grinch/Grinch'
 import { Sleigh } from './sleigh/Sleigh'
 import { Choir } from './choir/Choir'
@@ -14,5 +18,9 @@ export function GameScreen({ camera = 0 }: { camera?: number }) {
   if (state.game?.id === 'sleigh') return <Sleigh game={state.game} />
   if (state.game?.id === 'grinch') return <Grinch game={state.game} />
   if (state.game?.id === 'kart') return <Kart game={state.game} camera={camera} />
+  if (state.game?.id === 'feud') return <Feud game={state.game} />
+  if (state.game?.id === 'wheel') return <Wheel game={state.game} />
+  if (state.game?.id === 'taboo') return <Taboo game={state.game} />
+  if (state.game?.id === 'trivia') return <Trivia game={state.game} />
   return null
 }

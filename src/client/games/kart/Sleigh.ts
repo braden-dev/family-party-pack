@@ -241,20 +241,23 @@ export class Sleigh {
     const p = sampleTrack(track, d.travel, d.lane)
     const spin = Math.max(0, d.spinUntil - now) / 1080
     const rescue = Math.max(0, d.rescueUntil - now) / rescueTime
-    const drift = Math.sign(d.drift)
+    const drift = !!d.drift || Math.abs(d.slip) > 0.095
     if (!this.lastDrift && drift) this.hop = 1
     this.hop = Math.max(0, this.hop - dt * 3.8)
-    this.lastDrift = !!drift
+    this.lastDrift = drift
     const hop = Math.sin(pi * this.hop) * 0.31
-    this.root.position.set(
-      p.x,
-      p.y + hop + Math.sin(pi * rescue) * 3.45 + Math.sin(pi * spin) * 0.6,
-      p.z,
-    )
-    const yaw = d.steer * 0.213 + drift * 0.241 + spin * pi * 4
-    this.root.rotation.set(p.slope, -p.angle - yaw, p.bank, 'YXZ')
-    this.shell.rotation.z = -d.steer * 0.098 - drift * 0.09 + spin * 0.27
-    this.shell.position.y = 0.018 * Math.sin(now * 0.024)
+    const impact = Math.max(0, d.wallUntil - now) / 260
+    this.root.position.set(d.x, d.y + hop + Math.sin(pi * spin) * 0.6, d.z)
+    const yaw = d.yaw + spin * pi * 4
+    const c = Math.cos(yaw - p.angle),
+      s = Math.sin(yaw - p.angle)
+    const pitch = p.slope * c + p.bank * s
+    const roll = p.bank * c - p.slope * s
+    this.root.rotation.set(pitch - Math.sin(pi * rescue) * 0.45, -yaw, roll, 'YXZ')
+    this.shell.rotation.z =
+      -d.steer * 0.098 - d.slip * 0.36 + spin * 0.27 + Math.sign(d.lane) * impact * 0.16
+    this.shell.position.y =
+      d.stallUntil > now ? 0.046 * Math.sin(now * 0.08) : 0.018 * Math.sin(now * 0.024)
     this.wheelAngle -= (d.speed * dt) / 0.453
     for (const wheel of this.wheels) wheel.rotation.x = this.wheelAngle
     this.shadow.position.y = 0.061 - hop

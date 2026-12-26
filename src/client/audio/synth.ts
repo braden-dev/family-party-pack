@@ -1,6 +1,14 @@
 import type { Instrument } from '../../shared/games/choir'
 
 export type Effect =
+  | 'ding'
+  | 'strike'
+  | 'buzzIn'
+  | 'letter'
+  | 'bankrupt'
+  | 'tabooHorn'
+  | 'countdown'
+  | 'answer'
   | 'join'
   | 'tick'
   | 'start'
@@ -167,10 +175,53 @@ class Synth {
     this.voice(root * Math.SQRT2, 0.46, 0.25, 'square', 0.018, root * 0.82, 1250)
     this.voice(root * 0.99, 0.35, 0.23, 'triangle', 0.035, root * 0.49)
   }
+  wheelTick(speed: number) {
+    this.noise(0.037, 0.17, 3800 + speed * 900)
+    this.voice(655 + speed * 620, 0.064, 0.24, 'triangle', 0, 340 + speed * 410)
+  }
   effect(name: Effect) {
     const cascade = (tones: number[], spacing = 0.095) =>
       tones.forEach((f, i) => this.bell(f, 0.57, i * spacing))
     switch (name) {
+      case 'ding':
+        this.bell(1130, 0.95)
+        this.voice(2690, 0.27, 0.16, 'sine')
+        break
+      case 'strike':
+        for (const hz of [98, 103]) {
+          this.voice(hz, 0.88, 0.39, 'sawtooth', 0, hz * 0.91, 780)
+          this.voice(hz, 0.63, 0.28, 'square', 0.14, hz * 0.91, 660)
+        }
+        break
+      case 'buzzIn':
+        this.voice(400, 0.24, 0.35, 'triangle', 0, 1060)
+        this.noise(0.09, 0.16, 2000)
+        break
+      case 'letter':
+        this.noise(0.08, 0.2, 2300)
+        this.voice(1260, 0.26, 0.16, 'triangle', 0.025, 1580)
+        break
+      case 'bankrupt':
+        this.voice(567, 1.4, 0.39, 'sawtooth', 0, 55, 950)
+        this.voice(560, 1.32, 0.24, 'triangle', 0.08, 47)
+        this.noise(0.33, 0.46, 570, 0.58)
+        break
+      case 'tabooHorn':
+        for (const hz of [217, 224]) {
+          this.voice(hz, 0.7, 0.5, 'sawtooth', 0, hz * 0.8, 1120)
+          this.voice(hz, 0.51, 0.32, 'sawtooth', 0.18, hz * 0.6, 780)
+        }
+        this.noise(0.12, 0.28, 1450)
+        break
+      case 'countdown':
+        this.voice(795, 0.16, 0.27, 'triangle', 0, 760)
+        this.noise(0.08, 0.13, 3300)
+        break
+      case 'answer':
+        this.noise(0.15, 0.18, 1800)
+        this.voice(585, 0.41, 0.33, 'triangle', 0, 1170)
+        this.bell(1170, 0.81, 0.11)
+        break
       case 'pop':
         this.voice(475, 0.12, 0.18, 'sine', 0, 830)
         break

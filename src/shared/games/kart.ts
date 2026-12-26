@@ -257,8 +257,7 @@ function bake(track: TrackId) {
     distances.push(distances[i - 1] + Math.hypot(x - prev[0], z - prev[1], y - prev[2]))
   }
   const length = distances[resolution]
-  // Re-sample at equal arc lengths so the same throttle moves the same distance
-  // on a tight corner and on a long straight. Both Worker and renderer use this LUT.
+  // Equal arc lengths let the Worker, road mesh and checkpoint gates share one LUT.
   let j = 1
   const path = Array.from({ length: resolution }, (_, i) => {
     const d = (i * length) / resolution
@@ -279,7 +278,25 @@ function bake(track: TrackId) {
       bend,
     }
   })
-  return { length, samples }
+  // Bound short runs of segments for exact nearest-point queries. Include both
+  // endpoints, especially the segment that closes the circuit at the start line.
+  const blocks = []
+  for (let start = 0; start < resolution; start += 32) {
+    const end = start + 32
+    let x0 = Infinity,
+      z0 = Infinity,
+      x1 = -Infinity,
+      z1 = -Infinity
+    for (let i = start; i <= end; i++) {
+      const p = samples[i % resolution]
+      x0 = Math.min(x0, p.x)
+      x1 = Math.max(x1, p.x)
+      z0 = Math.min(z0, p.z)
+      z1 = Math.max(z1, p.z)
+    }
+    blocks.push({ start, end, x0, x1, z0, z1 })
+  }
+  return { length, samples, blocks }
 }
 const cache = new Map<TrackId, ReturnType<typeof bake>>()
 export function course(track: TrackId) {
@@ -306,6 +323,60 @@ export function sampleTrack(track: TrackId, travel: number, lane = 0): TrackPoin
   }
 }
 
+export type Surface = 'road' | 'offroad' | 'wall' | 'void'
+// Metres of usable powder beyond the painted edge, up to the outer snowbank.
+export const snowWidth = 14
+export function edgeLimit(track: TrackId) {
+  const { edge, halfWidth } = tracks[track]
+  return halfWidth + (edge === 'snow' ? snowWidth : edge === 'void' ? 0.55 : -0.35)
+}
+export function isWrongWay(speed: number, yaw: number, tangent: number) {
+  return Math.abs(speed) > 0.8 && Math.sign(speed) * Math.cos(yaw - tangent) < -0.35
+}
+export function projectTrack(track: TrackId, x: number, z: number, near = 0) {
+  const { samples, blocks } = course(track)
+  const seed = samples[Math.floor(wrap(near) * resolution) % resolution]
+  let best = (seed.x - x) ** 2 + (seed.z - z) ** 2
+  let u = Math.floor(wrap(near) * resolution)
+  for (const block of blocks) {
+    const dx = Math.max(block.x0 - x, x - block.x1, 0)
+    const dz = Math.max(block.z0 - z, z - block.z1, 0)
+    if (dx * dx + dz * dz > best) continue
+    for (let i = block.start; i < block.end; i++) {
+      const a = samples[i],
+        b = samples[(i + 1) % resolution]
+      const vx = b.x - a.x,
+        vz = b.z - a.z
+      const rx = x - a.x,
+        rz = z - a.z
+      const t = clamp((rx * vx + rz * vz) / (vx * vx + vz * vz), 0, 1)
+      const distance = (rx - vx * t) ** 2 + (rz - vz * t) ** 2
+      if (distance < best) {
+        u = i + t
+        best = distance
+      }
+    }
+  }
+  const progress = wrap(u / resolution)
+  const center = sampleTrack(track, progress)
+  const side = (x - center.x) * Math.cos(center.angle) + (z - center.z) * Math.sin(center.angle)
+  const lane = Math.sign(side) * Math.sqrt(best)
+  const { halfWidth, edge } = tracks[track]
+  const outside = Math.abs(lane) - halfWidth
+  const surface: Surface =
+    edge === 'snow'
+      ? outside > 0
+        ? 'offroad'
+        : 'road'
+      : Math.abs(lane) <= edgeLimit(track)
+        ? 'road'
+        : edge === 'rail'
+          ? 'wall'
+          : 'void'
+  const y = center.y + center.bank * lane - (surface === 'offroad' ? outside * 0.029 : 0)
+  return { progress, lane, center, y, surface }
+}
+
 export const colors = ['#ff435e', '#19c9ff', '#ffb426', '#18d795', '#bb7bff', '#ff77bf']
 export const cupPoints = [15, 12, 10, 8, 6, 4]
 export const items = ['snowball', 'cane', 'cocoa', 'star', 'fruitcake'] as const
@@ -320,6 +391,18 @@ export const itemNames: Record<Item, string> = {
 export type Racer = { id: string; name: string; avatar: number; color: string; bot: boolean }
 export type Result = Racer & { points: number; gained: number; place: number; races: number }
 export type Driver = {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  slip: number
+  reboundX: number
+  reboundZ: number
+  surface: Surface
+  wrongWay: boolean
+  wallUntil: number
+  stallUntil: number
+  checkpoint: number
   travel: number
   lane: number
   speed: number
@@ -333,7 +416,7 @@ export type Driver = {
   item: Item | null
   readyAt: number
 }
-export type Controls = { steer: number; drift: boolean; brake: boolean; assist: boolean }
+export type Controls = { steer: number; gas: boolean; drift: boolean; brake: boolean; assist: boolean }
 export type Projectile = {
   kind: 'snowball' | 'cane' | 'fruitcake'
   owner: string
@@ -344,7 +427,8 @@ export type Projectile = {
 }
 export const projectileSpeed = (kind: Projectile['kind'], track: TrackId) =>
   kind === 'fruitcake' ? 0 : cruise(track) * (kind === 'cane' ? 2.24 : 2)
-// Each tuple uses the immutable grid order. Reconstruct XYZ on the shared spline.
+// Each tuple uses the immutable grid order. Keep the original timing and
+// standings fields in place, then carry the actual pose for remote cameras.
 export type WireDriver = [
   travel: number,
   lane: number,
@@ -358,6 +442,15 @@ export type WireDriver = [
   finishedAt: number,
   item: Item | null,
   readyAt: number,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  slip: number,
+  checkpoint: number,
+  surface: Surface,
+  wallUntil: number,
+  stallUntil: number,
 ]
 export type KartFrame = {
   type: 'kartFrame'
@@ -398,6 +491,15 @@ export function packDriver(d: Driver): WireDriver {
     d.finishedAt,
     d.item,
     d.readyAt,
+    roundTo(d.x, 1000),
+    roundTo(d.y, 1000),
+    roundTo(d.z, 1000),
+    roundTo(d.yaw, 10000),
+    roundTo(d.slip, 1000),
+    d.checkpoint,
+    d.surface,
+    d.wallUntil,
+    d.stallUntil,
   ]
 }
 export function unpackDriver(pose: WireDriver): Driver {
@@ -414,8 +516,29 @@ export function unpackDriver(pose: WireDriver): Driver {
     finishedAt,
     item,
     readyAt,
+    x,
+    y,
+    z,
+    yaw,
+    slip,
+    checkpoint,
+    surface,
+    wallUntil,
+    stallUntil,
   ] = pose
   return {
+    x,
+    y,
+    z,
+    yaw,
+    slip,
+    checkpoint,
+    surface,
+    wallUntil,
+    stallUntil,
+    reboundX: 0,
+    reboundZ: 0,
+    wrongWay: false,
     travel,
     lane,
     speed,
@@ -431,9 +554,24 @@ export function unpackDriver(pose: WireDriver): Driver {
   }
 }
 export function gridDriver(track: TrackId, position: number): Driver {
+  const travel = -(3.5 + Math.floor(position / 2) * 4.3) / course(track).length
+  const lane = position % 2 ? 2.05 : -2.05
+  const { x, y, z } = sampleTrack(track, travel, lane)
   return {
-    travel: -(3.5 + Math.floor(position / 2) * 4.3) / course(track).length,
-    lane: position % 2 ? 2.05 : -2.05,
+    x,
+    y,
+    z,
+    yaw: 0,
+    slip: 0,
+    reboundX: 0,
+    reboundZ: 0,
+    surface: 'road',
+    wallUntil: 0,
+    stallUntil: 0,
+    wrongWay: false,
+    checkpoint: 0,
+    travel,
+    lane,
     speed: 0,
     drift: 0,
     steer: 0,
@@ -483,7 +621,7 @@ export function gotPad(track: TrackId, before: number, d: Driver) {
       Math.abs(d.lane - p.lane * tracks[track].halfWidth) < padHalfWidth + 0.55,
   )
 }
-export const driftRate = (steer: number) => clamp(Math.abs(steer) / 0.35, 0.12, 1)
+export const driftRate = (steer: number) => clamp((Math.abs(steer) - 0.045) / 0.235, 0, 1)
 export const driftLevel = (drift: number) =>
   Math.abs(drift) >= 2.2 ? 3 : Math.abs(drift) >= 1.4 ? 2 : Math.abs(drift) >= 0.7 ? 1 : 0
 export const turboTime = (drift: number) => [0, 740, 1260, 1930][driftLevel(drift)]
@@ -491,9 +629,72 @@ export const steerCurve = (axis: number) =>
   Math.abs(axis) <= 0.08 ? 0 : Math.sign(axis) * Math.min(1, Math.abs(axis)) ** 1.35
 export const cruise = (track: TrackId) => course(track).length / 33.6
 export const rescueTime = 1200
+export const rocketTime = 1450
+export const gatesPerLap = 8
 
-// The player steers relative to the road tangent. Momentum carries a slide out
-// of a bend, with extra slip on ice. Assist counters it before reaching the edge.
+// Travel is signed and unwrapped around the previous observation. A backwards
+// crossing subtracts distance. Only successive forward gates earn a new lap.
+export const unwrapTravel = (before: number, progress: number) =>
+  progress + Math.round(before - progress)
+export const driverLap = (d: Driver, laps: number) => lapOf(d.checkpoint / gatesPerLap, laps)
+export function advance(d: Driver, travel: number, laps: number, now: number) {
+  const next = (d.checkpoint + 1) / gatesPerLap
+  if (d.travel < next && travel >= next) d.checkpoint++
+  d.travel = travel
+  if (d.checkpoint === laps * gatesPerLap) {
+    d.travel = laps
+    d.finishedAt = now
+  }
+}
+
+export function launch(d: Driver, track: TrackId, now: number, heldMs: number) {
+  if (heldMs > 2000) d.stallUntil = now + 720
+  else if (heldMs > 0) {
+    d.boostUntil = now + rocketTime
+    d.speed = cruise(track) * 0.96
+  }
+}
+
+// Radians per second at full lock. Reverse turns around the rear axle.
+export function turnRate(speed: number, drift: boolean) {
+  return clamp(speed / (drift ? 10.6 : 15.5), -2.55, 2.55)
+}
+
+function smartSteer(d: Driver, track: TrackId, steer: number, speed: number, rate: number) {
+  if (!rate) return 0
+  const lead = 10 + Math.abs(d.speed) * 0.25
+  const aim = sampleTrack(
+    track,
+    d.travel + lead / course(track).length,
+    steer * tracks[track].halfWidth * 0.42,
+  )
+  const dx = aim.x - d.x,
+    dz = aim.z - d.z
+  const error = angleDelta(Math.atan2(dx, -dz) - d.yaw + d.slip)
+  const curvature =
+    (2 * Math.sin(clamp(error, -Math.PI / 2, Math.PI / 2))) / Math.max(3, Math.hypot(dx, dz))
+  return clamp((curvature * speed) / rate, -1, 1)
+}
+
+// Fall clear of the outer lip, then lift above the deck before crossing it.
+function rescue(d: Driver, track: TrackId, now: number) {
+  const t = clamp(1 - (d.rescueUntil - now) / rescueTime, 0, 1)
+  const fall = Math.min(1, t / 0.42)
+  const lift = clamp((t - 0.42) / 0.26, 0, 1)
+  const land = clamp((t - 0.68) / 0.32, 0, 1)
+  const smooth = land * land * (3 - 2 * land)
+  d.lane = Math.sign(d.lane) * (tracks[track].halfWidth + 0.6 + fall * 2.3) * (1 - smooth)
+  const p = sampleTrack(track, d.travel, d.lane)
+  d.x = p.x
+  d.z = p.z
+  d.y = p.y - 8 * fall * fall + 10.5 * lift - 2.5 * smooth
+  if (lift > 0) d.yaw = angleDelta(d.yaw + angleDelta(p.angle - d.yaw) * lift)
+  if (t >= 1) {
+    d.rescueUntil = 0
+    d.surface = 'road'
+  }
+}
+
 export function drive(
   d: Driver,
   input: Controls,
@@ -502,116 +703,163 @@ export function drive(
   dt: number,
   pace = 1,
 ) {
-  if (d.finishedAt) return
-  const { track, laps } = settings,
-    { halfWidth: w, edge } = tracks[track]
-  if (d.rescueUntil > now) {
-    d.lane *= Math.exp(-dt * 4)
-    d.speed = d.drift = d.steer = 0
+  if (d.finishedAt || d.stallUntil > now) return
+  const { track, laps } = settings
+  if (d.rescueUntil) {
+    rescue(d, track, now)
     return
   }
-  const ice = track === 'frostbite',
-    spin = d.spinUntil > now
-  const bend = sampleTrack(track, d.travel).bend
-  const target = spin ? 0 : clamp(input.steer, -1, 1)
-  d.steer = lerp(d.steer, target, 1 - Math.exp(-dt * (ice ? 4.8 : 10)))
-  const oldDrift = d.drift
-  if (input.drift && !spin && d.speed > 5 && (oldDrift || Math.abs(d.steer) > 0.14))
-    d.drift =
-      Math.sign(oldDrift || d.steer) *
-      Math.min(9, Math.abs(oldDrift) + (d.boostUntil > now ? 0 : dt * driftRate(d.steer)))
-  else {
-    if (!spin && oldDrift && turboTime(oldDrift))
-      d.boostUntil = Math.max(d.boostUntil, now + turboTime(oldDrift))
+  const { halfWidth: w, edge } = tracks[track]
+  const ice = track === 'frostbite'
+  const spin = d.spinUntil > now
+  const stick = clamp(input.steer, -1, 1)
+  const sliding = input.drift && !spin && !input.brake && d.speed > 5
+  const assist = input.assist && d.speed >= 0 && !input.brake
+  // Keep steering responsive against a snowbank, even at a crawl.
+  const pullingOut = d.surface === 'offroad' && !input.brake && (assist || input.gas || input.drift)
+  const turningSpeed = pullingOut ? Math.max(d.speed, 12) : d.speed
+  const rate = turnRate(turningSpeed, sliding || assist)
+  const target = spin ? 0 : assist ? smartSteer(d, track, stick, turningSpeed, rate) : stick
+  d.steer = target ? lerp(d.steer, target, 1 - Math.exp(-dt * (ice ? 10 : 16))) : 0
+  const turning = sliding && Math.abs(stick) > 0.045 && Math.abs(d.steer) > 0.045
+  if (!sliding) {
+    if (!spin && !input.brake && !input.drift && turboTime(d.drift))
+      d.boostUntil = Math.max(d.boostUntil, now + turboTime(d.drift))
     d.drift = 0
+  } else if (turning && d.boostUntil <= now && d.shieldUntil <= now) {
+    d.drift = Math.sign(d.steer) * Math.min(9, Math.abs(d.drift) + dt * driftRate(d.steer))
   }
-  const snow = edge === 'snow' && Math.abs(d.lane) > w
+
   const boosted = d.boostUntil > now || d.shieldUntil > now
-  // On the outside of a bend the runners scrub sideways. Steering into
-  // the bend preserves momentum. Assist softens the slide at a small speed cost.
-  const inside = (d.lane * Math.sign(bend)) / w
-  const outside = clamp(0.3 - inside, 0, 1) * Math.abs(bend)
-  const scrub = 1 - outside * (input.assist ? 0.12 : 0.67)
-  const speed =
-    cruise(track) *
-    pace *
-    (input.assist ? 0.94 : 1) *
-    scrub *
-    (snow ? 0.51 : 1) *
-    (spin
-      ? 0.17
-      : input.brake
-        ? 0.22
-        : d.boostUntil > now
-          ? 1.48
-          : d.shieldUntil > now
-            ? 1.21
-            : d.drift
-              ? 0.95
-              : 1)
-  d.speed = lerp(d.speed, speed, 1 - Math.exp(-dt * (spin || input.brake || boosted ? 5.4 : 1.62)))
-  const ratio = d.speed / cruise(track)
-  const push = bend * ratio * (ice ? 6.3 : 4.25)
-  const recenter = Math.sign(d.lane) * Math.max(0, Math.abs(d.lane) - 1.76)
-  let slide = d.steer * (d.drift ? 8.8 : 10.6) - push - recenter * (ice ? 0.31 : 0.53) - d.lane * 0.06
-  if (d.drift) slide += Math.sign(d.drift) * (ice ? 2.5 : 1.45)
-  if (input.assist) {
-    const edgePull = clamp((Math.abs(d.lane) / w - 0.48) * 2.6, 0, 1)
-    slide = lerp(slide, -d.lane * 1.8, edgePull) + push * 0.55 * (1 - edgePull)
-  }
-  d.lane += slide * Math.min(ratio * 1.6, 1.12) * dt
-  if (edge === 'void' && !input.assist && Math.abs(d.lane) > w + 0.4) {
-    d.rescueUntil = now + rescueTime
-    d.speed = d.drift = d.steer = 0
+  const gas = input.gas || input.drift || input.assist || boosted
+  const top = cruise(track) * pace * (input.assist ? 0.92 : 1)
+  const snow = d.surface === 'offroad' && !boosted
+  const maximum = top * (snow ? 0.45 : d.boostUntil > now ? 1.48 : d.shieldUntil > now ? 1.21 : 1)
+  const desired = spin ? 0 : input.brake ? -top * 0.34 : gas ? maximum : 0
+  const braking = input.brake && d.speed > 0
+  const accel =
+    spin || braking || (snow && d.speed > maximum)
+      ? 2.25
+      : !gas && !input.brake
+        ? 0.49
+        : boosted
+          ? 2.85
+          : d.speed < 0 && gas
+            ? 1.65
+            : 0.96
+  const change = top * accel * dt
+  d.speed += clamp(desired - d.speed, -change, change)
+
+  // The chassis rotates from the wheel input alone. During a slide the tyres
+  // keep travelling at a slip angle to that heading, even as the driver unwinds.
+  if (d.steer && rate) d.yaw = angleDelta(d.yaw + d.steer * rate * dt)
+  const slip = turning
+    ? Math.sign(d.steer) * (0.125 + Math.abs(d.steer) * 0.235)
+    : ice
+      ? d.steer * 0.075
+      : 0
+  d.slip = lerp(d.slip, slip, 1 - Math.exp(-dt * (ice ? 5.2 : 9)))
+  const direction = d.yaw - d.slip
+  const vx = Math.sin(direction) * d.speed + d.reboundX
+  const vz = -Math.cos(direction) * d.speed + d.reboundZ
+  if (!d.speed && Math.abs(vx) + Math.abs(vz) < 0.001) {
+    d.wrongWay = false
+    d.reboundX = d.reboundZ = 0
     return
   }
-  const limit = input.assist ? w - 0.85 : edge === 'rail' ? w - 0.9 : w + 3.6
-  if (Math.abs(d.lane) > limit) {
-    d.lane = clamp(d.lane, -limit, limit)
-    if (edge === 'rail' && !input.assist) d.speed *= Math.exp(-dt * 1.4)
+  d.x += vx * dt
+  d.z += vz * dt
+  d.reboundX *= Math.exp(-dt * 7)
+  d.reboundZ *= Math.exp(-dt * 7)
+  const p = projectTrack(track, d.x, d.z, d.travel)
+  const before = d.travel
+  const travel = unwrapTravel(before, p.progress)
+  const side = Math.sign(p.lane)
+  const limit = input.assist && edge !== 'snow' ? w - 0.85 : edgeLimit(track)
+  d.lane = p.lane
+  d.y = p.y
+  d.surface = p.surface
+  if (input.assist && edge !== 'snow' && Math.abs(p.lane) > limit) {
+    // Last-resort guard for a child who toggles Assist at the edge mid-turn.
+    d.lane = side * limit
+    d.yaw = p.center.angle - side * 0.24
+    d.slip = 0
+    d.surface = 'road'
+  } else if (p.surface === 'void') {
+    d.rescueUntil = now + rescueTime
+    d.speed = d.drift = d.steer = d.slip = d.reboundX = d.reboundZ = 0
+    d.boostUntil = 0
+    d.wrongWay = false
+    rescue(d, track, now)
+    return
+  } else if (Math.abs(p.lane) > limit) {
+    // Reflect the outward velocity, never rotate the nose to follow a barrier.
+    const nx = Math.cos(p.center.angle) * side,
+      nz = Math.sin(p.center.angle) * side
+    const impact = Math.max(0, vx * nx + vz * nz)
+    const wall = edge === 'rail'
+    d.lane = side * (limit - 0.025)
+    if (impact > 0) {
+      if (wall && impact > 1.5) d.wallUntil = now + 260
+      d.speed *= wall ? 0.43 : 0.25
+      d.reboundX = -nx * impact * (wall ? 1.08 : 0.64)
+      d.reboundZ = -nz * impact * (wall ? 1.08 : 0.64)
+      d.drift = 0
+    }
   }
-  const previous = d.travel
-  const corner = clamp((d.lane * bend) / 43, -0.13, 0.13)
-  d.travel += (dt * d.speed * (1 + corner - Math.abs(d.steer) * 0.045)) / course(track).length
-  if (gotPad(track, previous, d)) d.boostUntil = Math.max(d.boostUntil, now + 1060)
-  if (d.travel >= laps) {
-    d.travel = laps
-    d.finishedAt = now
+  if (d.lane !== p.lane) {
+    const corrected = sampleTrack(track, travel, d.lane)
+    d.x = corrected.x
+    d.z = corrected.z
+    d.y = corrected.y - Math.max(0, Math.abs(d.lane) - w) * 0.029
   }
+  d.wrongWay = !input.brake && isWrongWay(d.speed, d.yaw, p.center.angle)
+  advance(d, travel, laps, now)
+  if (gotPad(track, before, d)) d.boostUntil = Math.max(d.boostUntil, now + 1060)
 }
 
-// Soft bumper contact along the road normal. Both human and bot pilots
-// resolve their own half of a bump. Never push an assisted kart over the edge.
+// Soft contact in world space. The idle grid stays put even when a rival passes.
 export function avoidTraffic(d: Driver, index: number, pack: Driver[], track: TrackId, dt: number) {
-  const length = course(track).length
+  if (Math.abs(d.speed) < 0.5 || d.finishedAt || d.rescueUntil) return
   const { halfWidth, edge } = tracks[track]
-  const limit = edge === 'snow' ? halfWidth + 3.6 : halfWidth - 0.85
   for (const [i, other] of pack.entries()) {
-    if (i === index || other.finishedAt) continue
-    const gap = Math.abs(wrap(other.travel - d.travel + 0.5) - 0.5) * length
-    if (gap > 4) continue
-    const lateral = d.lane - other.lane
-    if (Math.abs(lateral) > 3.35) continue
+    if (i === index || other.finishedAt || other.rescueUntil) continue
+    const dx = d.x - other.x,
+      dz = d.z - other.z
+    if (dx * dx + dz * dz > 28) continue
+    const { angle, bank } = sampleTrack(track, d.travel)
+    const nx = Math.cos(angle),
+      nz = Math.sin(angle)
+    const gap = Math.abs(dx * nz - dz * nx)
+    const lateral = dx * nx + dz * nz
+    if (gap > 4 || Math.abs(lateral) > 3.35) continue
     const direction = Math.sign(lateral) || (i > index ? -1 : 1)
-    const push = direction * (3.35 - Math.abs(lateral)) * clamp(4 - gap, 0, 1) * Math.min(0.5, dt * 7)
-    d.lane = clamp(d.lane + push, -limit, limit)
+    let push = direction * (3.35 - Math.abs(lateral)) * clamp(4 - gap, 0, 1) * Math.min(0.5, dt * 7)
+    const limit = edge === 'snow' ? halfWidth + snowWidth : halfWidth - 0.85
+    if (Math.abs(d.lane) > limit) continue
+    push = clamp(d.lane + push, -limit, limit) - d.lane
+    d.lane += push
+    d.x += nx * push
+    d.z += nz * push
+    d.y += bank * push
   }
 }
 
-export function poseFor(track: TrackId, laps: number, d: Driver) {
-  const { x, y, z, angle } = sampleTrack(track, d.travel, d.lane)
-  const lap = lapOf(d.travel, laps)
+export function poseFor(_track: TrackId, laps: number, d: Driver) {
+  const lap = driverLap(d, laps)
   return {
     type: 'kartPose' as const,
-    x: roundTo(x),
-    y: roundTo(y),
-    z: roundTo(z),
-    angle: roundTo(angle + d.steer * 0.28, 1000),
-    speed: roundTo(d.speed),
+    x: roundTo(d.x, 1000),
+    y: roundTo(d.y, 1000),
+    z: roundTo(d.z, 1000),
+    angle: roundTo(angleDelta(d.yaw), 10000),
+    // The established command carries magnitude. The Worker recovers direction
+    // from displacement along the chassis, including when reversing on the grid.
+    speed: roundTo(Math.abs(d.speed)),
     drift: roundTo(d.drift),
     lap,
-    progress: roundTo(d.travel - lap + 1, 1e7),
+    progress: roundTo(clamp(d.travel - lap + 1, -0.03, 1), 1e7),
     finishedAt: d.finishedAt || null,
-    rescue: d.rescueUntil > 0 && d.speed === 0,
+    rescue: d.surface === 'void',
   }
 }

@@ -115,6 +115,10 @@ function PhoneEnd() {
           sleigh: 'Wrong, But Confident',
           grinch: 'Suspicious For No Reason',
           kart: 'Took the Scenic Route',
+          feud: 'In Good Company',
+          wheel: 'On a Roll',
+          taboo: 'Watch Your Words',
+          trivia: 'Full of Surprises',
         }[state.selected]
   return (
     <main className="phone-finale rise">
@@ -122,7 +126,11 @@ function PhoneEnd() {
       <Prop symbol={ban ? '💫' : '🏆'} />
       <p className="kicker">{badge}</p>
       <h1>
-        {me?.isSpectator ? 'Great cheering!' : `${me?.score} ${me?.score === 1 ? 'point' : 'points'}!`}
+        {me?.isSpectator
+          ? 'Great cheering!'
+          : state.selected === 'wheel'
+            ? '$' + me!.score.toLocaleString('en-US')
+            : `${me?.score} ${me?.score === 1 ? 'point' : 'points'}!`}
       </h1>
       <h3>{games[state.selected].title}</h3>
       {award && <p>{ribbon(award.title)[1]}</p>}

@@ -18,7 +18,8 @@
     "test:family": "node scripts/family.mjs",
     "test:recovery": "node scripts/recovery.mjs",
     "test:kart": "node scripts/kart.mjs",
-    "test:kart-load": "node scripts/kart-load.mjs"
+    "test:kart-load": "node scripts/kart-load.mjs",
+    "test:classics": "node scripts/classics.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^6.0.0",

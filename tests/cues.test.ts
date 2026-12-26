@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
-import { phaseCue, revealCue } from '../src/client/audio/cues'
+import { soundtrack } from '../src/client/audio/bgm'
+import { feudBoards } from '../src/worker/decks/feud.deck'
+import { gameShowCue, phaseCue, revealCue } from '../src/client/audio/cues'
 import { party } from './party'
 
 it('lets the trap land before a bust and saves the sad trombone for the ban', () => {
@@ -59,4 +61,76 @@ it('groans only when nobody predicted the real answer', () => {
   expect(phaseCue(p.snapshot())).toBe('groan')
   g.choices[guest] = 0
   expect(phaseCue(p.snapshot())).toBe('reveal')
+})
+
+it('plays one Feud cue per buzz, flip and strike, including repeated answers from the same player', () => {
+  const p = party(4)
+  p.start('feud')
+  const g = p.state('feud')
+  expect(soundtrack(p.snapshot())).toBe('/audio/action.mp3')
+  const cueSince = (before: ReturnType<typeof p.snapshot>) => gameShowCue(p.snapshot(), before)
+  let before = structuredClone(p.snapshot())
+  p.ok({ type: 'buzz' }, g.duel[0], p.r.phaseStartedAt + 2500)
+  expect(cueSince(before)).toBe('buzzIn')
+  before = structuredClone(p.snapshot())
+  p.ok({ type: 'feudGuess', text: feudBoards[g.board].answers[0].label }, g.active)
+  expect(cueSince(before)).toBe('ding')
+  p.next()
+  for (let i = 0; i < 3; i++) {
+    before = structuredClone(p.snapshot())
+    p.ok({ type: 'feudGuess', text: 'zzzx' }, g.active)
+    expect(cueSince(before)).toBe('strike')
+    expect(cueSince(p.snapshot())).toBeUndefined()
+  }
+})
+it('plays only one horn for a Taboo card even with simultaneous judges and extra snapshots', () => {
+  const p = party(6)
+  p.start('taboo')
+  const g = p.state('taboo')
+  expect(soundtrack(p.snapshot())).toBe('/audio/sneaky.mp3')
+  p.ok({ type: 'tabooGo' }, g.giver)
+  const judges = p.ids.filter((id) => p.get('taboo', id).role === 'buzzer')
+  const seq = g.seq
+  const calls = judges.map((id) => {
+    const before = structuredClone(p.snapshot())
+    p.ok({ type: 'tabooJudge', result: 'buzz', seq }, id, g.shownAt + 900)
+    return gameShowCue(p.snapshot(), before)
+  })
+  expect(calls).toEqual(['tabooHorn', undefined, undefined])
+})
+it('sounds the Wheel letter tick, Bankrupt and speed-up bell once each', () => {
+  const p = party(3)
+  p.start('wheel')
+  const g = p.state('wheel')
+  expect(soundtrack(p.snapshot())).toBe('/audio/action.mp3')
+  let before = structuredClone(p.snapshot())
+  g.exposed++
+  expect(gameShowCue(p.snapshot(), before)).toBe('letter')
+  p.next()
+  p.next()
+  p.ok({ type: 'spin' }, g.active)
+  g.spin!.wedge = 14
+  before = structuredClone(p.snapshot())
+  p.tick()
+  expect(gameShowCue(p.snapshot(), before)).toBe('bankrupt')
+  expect(gameShowCue(p.snapshot(), p.snapshot())).toBeUndefined()
+  do {
+    before = structuredClone(p.snapshot())
+    p.tick()
+  } while (!g.speedUp)
+  expect(gameShowCue(p.snapshot(), before)).toBe('ding')
+})
+it('switches to sneaky music for the wager and keeps each trivia reveal to one cue', () => {
+  const p = party(1)
+  p.start('trivia')
+  while (p.r.phase !== 'awards') {
+    const before = structuredClone(p.snapshot())
+    p.tick()
+    const current = p.snapshot()
+    const final = current.round === 8 && current.phase !== 'awards'
+    expect(soundtrack(current)).toBe(final ? '/audio/sneaky.mp3' : '/audio/action.mp3')
+    if (current.phase === 'answer') expect(gameShowCue(current, before)).toBe('answer')
+    if (current.phase === 'wager') expect(gameShowCue(current, before)).toBe('warning')
+    expect(gameShowCue(current, current)).toBeUndefined()
+  }
 })

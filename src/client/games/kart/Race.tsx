@@ -4,8 +4,7 @@ import { clamp } from '../../../shared/catalog'
 import {
   course,
   itemNames,
-  lapOf,
-  sampleTrack,
+  driverLap,
   type KartItem,
   type KartView,
   type TrackId,
@@ -49,7 +48,7 @@ function MapHUD({ game, session }: { game: KartView; session: Session }) {
   const { project, path } = useMemo(() => trackMap(game.track), [game.track])
   // Cars can be only a metre apart at the start. Fan overlapping dots out
   // around their true locations so the whole pack stays readable.
-  const dots = session.drivers.map((d) => project(sampleTrack(game.track, d.travel, d.lane * 2)))
+  const dots = session.drivers.map(project)
   for (let pass = 0; pass < 6; pass++) {
     for (const [i, a] of dots.entries())
       for (let j = 0; j < i; j++) {
@@ -119,13 +118,7 @@ function Standings({ session, game }: { session: Session; game: KartView }) {
               {game.assists.includes(id) && <small className="k-assisted">Assist</small>}
             </b>
             <span>
-              {d.finishedAt ? (
-                <Flag />
-              ) : away ? (
-                'Away'
-              ) : (
-                'L' + lapOf(d.travel, game.laps) + '/' + game.laps
-              )}
+              {d.finishedAt ? <Flag /> : away ? 'Away' : 'L' + driverLap(d, game.laps) + '/' + game.laps}
             </span>
           </li>
         )
@@ -276,8 +269,8 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
   useKeyboard(session)
   useEffect(() => {
     session.update(game.frame, !connected)
-    session.ready(state.phase === 'racing', connected)
-  }, [session, game.frame, state.phase, connected])
+    session.ready(state.phase === 'racing', connected && state.pausedAt === undefined)
+  }, [session, game.frame, state.phase, state.pausedAt, connected])
   useBurst((event) => {
     if ((event.type !== 'kartFrame' && event.type !== 'kartItem') || event.turn !== state.turn) return
     if (event.type === 'kartFrame') session.update(event)
@@ -310,7 +303,7 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
     if (driver.finishedAt) {
       log.finish = true
       post(racer.name + ' wins the human race! Someone hide the phone.', 4000)
-    } else if (!log.finalLap && driver.travel >= game.laps - 1) {
+    } else if (!log.finalLap && driverLap(driver, game.laps) === game.laps) {
       log.finalLap = true
       post('FINAL LAP! Friendship is suspended.', 3700)
     } else if (
@@ -338,7 +331,7 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
               <small>/ {game.grid.length}</small>
             </div>
             <div className="k-lap">
-              <Flag /> <span>Lap</span> {lapOf(d.travel, game.laps)} / {game.laps}
+              <Flag /> <span>Lap</span> {driverLap(d, game.laps)} / {game.laps}
             </div>
             <MapHUD game={game} session={session} />
             <Assist session={session} />

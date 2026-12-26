@@ -73,12 +73,13 @@ export function raceEffects(scene: Scene, palette: Palette, track: TrackId) {
   )
   const pool: Record<Projectile['kind'], Object3D[]> = { snowball: [], cane: [], fruitcake: [] }
   const sparks = new InstancedMesh(palette.geometry.rock, palette.finish.bright, 6 * 18)
+  const smoke = new InstancedMesh(palette.geometry.bead, palette.finish.glass, 6 * 10)
   const glow = new InstancedMesh(palette.geometry.plane, palette.finish.glow, 12)
   const marks = new InstancedMesh(palette.geometry.cube, palette.finish.shade, 650)
-  sparks.frustumCulled = marks.frustumCulled = glow.frustumCulled = false
+  sparks.frustumCulled = marks.frustumCulled = glow.frustumCulled = smoke.frustumCulled = false
   marks.count = 0
   const root = new Group()
-  root.add(sparks, marks, glow)
+  root.add(sparks, marks, glow, smoke)
   scene.add(root)
   let nextMark = 0
   const last = Array.from({ length: 12 }, () => new Vector3())
@@ -87,6 +88,9 @@ export function raceEffects(scene: Scene, palette: Palette, track: TrackId) {
     forward = new Vector3(0, 0, 1)
   const t = new Object3D(),
     colors = sparkTints.map((color) => new Color(color))
+  const powder = [new Color('#ffffff'), new Color('#b5eaff')]
+  const fire = [new Color('#fff8ad'), new Color('#ff8923')]
+  const ash = new Color('#8992aa')
   const length = course(track).length
   return (drivers: Driver[], shots: Projectile[], now: number) => {
     const time = now * 0.001
@@ -119,21 +123,45 @@ export function raceEffects(scene: Scene, palette: Palette, track: TrackId) {
       box.rotation.set(0.05, -p.angle + time * 1.66 + i * 0.13, 0.07 * Math.sin(time * 4))
     })
     let n = 0,
+      clouds = 0,
       lit = 0
     for (const [i, d] of drivers.entries()) {
-      if (!d.drift || d.finishedAt) {
+      const sliding = d.drift && Math.abs(d.slip) > 0.045 && !d.finishedAt
+      const snow = d.surface === 'offroad' && Math.abs(d.speed) > 1
+      const wall = d.wallUntil > now
+      const stall = d.stallUntil > now
+      if (!sliding) {
         last[i * 2].set(0, 0, 0)
         last[i * 2 + 1].set(0, 0, 0)
-        continue
+        if (!snow && !wall && !stall) continue
       }
-      const level = driftLevel(d.drift)
-      const back = d.travel - 1.08 / length
+      const level = sliding && d.boostUntil <= now && d.shieldUntil <= now ? driftLevel(d.drift) : 0
+      const road = sampleTrack(track, d.travel)
+      const s = Math.sin(d.yaw),
+        c = Math.cos(d.yaw)
+      const relative = d.yaw - road.angle
+      const pitch = road.slope * Math.cos(relative) + road.bank * Math.sin(relative)
+      const bank = road.bank * Math.cos(relative) - road.slope * Math.sin(relative)
       for (const side of [-1, 1]) {
-        const p = sampleTrack(track, back, d.lane + side * 0.98)
+        const x = d.x - s * 1.08 + side * c * 0.98
+        const z = d.z + c * 1.08 + side * s * 0.98
+        const y = d.y - pitch * 1.08 + bank * side * 0.98
+        if (stall) {
+          for (let j = 0; j < 5; j++) {
+            const u = wrap(time * 1.8 + j / 5)
+            t.position.set(x - s * (0.7 + u), y + 0.4 + 1.4 * u, z + c * (0.7 + u))
+            t.scale.setScalar(0.24 + 0.16 * Math.sin(u * pi))
+            t.updateMatrix()
+            smoke.setMatrixAt(clouds, t.matrix)
+            smoke.setColorAt(clouds++, ash)
+          }
+          continue
+        }
         const prev = last[i * 2 + (side === 1 ? 1 : 0)]
-        next.set(p.x, p.y + 0.065, p.z)
+        next.set(x, y + 0.065, z)
         const distance = delta.subVectors(next, prev).length()
-        if (!prev.lengthSq() || distance > 3.6) prev.copy(next)
+        if (!sliding) prev.set(0, 0, 0)
+        else if (!prev.lengthSq() || distance > 3.6) prev.copy(next)
         else if (distance > 0.48) {
           t.position.lerpVectors(prev, next, 0.5)
           t.scale.set(0.265, 0.013, distance + 0.018)
@@ -148,7 +176,7 @@ export function raceEffects(scene: Scene, palette: Palette, track: TrackId) {
         if (level) {
           t.position.copy(next)
           t.position.y += 0.21
-          t.rotation.set(-0.52, -p.angle, 0, 'YXZ')
+          t.rotation.set(-0.52, -d.yaw, 0, 'YXZ')
           t.scale.setScalar(1.15 + level * 0.22 + Math.sin(time * 34) * 0.16)
           t.updateMatrix()
           glow.setMatrixAt(lit, t.matrix)
@@ -156,20 +184,27 @@ export function raceEffects(scene: Scene, palette: Palette, track: TrackId) {
         }
         for (let j = 0; j < 9; j++) {
           const u = wrap(time * (3 + (j % 3)) + j * 0.39)
-          const x = side * u * (0.4 + (j % 4) * 0.24)
+          const spread = side * u * (0.4 + (j % 4) * 0.24)
+          const trail = u * (snow ? 3.2 : 2) * Math.sign(d.speed || 1)
+          const flake = snow && (!level || j % 2 === 0)
           t.position.set(
-            p.x + Math.cos(p.angle) * x - Math.sin(p.angle) * u * 2,
-            p.y + 0.17 + u * (1 - (j % 3) * 0.18),
-            p.z + Math.sin(p.angle) * x + Math.cos(p.angle) * u * 2,
+            x + c * spread - s * trail,
+            y + 0.17 + (flake ? 3 * u * (1 - u) : u * (1 - (j % 3) * 0.18)),
+            z + s * spread + c * trail,
           )
-          t.rotation.set(1.25, -p.angle, -side * u, 'YXZ')
-          const size = (1 - u) * (level ? 0.155 : 0.094)
-          t.scale.set(size * 0.66, size * (level ? 2.8 : 1.97), size * 0.78)
+          t.rotation.set(1.25, -d.yaw, -side * u, 'YXZ')
+          const size = (1 - u) * (flake ? 0.25 : level || wall ? 0.155 : 0.094)
+          t.scale.set(size * 0.78, size * (flake ? 1.12 : level || wall ? 2.8 : 1.97), size * 0.86)
           t.updateMatrix()
           sparks.setMatrixAt(n, t.matrix)
-          sparks.setColorAt(n++, colors[j % 4 ? level : 0])
+          sparks.setColorAt(n++, wall ? fire[j % 2] : flake ? powder[j % 2] : colors[j % 4 ? level : 0])
         }
       }
+    }
+    smoke.count = clouds
+    if (clouds) {
+      smoke.instanceMatrix.needsUpdate = true
+      smoke.instanceColor!.needsUpdate = true
     }
     glow.count = lit
     if (lit) {
