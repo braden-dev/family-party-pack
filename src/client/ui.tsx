@@ -52,7 +52,7 @@ export function Dialog({
   children,
 }: {
   title: string
-  onClose: () => void
+  onClose?: () => void
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -69,18 +69,20 @@ export function Dialog({
       aria-labelledby={label}
       onCancel={(e) => {
         e.preventDefault()
-        onClose()
+        onClose?.()
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget) onClose?.()
       }}
     >
       <section>
         <div className="dialog-title">
           <h2 id={label}>{title}</h2>
-          <button className="soft-btn" onClick={onClose} aria-label="Close">
-            <X />
-          </button>
+          {onClose && (
+            <button className="soft-btn" onClick={onClose} aria-label="Close">
+              <X />
+            </button>
+          )}
         </div>
         {children}
       </section>
@@ -407,11 +409,15 @@ export function ScoreStrip({ limit = 8 }: { limit?: number }) {
 }
 export function Crew({ players }: { players: Player[] }) {
   const { state, send } = useRoom()
-  const [chosen, choose] = useState<Player>()
+  const [chosenId, choose] = useState<string>()
+  const [removing, setRemoving] = useState(false)
+  const chosen = players.find((p) => p.id === chosenId)
+  const leading = Math.max(0, ...players.map((p) => p.stars))
   return (
     <div className="crew">
       <div className="crew-label">
         <h3>Party crew</h3>
+        {leading > 0 && <span className="night-key">★ Party stars</span>}
         <span>{playing(state).length} playing</span>
       </div>
       <div className="crew-list">
@@ -420,12 +426,20 @@ export function Crew({ players }: { players: Player[] }) {
           <button
             key={p.id}
             className={p.connected ? '' : 'absent'}
-            disabled={!p.connected}
-            title={p.name + ' · Choose host remote'}
+            title={p.name + ' · ' + p.stars + ' party stars · Manage player'}
             style={{ '--phase': -i * 0.49 + 's' } as CSSProperties}
-            onClick={() => choose(p)}
+            onClick={() => {
+              setRemoving(false)
+              choose(p.id)
+            }}
           >
             <Character index={p.avatar} />
+            <strong
+              className={`night-stars ${leading && p.stars === leading ? 'night-leader' : ''}`}
+              aria-label={`${p.stars} party stars`}
+            >
+              ★ {p.stars}
+            </strong>
             <span>
               {state.host === p.id && <Crown size={16} fill="currentColor" />}
               <b>{p.name}</b>
@@ -435,21 +449,62 @@ export function Crew({ players }: { players: Player[] }) {
         ))}
       </div>
       {chosen && (
-        <Dialog title="Host remote" onClose={() => choose(undefined)}>
-          <p>
-            {state.host === chosen.id
-              ? `${chosen.name} already has the remote.`
-              : `Let ${chosen.name} run the games from their phone?`}
-          </p>
-          <button
-            className="gold-btn"
-            onClick={() => {
-              send({ type: 'promote', id: chosen.id })
-              choose(undefined)
-            }}
-          >
-            {state.host === chosen.id ? 'Done' : 'Give remote'}
-          </button>
+        <Dialog title={removing ? 'Remove player?' : chosen.name} onClose={() => choose(undefined)}>
+          {removing ? (
+            <>
+              <p>
+                Remove {chosen.name} and their {chosen.stars} party stars from this room?
+              </p>
+              <div className="confirm-actions">
+                <button className="gold-btn" onClick={() => setRemoving(false)}>
+                  Keep player
+                </button>
+                <button
+                  className="white-btn"
+                  onClick={() => {
+                    send({ type: 'remove', id: chosen.id })
+                    choose(undefined)
+                  }}
+                >
+                  Remove player
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="gold">
+                {chosen.stars === leading && leading > 0 ? 'Night Champion · ' : ''}★ {chosen.stars}{' '}
+                party stars
+              </p>
+              <p>
+                Podium places earn 3, 2 and 1 stars. Each ribbon adds one. Santa draws lots for ties
+                outside Kart.
+              </p>
+              <p>
+                {!chosen.connected
+                  ? 'This phone is offline.'
+                  : state.host === chosen.id
+                    ? 'This player has the host remote.'
+                    : `Let ${chosen.name} run the games from their phone?`}
+              </p>
+              <div className="confirm-actions">
+                {chosen.connected && state.host !== chosen.id && (
+                  <button
+                    className="gold-btn"
+                    onClick={() => {
+                      send({ type: 'promote', id: chosen.id })
+                      choose(undefined)
+                    }}
+                  >
+                    Give remote
+                  </button>
+                )}
+                <button className="soft-btn" onClick={() => setRemoving(true)}>
+                  Remove player
+                </button>
+              </div>
+            </>
+          )}
         </Dialog>
       )}
     </div>

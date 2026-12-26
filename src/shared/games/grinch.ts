@@ -63,24 +63,24 @@ export const boards = [
     ],
   },
   {
-    theme: 'Winter Places',
+    theme: 'Heard at Christmas Dinner',
     cards: [
-      'Ice rink',
-      'Log cabin',
-      'Ski lodge',
-      'North Pole',
-      'Frozen lake',
-      'Toy workshop',
-      'Tree farm',
-      'Snow fort',
-      'Penguin colony',
-      'Christmas market',
-      'Ice hotel',
-      'Reindeer barn',
-      'Mountain peak',
-      'Train station',
-      'Chimney',
-      'Sledding hill',
+      'Who made this?',
+      'Is it done yet?',
+      'Pass the gravy',
+      'I’m not crying',
+      'Where’s the tape?',
+      'It’s fine!',
+      'One more photo!',
+      'We said no gifts',
+      'I kept the receipt',
+      'Who ate it?',
+      'Are you seeing anyone?',
+      'Is something burning?',
+      'Put the phone away',
+      'I’m so full',
+      'Is there dessert?',
+      'Don’t touch that!',
     ],
   },
   {
@@ -105,23 +105,23 @@ export const boards = [
     ],
   },
   {
-    theme: 'Stocking Stuffers',
+    theme: 'Worst Gifts Ever',
     cards: [
-      'Yo-yo',
-      'Socks',
-      'Chocolate coins',
-      'Tangerine',
-      'Lip balm',
-      'Bouncy ball',
-      'Kazoo',
-      'Bubble gum',
-      'Silly putty',
-      'Toy car',
-      'Stickers',
-      'Puzzle cube',
-      'Flashlight',
-      'Crayons',
-      'Tiny dinosaur',
+      'Bathroom scale',
+      'One sock',
+      'Used candle',
+      'Gym membership',
+      'Live goose',
+      'Vacuum cleaner',
+      'Expired coupon',
+      'Self-help book',
+      'Itchy sweater',
+      'Broken toaster',
+      'Bag of ice',
+      'Someone else’s mug',
+      'Half a puzzle',
+      'Kid’s drum set',
+      'Nose hair trimmer',
       'Lump of coal',
     ],
   },
@@ -133,7 +133,7 @@ export type GrinchView = {
   roster: string[]
   spoken: boolean
   speaker?: string
-  card?: { role: 'grinch' } | { role: 'nice'; word: string }
+  card?: { role: 'grinch'; partner?: string } | { role: 'nice'; word: string }
   myClue?: string
   myVote?: string
   ready: number
@@ -141,6 +141,7 @@ export type GrinchView = {
   clues?: Record<string, string>
   votes?: Record<string, string>
   accused?: string
+  tied?: boolean
   caught?: boolean
   result?: Outcome
   culprits?: string[]

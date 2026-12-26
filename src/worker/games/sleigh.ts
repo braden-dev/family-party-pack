@@ -25,7 +25,7 @@ export type SleighState = {
   choices: Record<string, number>
   santa: boolean
   bonus: number
-  stats: Record<string, { hits: number; surprises: number; followers: number }>
+  stats: Record<string, { guesses: number; hits: number; surprises: number; followers: number }>
 }
 export function begin(r: Room, now: number, previous?: SleighState) {
   const roster = present(r)
@@ -68,7 +68,7 @@ export function view(r: Room, g: SleighState, id?: string): SleighView {
   }
 }
 function stats(g: SleighState, id: string) {
-  return (g.stats[id] ??= { hits: 0, surprises: 0, followers: 0 })
+  return (g.stats[id] ??= { guesses: 0, hits: 0, surprises: 0, followers: 0 })
 }
 export function next(r: Room, g: SleighState, now: number) {
   if (r.phase === 'pick') {
@@ -78,17 +78,22 @@ export function next(r: Room, g: SleighState, now: number) {
       g.santa = true
       g.choices[g.hotSeat] = Math.floor(Math.random() * 4)
     }
-    let hits = 0
+    let hits = 0,
+      guessers = 0
     for (const [id, guess] of Object.entries(g.choices)) {
-      if (id === g.hotSeat || guess !== g.choices[g.hotSeat]) continue
+      if (id === g.hotSeat) continue
+      stats(g, id).guesses++
+      guessers++
+      if (guess !== g.choices[g.hotSeat]) continue
       points(r, id, 100)
       stats(g, id).hits++
       hits++
     }
     if (!g.santa) {
-      g.bonus = hits ? Math.min(200, hits * 50) : 100
+      const twist = !hits && guessers >= 3
+      g.bonus = hits ? (g.roster.length === 2 ? 100 : Math.min(200, hits * 50)) : twist ? 50 : 0
       points(r, g.hotSeat, g.bonus)
-      if (!hits) stats(g, g.hotSeat).surprises++
+      if (twist) stats(g, g.hotSeat).surprises++
       stats(g, g.hotSeat).followers += hits
     }
     phase(r, 'truth', now, 8)
@@ -96,10 +101,12 @@ export function next(r: Room, g: SleighState, now: number) {
     r.round++
     begin(r, now, g)
   } else {
+    const strangers = Object.keys(g.stats).filter((id) => g.stats[id].guesses && !g.stats[id].hits)
     finish(r, now, [
       best(g.stats, 'Mind Reader', (s) => s.hits, 'correct'),
       best(g.stats, 'Plot Twist!', (s) => s.surprises, 'surprises'),
       best(g.stats, 'Open Book', (s) => s.followers, 'good guesses'),
+      strangers.length ? { title: 'New Here?', value: '0 matches', tied: strangers } : undefined,
     ])
   }
 }

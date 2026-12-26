@@ -150,9 +150,9 @@ try {
       type: 'clue',
       text: [
         'Unbelievably sparkly',
-        'Silver moon',
+        'Moonlit meadow',
         'Really warm',
-        'A little bumpy',
+        'Pretty bumpy',
         'Silly',
         'Old fashioned',
         'Surprisingly noisy',
@@ -202,6 +202,17 @@ try {
   assert.equal(guest.state.rounds, 8)
   await shot('sleigh', ['.stage-cards'])
   await shelf()
+  const bluffs = [
+    'Frozen peas escaping from the freezer',
+    'Puppy inventing an indoor waterfall',
+    'Grandpa trapped at a puppet recital',
+    'Hamster flying a rented helicopter',
+    'Elephant arguing with a traffic light',
+    'An emergency meeting about lasagna',
+    'Parrot giving terrible legal advice',
+    'The family reunion moved to Mars',
+    'Birthday candles launching into orbit',
+  ]
   await start('sketch', 'draw')
   await shot('sketch', ['.art-studio'])
   assert.equal(guest.state.game.prompt, undefined)
@@ -211,7 +222,7 @@ try {
   await skip()
   await until(() => guest.state.phase === 'bluff')
   for (const [i, g] of remotes.filter((g) => g !== guest).entries())
-    g.send({ type: 'bluff', text: 'Penguin number ' + i + ' loves gingerbread' })
+    g.send({ type: 'bluff', text: bluffs[i] })
   await until(() => guest.state.phase === 'vote')
   await shot('vote', ['.sketch-choices'])
   assert.equal(guest.state.game.options.length, 8)
@@ -220,15 +231,80 @@ try {
   await add(code, 'Rudolph Junior', 9, false)
   await add(code, 'Aunt Sugarplum', 11, false)
   await start('sketch', 'draw')
-  await phone.locator('.canvas-paper canvas').tap()
-  await click(phone, 'Done')
+  const artist = remotes.find((g) => g !== guest)
+  const truth = artist.state.game.prompt.title
+  const png = await phone.evaluate(() => {
+    // Draw a small guest submission that fits the same PNG budget as the pad.
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 128
+    const pen = canvas.getContext('2d')
+    const scale = canvas.width / 100
+    pen.scale(scale, scale)
+    pen.strokeStyle = '#233440'
+    pen.lineWidth = 3
+    for (const [x, y, radius] of [
+      [52, 66, 25],
+      [52, 27, 14],
+      [47, 25, 1],
+      [57, 25, 1],
+    ]) {
+      pen.beginPath()
+      pen.arc(x, y, radius, 0, Math.PI * 2)
+      pen.stroke()
+    }
+    pen.fillStyle = '#df3546'
+    pen.fillRect(30, 39, 44, 6)
+    pen.fillRect(60, 40, 7, 17)
+    return canvas.toDataURL()
+  })
+  artist.send({ type: 'drawing', png })
+  await until(() => guest.state.game.ready === 1)
   await skip()
   await until(() => guest.state.phase === 'bluff')
-  for (const [i, g] of remotes.filter((g) => g !== guest).entries())
-    g.send({ type: 'bluff', text: 'Grandma wrestling the Christmas turkey #' + (i + 1) })
+  assert.equal(guest.state.game.artist, artist.state.me)
+  await phone.setViewportSize({ width: 375, height: 553 })
+  await phone.locator('.bluff-form input').fill(bluffs[8])
+  await click(phone, 'Send bluff')
+  for (const [i, g] of remotes.filter((g) => g !== guest && g !== artist).entries())
+    g.send({ type: 'bluff', text: bluffs[i] })
   await until(() => guest.state.phase === 'vote')
   await shot('vote-10', ['.sketch-choices'])
   assert.equal(guest.state.game.options.length, 10)
+  await phone.locator('.sketch-choices button:enabled').first().waitFor()
+  await phone.screenshot({ path: out + '/compact-vote-10.png', fullPage: true })
+  const compact = await phone.locator('.sketch-choices button').evaluateAll((els) => ({
+    count: els.length,
+    columns: new Set(els.map((el) => Math.round(el.getBoundingClientRect().left))).size,
+    clipped: els.some(
+      (el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1,
+    ),
+    overflow: Math.max(0, document.documentElement.scrollHeight - innerHeight),
+  }))
+  assert.deepEqual(compact, { count: 9, columns: 2, clipped: false, overflow: 0 })
+  console.log('PASS compact 10-player vote on a 375×553 phone')
+  const real = guest.state.game.options.find((o) => o.title === truth)
+  await click(phone, truth)
+  for (const g of remotes.filter((g) => g !== guest && g !== artist))
+    g.send({ type: 'sketchVote', index: real.index })
+  await until(() => guest.state.phase === 'reveal')
+  assert.equal(guest.state.game.unpicked.length, 9)
+  const seen = new Set()
+  for (let page = 1; page <= 3; page++) {
+    await tv
+      .locator('.unpicked')
+      .getByText(page + ' / 3', { exact: true })
+      .waitFor()
+    const text = await tv.locator('.unpicked').textContent()
+    for (const joke of guest.state.game.unpicked) if (text.includes(joke.title)) seen.add(joke.title)
+    await shot('reveal-10-' + page, [
+      '.sketch-stage',
+      '.sketch-prompt',
+      '.reveal-title',
+      '.caught-players',
+    ])
+  }
+  assert.equal(seen.size, 9)
+  console.log('PASS all nine zero-vote bluffs appeared on TV with the real answer')
   await shelf()
   await start('stocking', 'pull')
   await until(() => guest.state.phase === 'decision')

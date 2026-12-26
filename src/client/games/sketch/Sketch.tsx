@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Heart } from 'lucide-react'
-import type { Picture, SketchView } from '../../../shared/games/sketch'
+import { cardSeconds, type Picture, type SketchView } from '../../../shared/games/sketch'
+import { drawingTips } from '../../../shared/quips'
 import { GameArt } from '../../art/Characters'
 import { synth } from '../../audio/synth'
 import { useBeforeDeadline, useClock, usePhaseDelay, useRoom } from '../../room'
@@ -18,6 +19,16 @@ function Pictures({ picture }: { picture: Picture }) {
     </span>
   )
 }
+function DrawingTip() {
+  const { state } = useRoom()
+  const elapsed = Math.max(0, useClock(500) - state.phaseStartedAt)
+  const index = Math.floor(elapsed / 8000) % drawingTips.length
+  return (
+    <p key={index} className="rise">
+      {drawingTips[index]}
+    </p>
+  )
+}
 function Draw({ game: g }: { game: SketchView }) {
   const { tv, send, images } = useRoom()
   if (tv)
@@ -26,7 +37,7 @@ function Draw({ game: g }: { game: SketchView }) {
         <GameArt game="sketch" />
         <p className="kicker">{g.mode === 'family' ? 'Family Picture' : 'Drawful Bluff'}</p>
         <h1>Draw your secret prompt!</h1>
-        <p>Keep it hidden. No letters or numbers!</p>
+        <DrawingTip />
         <div className="studio-progress">
           <i style={{ width: (100 * g.ready) / Math.max(g.needed, 1) + '%' }} />
         </div>
@@ -36,7 +47,7 @@ function Draw({ game: g }: { game: SketchView }) {
   if (!g.prompt)
     return (
       <Wait title="Watch the artists!" symbol="🎨">
-        Join the next gallery.
+        Join the guesses when the next drawing goes up.
       </Wait>
     )
   if (g.mine)
@@ -157,36 +168,64 @@ function Reveal({ game: g }: { game: SketchView }) {
   const { tv, state, me, send } = useRoom()
   const elapsed = useClock(100) - state.phaseStartedAt
   const reveals = g.reveals!
-  const step = Math.min(
-    reveals.length - 1,
-    Math.floor(Math.max(0, elapsed) / Math.min(2900, 7300 / Math.max(1, reveals.length - 1))),
-  )
+  const step = Math.min(reveals.length - 1, Math.floor(Math.max(0, elapsed) / (cardSeconds * 1000)))
   const { real, author, choice, voters } = reveals[step]
   const who = playerById(state, author)
+  const age = elapsed - step * cardSeconds * 1000
+  const stamped = real || age >= 900
+  const jokes = g.unpicked ?? []
+  // Even a unanimous vote can leave nine jokes. Give each batch the full width.
+  const pages = Math.max(1, Math.ceil(jokes.length / 3))
+  const page = Math.min(pages - 1, Math.floor(Math.max(0, age) / ((5000 + cardSeconds * 1000) / pages)))
   useEffect(() => {
-    if (tv) synth.effect(real ? 'reveal' : 'bonk')
-  }, [step, real, tv])
+    if (tv && stamped) synth.effect(real ? 'reveal' : 'bonk')
+  }, [step, real, stamped, tv])
   return (
     <>
       <div key={step} className={`reveal-title rise ${real ? 'real' : 'fake'}`}>
-        <p>
-          {real ? 'THE REAL PROMPT!' : 'FOOLED BY ' + (who?.name ?? 'Workshop Elf').toUpperCase() + '!'}
+        <p className={stamped ? 'liar-stamp' : ''}>
+          {real
+            ? 'THE REAL PROMPT!'
+            : !stamped
+              ? 'WHO WROTE THIS?'
+              : who
+                ? who.name.toUpperCase() + ' LIED TO YOUR FACE!'
+                : 'THE ELVES GOT YOU!'}
         </p>
         <Pictures picture={choice} />
         <h1>{choice.title}</h1>
         <div className="caught-players">
-          {voters.map((id) => (
-            <PlayerTag id={id} key={id} />
-          ))}
+          {(real || age >= 350) && voters.map((id) => <PlayerTag id={id} key={id} />)}
         </div>
         {real ? (
           voters.length ? (
             <h3>+100 each · Artist +{50 * voters.length}</h3>
           ) : (
-            <h3>Nobody guessed it!</h3>
+            <h3>Nobody got it. The artist would like a word.</h3>
           )
         ) : (
-          <h3>{who ? '+' + voters.length * 100 + ' for ' + who.name : 'The elves win this one!'}</h3>
+          stamped && (
+            <h3>
+              {who
+                ? '+' + voters.length * 100 + ' for ' + who.name
+                : 'You were outsmarted by an intern elf.'}
+            </h3>
+          )
+        )}
+        {real && jokes.length > 0 && (
+          <div className="unpicked" key={page}>
+            <b>Nobody fell for…</b>
+            {jokes.slice(page * 3, page * 3 + 3).map(({ title, author }) => (
+              <div key={author}>
+                “{title}” — <strong>{playerById(state, author)?.name}</strong>
+              </div>
+            ))}
+            {pages > 1 && (
+              <small>
+                {page + 1} / {pages}
+              </small>
+            )}
+          </div>
         )}
       </div>
       {tv ? (

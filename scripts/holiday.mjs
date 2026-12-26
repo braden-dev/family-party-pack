@@ -74,7 +74,7 @@ export async function sketchTour({ tv, phones, code, start, end, capture, click 
       const truth = prompts[artist]
       const subject = truth.split(' ')[0]
       const fakes = [
-        subject + ' caught stealing candy',
+        subject + ' accidentally adopting a walrus',
         subject + ' after too much eggnog',
         subject + ' on the naughty list',
       ]
@@ -88,7 +88,7 @@ export async function sketchTour({ tv, phones, code, start, end, capture, click 
           await input.fill(truth)
           await click(voters[0], 'Send bluff')
           await voters[0]
-            .getByText("Whoa, that's the REAL prompt! Write a sneaky fake!", { exact: true })
+            .getByText('Too close to another title! Try a different idea.', { exact: true })
             .waitFor()
           for (const p of [tv, ...voters.slice(1)])
             assert(!JSON.stringify(await latest(p)).includes(truth))
@@ -146,9 +146,15 @@ export async function sketchTour({ tv, phones, code, start, end, capture, click 
         if (!family) {
           assert.equal(revealed.game.reveals[0].voters.length, 1)
           await tv.locator('.reveal-title.fake').waitFor()
+          await tv.locator('.fake .liar-stamp').waitFor()
           await capture(tv, 'sketch-bluff-fooled-tv', 200)
         }
         await tv.locator('.reveal-title.real').waitFor()
+        if (!family) {
+          assert.equal(revealed.game.unpicked.length, 2)
+          for (const joke of revealed.game.unpicked)
+            assert((await tv.locator('.unpicked').textContent()).includes(joke.title))
+        }
         await capture(tv, 'sketch-' + mode + '-reveal-tv')
       }
       await click(tv, 'Next')
@@ -197,7 +203,8 @@ export async function stockingTour({ tv, phones, start, end, capture, click }) {
   await runner.locator('button.bank:enabled').tap()
   await Promise.all(greedy.map((p) => p.locator('button.stay:enabled').tap()))
   await phase(tv, 'pull')
-  const expected = first.game.runners.p1.roundStash + first.game.floor + 40
+  const stash = first.game.runners.p1.roundStash
+  const expected = stash + first.game.floor + Math.max(10, Math.round(stash * 0.25))
   assert.equal((await latest(tv)).players[0].score, expected)
   await tv.getByText(/Sneaky Exit!/).waitFor()
   await click(runner, 'Cheer 😱')
@@ -230,7 +237,13 @@ export async function stockingTour({ tv, phones, start, end, capture, click }) {
         assert(pulled.game.runners[id].lost > 0)
         assert.equal(pulled.game.runners[id].roundStash, 0)
       }
+      await Promise.all([
+        tv.locator('.loot-ticket.danger').getByText(/2nd/).waitFor(),
+        greedy[0].locator('.phone-pull').getByText(/2nd/).waitFor(),
+      ])
+      assert.equal(await tv.locator('.stock-stage.busted').count(), 0)
       await tv.locator('.stock-stage.busted').waitFor()
+      await greedy[0].locator('.stock-phone').getByText('BUSTED!!').waitFor()
       await capture(tv, 'stocking-bust-tv', 800)
       assert(
         await tv.evaluate(() => window.voices.some((v) => v.frequency === 117 && v.wave === 'sawtooth')),
@@ -255,7 +268,9 @@ export async function stockingTour({ tv, phones, start, end, capture, click }) {
     await click(tv, round === 5 ? 'Awards' : 'Next round')
   }
   await tv.locator('.awards').waitFor()
-  assert.equal(await tv.locator('.award-ribbons > div').count(), 4)
+  const awards = (await latest(tv)).awards
+  assert(awards.some((a) => a.title === 'Learned Nothing'))
+  assert.equal(await tv.locator('.award-ribbons > div').count(), awards.length)
   await capture(tv, 'stocking-awards-tv', 1200)
   await end('stocking')
 }
@@ -301,7 +316,7 @@ export async function choirTour({ tv, phones, start, end, skip, capture, click }
   await Promise.all([capture(tv, 'choir3-tv', 0), capture(owner(events[0]), 'choir3-phone', 0)])
   await tv.locator('.ring-grade[data-grade="MISS!"]').first().waitFor()
   await owner(events[0]).locator('.ring-grade[data-grade="MISS!"]').waitFor()
-  await tv.getByText('Santa is covering his ears!').waitFor()
+  await tv.locator('.cover-ears').waitFor()
   assert.equal(await tv.locator('.harmony-meter b').textContent(), '0%')
   await capture(tv, 'choir3-fail-tv', 170)
   // Leave every lane unattended for several notes. An auto-player must
@@ -330,7 +345,11 @@ export async function choirTour({ tv, phones, start, end, skip, capture, click }
   assert.equal(wrong.grade, 'CLANK!')
   assert.equal(wrong.points, 0)
   assert.equal(wrong.id, bad.event.player)
-  await bad.page.locator('.ring-grade[data-grade="CLANK!"]').waitFor()
+  await Promise.all([
+    bad.page.locator('.ring-grade[data-grade="CLANK!"]').waitFor(),
+    bad.page.locator('.ring-btn:disabled').nth(2).waitFor(),
+  ])
+  await bad.page.locator('.ring-btn:enabled').first().waitFor()
   const clank = await tv.evaluate((n) => window.voices.slice(n), baseline)
   assert(clank.some((v) => v.wave === 'sawtooth' && v.frequency === 179))
   assert(clank.some((v) => v.wave === 'square' && Math.abs(v.frequency - 179 * Math.SQRT2) < 0.01))
@@ -361,20 +380,31 @@ export async function choirTour({ tv, phones, start, end, skip, capture, click }
   await phase(tv, 'song')
   assert.equal((await latest(tv)).game.instrument, 'cats')
   await click(phones[3], 'Jingle')
+  await tv.waitForTimeout(270)
+  assert.equal(await tv.evaluate(() => window.rings.length), 2, 'off-beat jingles are silent')
+  await phones[3].locator('.single-shaker .on-beat').waitFor()
+  await click(phones[3], 'Jingle')
   await tv.waitForFunction(() => window.rings.at(-1)?.grade === 'JINGLE!')
   await capture(phones[3], 'choir3-shaker-phone')
   if (process.env.PARTY_DEADLINES === '1') {
     const count = await tv.evaluate(() => window.notesPlayed)
     await tv.waitForFunction(() => window.latest.phase === 'rating', null, { timeout: 58000 })
     assert.equal(
-      await tv.evaluate(() => window.notesPlayed),
+      await tv.evaluate(() => window.voicesAtSongEnd),
       count,
-      'no melody after an entire idle encore',
+      'no melody during an idle encore, before the rating sting',
     )
     assert.deepEqual((await latest(tv)).game.hits, [])
     console.log('PASS a complete unattended encore stayed silent after one shaker tap')
   } else await skip()
   await skip()
+  await tv.locator('.awards').waitFor()
+  await tv.getByText(/BANNED FROM THE NORTH POLE!/).waitFor()
+  assert.equal(await tv.locator('.confetti').count(), 0)
+  for (const phone of phones) assert.equal(await phone.locator('.confetti').count(), 0)
+  assert(
+    await tv.evaluate(() => window.voices.some((v) => v.frequency === 267 && v.wave === 'sawtooth')),
+  )
   await end('choir')
   console.log(
     'PASS synchronized 3-bell stage, silent misses, Harmony drop, sour tritone, pitched human hit, opt-in shaker and Cats encore',

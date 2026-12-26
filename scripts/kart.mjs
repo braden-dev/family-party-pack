@@ -351,10 +351,56 @@ try {
     assert.ok(rows.at(-1) < (await tv.locator('.start').boundingBox()).y)
   }
   await setup(tv, host)
+  assert.equal(await tv.evaluate(() => window.probe.state.phaseEndsAt), null)
+  await button(host, 'Kid Assist').tap()
+  await tv.waitForFunction(() => window.probe.state.game.assists.includes('p1'))
+  assert.equal(await button(guest, 'Kid Assist').getAttribute('aria-pressed'), 'false')
+  // Leave the second controller on family steering for real-time, multi-lap runs.
+  if (long) await button(guest, 'Kid Assist').tap()
+  await host.evaluate(() => {
+    window.permissionTaps = []
+    Object.defineProperty(DeviceOrientationEvent, 'requestPermission', {
+      configurable: true,
+      value: async () => {
+        window.permissionTaps.push(navigator.userActivation.isActive)
+        return 'granted'
+      },
+    })
+    window.motionSamples = setInterval(() => {
+      window.dispatchEvent(
+        new DeviceOrientationEvent('deviceorientation', { beta: 12, gamma: 0, alpha: 0 }),
+      )
+    }, 60)
+  })
+  await button(host, 'Tilt Steer').tap()
+  await host.getByText(/Tilt ready/).waitFor()
   await capture(tv, 'setup-tv', 460)
   await capture(host, 'setup-phone')
-  await host.setViewportSize({ width: 390, height: 844 })
-  await capture(host, 'setup-portrait', 140)
+  for (const [width, height, size] of [
+    [375, 553, 'compact'],
+    [667, 375, 'landscape'],
+    [320, 568, 'narrow'],
+    [390, 844, 'portrait'],
+  ]) {
+    await host.setViewportSize({ width, height })
+    await capture(host, 'setup-' + size, 140)
+    const covered = await host.evaluate(() => {
+      const hint = document.querySelector('.k-setup .k-hint')?.getBoundingClientRect()
+      if (!hint) return []
+      return [...document.querySelectorAll('button')]
+        .filter((b) => {
+          const box = b.getBoundingClientRect()
+          return (
+            box.left < hint.right &&
+            box.right > hint.left &&
+            box.top < hint.bottom &&
+            box.bottom > hint.top
+          )
+        })
+        .map((b) => b.textContent)
+    })
+    assert.deepEqual(covered, [], 'Tilt feedback must leave controls visible at ' + width + '×' + height)
+  }
   await host.setViewportSize({ width: 844, height: 390 })
   await click(host, 'Host Remote')
   const dialog = host.getByRole('dialog')
@@ -375,6 +421,19 @@ try {
   )
   await click(host, 'Start race')
   await phase(tv, 'countdown')
+  await tv.locator('.k-running [data-driver="Holly"] .k-assisted').waitFor()
+  await host.getByText(/Tilt centered/).waitFor()
+  assert.equal(await button(host, 'Kid Assist').getAttribute('aria-pressed'), 'true')
+  assert.equal(await button(host, 'Tilt Steer').getAttribute('aria-pressed'), 'true')
+  assert.deepEqual(await host.evaluate(() => window.permissionTaps), [true])
+  await button(host, 'Tilt Steer').tap()
+  await host.evaluate(() => {
+    clearInterval(window.motionSamples)
+    delete DeviceOrientationEvent.requestPermission
+  })
+  console.log(
+    'PASS host-paced setup, independent Kid Assist, TV grid badge and simulated iOS tilt handoff',
+  )
   // Check the audio clock directly. Software graphics can spend the entire
   // 600 ms ramp compiling shaders before the next animation frame arrives.
   await tv.waitForFunction(() => window.probe.ramps.some((d) => d.path === '/audio/kart/evergreen.mp3'))
@@ -399,6 +458,7 @@ try {
     await phase(tv, 'racing')
     assert.equal(await tv.evaluate(() => window.probe.state.game.track), id)
     const start = await tv.evaluate(() => window.probe.state.phaseStartedAt)
+    assert.equal(await tv.evaluate(() => window.probe.state.phaseEndsAt), start + 120000)
     if (late) await late.locator('.k-stick').waitFor()
     await audio(tv, '/audio/kart/' + id + '.mp3')
     await Promise.all(phones.map(hud))
@@ -428,7 +488,10 @@ try {
       await late.locator('.k-watch').waitFor()
       await raceView(late)
       assert.equal(await late.locator('.k-stick').count(), 0)
-      console.log('PASS mid-race spectator')
+      await late.locator('.k-cheers button').first().tap()
+      await tv.locator('.live-cheer').first().waitFor()
+      await capture(late, 'late-cheers')
+      console.log('PASS mid-race spectator and live cheer')
       const before = await tv.evaluate(() => window.probe.frame.poses[window.probe.guest][0])
       await guest.evaluate(() => window.probe.socket.close())
       await tv.waitForFunction(() => !window.probe.state.players[1].connected)
@@ -564,10 +627,14 @@ try {
       await tv.waitForFunction(() => window.probe.state.phase !== 'racing', null, { timeout: 125000 })
       const summary = await tv.evaluate(() => {
         const { phaseStartedAt: end, game } = window.probe.state
+        const finishes = game.frame.poses.map((p) => p[9])
+        const humans = finishes.filter((at, index) => at && !game.grid[index].bot)
         return {
           end,
-          finished: game.frame.poses.filter((p) => p[9] > 0).length,
-          humans: game.grid.filter((p, i) => !p.bot && game.frame.poses[i][9] > 0).length,
+          firstHuman: Math.min(...humans),
+          allFinishedAt: finishes.every(Boolean) ? Math.max(...finishes) : null,
+          finished: finishes.filter(Boolean).length,
+          humans: humans.length,
           laps: game.laps,
           points: game.standings
             .filter((p) => p.place)
@@ -577,7 +644,18 @@ try {
         }
       })
       assert.ok(summary.finished >= 3 && summary.humans >= 2, JSON.stringify(summary))
-      assert.ok(summary.end - start > 52000 && summary.end - start < 120000)
+      // Three laps can legitimately reach the two-minute cutoff. Check the earliest of
+      // all three closing conditions, including the server's 15s window for trailing racers.
+      const expectedEnd = Math.min(
+        start + 120000,
+        summary.firstHuman + 15000,
+        summary.allFinishedAt ?? Infinity,
+      )
+      const lag = summary.end - expectedEnd
+      assert.ok(
+        summary.end - start > 52000 && lag >= 0 && lag <= 250,
+        JSON.stringify({ start, expectedEnd, lag, ...summary }),
+      )
       assert.deepEqual(summary.points, [15, 12, 10, 8, 6, 4])
       assert.ok(summary.benched.every((gained) => gained === 0))
       console.log('PASS full race', id, Math.round((summary.end - start) / 1000) + 's', summary)
@@ -603,6 +681,9 @@ try {
     }
   }
   await capture(tv, 'awards-tv', 830)
+  const topHuman = await tv.evaluate(() => window.probe.state.game.standings.find((p) => !p.bot).name)
+  assert.equal(await tv.locator('.medal-0 b').textContent(), topHuman)
+  assert((await tv.locator('.k-ceremony h1').textContent()).includes(topHuman))
   await capture(host, 'awards-phone')
   await click(tv, 'Back to game shelf')
   await phase(host, 'lobby')

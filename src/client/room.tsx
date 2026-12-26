@@ -131,7 +131,8 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
   const listeners = useRef(new Set<(burst: Burst) => void>()).current
   const socket = useRef<WebSocket | null>(null)
   const offset = useRef(0)
-  const now = useCallback(() => Date.now() + offset.current, [])
+  const pausedAt = state?.pausedAt
+  const now = useCallback(() => pausedAt ?? Date.now() + offset.current, [pausedAt])
   const listen = useCallback(
     (fn: (burst: Burst) => void) => {
       listeners.add(fn)
@@ -143,11 +144,12 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
   )
   const send = useCallback(
     (command: Command) => {
+      if (pausedAt !== undefined) return
       const ws = socket.current
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ ...command, turn: state?.turn }))
       else setError('Reconnecting… try that again in a moment.')
     },
-    [state?.turn],
+    [state?.turn, pausedAt],
   )
   useEffect(() => {
     if (!error) return
@@ -286,8 +288,21 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
             setState((s) => (s ? applyBurst(s, data) : s))
         }
       }
-      ws.onclose = () => {
-        if (current === ws) reconnect()
+      ws.onclose = (event) => {
+        if (current !== ws) return
+        if (event.code === 4003) {
+          stopped = true
+          cleanup()
+          ram.delete(code)
+          try {
+            localStorage.removeItem(storageKey(code))
+            if (localStorage.getItem('north-pole-last') === code)
+              localStorage.removeItem('north-pole-last')
+          } catch {
+            /* private mode */
+          }
+          setFatal('The TV removed this seat. Join again to take a new seat.')
+        } else reconnect()
       }
       ws.onerror = () => ws.close()
     }
@@ -354,7 +369,7 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
 // through a phase should join the reveal in progress, not replay it.
 export function usePhaseDelay(delay: number) {
   const {
-    state: { phaseStartedAt, turn },
+    state: { phaseStartedAt, turn, pausedAt },
     now,
   } = useRoom()
   const [elapsed, setElapsed] = useState(-1)
@@ -364,22 +379,23 @@ export function usePhaseDelay(delay: number) {
       setElapsed(turn)
       return
     }
+    if (pausedAt !== undefined) return
     const timer = window.setTimeout(() => setElapsed(turn), remaining)
     return () => clearTimeout(timer)
-  }, [phaseStartedAt, turn, delay, now])
+  }, [phaseStartedAt, turn, delay, now, pausedAt])
   return elapsed === turn
 }
 
 export function useBeforeDeadline(save: () => void, enabled = true) {
   const {
     now,
-    state: { phaseEndsAt, turn },
+    state: { phaseEndsAt, turn, pausedAt },
   } = useRoom()
   const latest = useRef(save)
   latest.current = save
   useEffect(() => {
-    if (!enabled || !phaseEndsAt) return
+    if (!enabled || !phaseEndsAt || pausedAt !== undefined) return
     const timeout = window.setTimeout(() => latest.current(), Math.max(0, phaseEndsAt - now() - 1050))
     return () => clearTimeout(timeout)
-  }, [phaseEndsAt, turn, enabled, now])
+  }, [phaseEndsAt, turn, pausedAt, enabled, now])
 }

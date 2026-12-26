@@ -10,6 +10,8 @@ import {
   type KartView,
   type TrackId,
 } from '../../../shared/games/kart'
+import { kartHits, pick } from '../../../shared/quips'
+import { CheerBar } from '../../ui'
 import { Character } from '../../art/Characters'
 import { synth } from '../../audio/synth'
 import { useBurst, useClock, useRoom } from '../../room'
@@ -112,7 +114,10 @@ function Standings({ session, game }: { session: Session; game: KartView }) {
           >
             <strong>{place(rank + 1)}</strong>
             <Character index={avatar} />
-            <b>{name}</b>
+            <b>
+              {name}
+              {game.assists.includes(id) && <small className="k-assisted">Assist</small>}
+            </b>
             <span>
               {d.finishedAt ? (
                 <Flag />
@@ -128,24 +133,27 @@ function Standings({ session, game }: { session: Session; game: KartView }) {
     </ol>
   )
 }
-function eventText(game: KartView, event: KartItem) {
-  const name = (id: string) => game.grid.find((p) => p.id === id)?.name
-  const actor = name(event.actor),
-    item = itemNames[event.item]
-  if (event.hit)
-    return event.blocked
-      ? name(event.hit) + ' blocked a ' + item + '!'
-      : actor + ' bonked ' + name(event.hit) + ' with a ' + item + '!'
-  return (
-    actor +
-    (event.item === 'fruitcake'
-      ? ' dropped a '
-      : event.item === 'cane' || event.item === 'snowball'
+function eventText(game: KartView, event: KartItem, hits: number, revenge: boolean) {
+  const racer = game.grid.find((p) => p.id === event.actor)
+  if (!racer) return
+  const actor = racer.name
+  if (event.hit) {
+    const target = game.grid.find((p) => p.id === event.hit)?.name ?? 'a rival'
+    if (event.blocked) return target + ' blocked ' + actor + ' with a star!'
+    if (revenge) return 'REVENGE! ' + actor + ' got ' + target + ' back!'
+    if (event.item === 'cane' || event.item === 'snowball' || event.item === 'fruitcake')
+      return pick(kartHits[event.item], hits).replace(/\{([ab])\}/g, (_, who) =>
+        who === 'a' ? actor : target,
+      )
+  }
+  if (racer.bot) return
+  const action =
+    event.item === 'fruitcake'
+      ? ' regifted a '
+      : event.item === 'snowball' || event.item === 'cane'
         ? ' launched a '
-        : ' used ') +
-    item +
-    '!'
-  )
+        : ' used '
+  return actor + action + itemNames[event.item] + '!'
 }
 function StartLights({ time }: { time: number }) {
   const { state } = useRoom()
@@ -211,7 +219,12 @@ function RenderStage({ session, game, mode }: { session: Session; game: KartView
       const dt = clamp((time - lastPaint) / 1000, 0, 0.25)
       lastPaint = time
       session.step(time, latest.current.send)
-      const focus = latest.current.mode === 'Chase' ? session.mine : session.order[0]
+      const focus =
+        latest.current.mode === 'Chase'
+          ? session.mine
+          : latest.current.mode === 'Follow Leader'
+            ? session.humanLeader
+            : session.order[0]
       if (scene) {
         scene.draw(session.drivers, session.shots, focus, latest.current.mode, time, dt)
         if (!element.dataset.ready) element.dataset.ready = 'true'
@@ -250,7 +263,15 @@ function RenderStage({ session, game, mode }: { session: Session; game: KartView
 export function Race({ game, camera }: { game: KartView; camera: number }) {
   const { state, tv, me, connected } = useRoom()
   const [session] = useState(() => new Session(game, me?.id))
-  const [feed, setFeed] = useState<{ at: number; text: string }[]>([])
+  const [feed, setFeed] = useState<{ id: number; until: number; text: string }[]>([])
+  const serial = useRef(0)
+  const hits = useRef(0)
+  const hitBy = useRef(new Map<string, string>())
+  const calls = useRef({ leader: '', lastLead: 0, finalLap: false, finish: false })
+  const post = (text: string, ms: number) => {
+    const entry = { id: ++serial.current, until: time + ms, text }
+    setFeed((old) => [...old.slice(-1), entry])
+  }
   const time = useClock(80)
   useKeyboard(session)
   useEffect(() => {
@@ -261,12 +282,49 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
     if ((event.type !== 'kartFrame' && event.type !== 'kartItem') || event.turn !== state.turn) return
     if (event.type === 'kartFrame') session.update(event)
     else {
-      if (tv) synth.effect(event.blocked ? 'sparkle' : event.hit ? 'bonk' : 'whoosh')
-      if (tv || !session.me || event.hit === me?.id || event.actor === me?.id)
-        setFeed((old) => [...old.slice(-1), { at: time, text: eventText(game, event) }])
+      if (tv) {
+        synth.effect(event.blocked ? 'sparkle' : event.hit ? 'bonk' : 'whoosh')
+        if (event.hit && !event.blocked && event.item === 'fruitcake') synth.effect('warning')
+      }
+      let revenge = false
+      if (event.hit && !event.blocked) {
+        hits.current++
+        revenge = hitBy.current.get(event.actor) === event.hit
+        if (revenge) hitBy.current.delete(event.actor)
+        hitBy.current.set(event.hit, event.actor)
+      }
+      if (tv || !session.me || event.hit === me?.id || event.actor === me?.id) {
+        const text = eventText(game, event, hits.current, revenge)
+        if (text) post(text, event.hit ? 4000 : 2700)
+      }
     }
   })
   const d = session.me
+  useEffect(() => {
+    if (!tv || state.phase !== 'racing') return
+    const log = calls.current
+    const human = session.humanLeader
+    const racer = game.grid[human]
+    const driver = session.drivers[human]
+    if (!racer || racer.bot || log.finish) return
+    if (driver.finishedAt) {
+      log.finish = true
+      post(racer.name + ' wins the human race! Someone hide the phone.', 4000)
+    } else if (!log.finalLap && driver.travel >= game.laps - 1) {
+      log.finalLap = true
+      post('FINAL LAP! Friendship is suspended.', 3700)
+    } else if (
+      log.leader &&
+      log.leader !== racer.id &&
+      session.order[0] === human &&
+      time - state.phaseStartedAt >= 5000 &&
+      time - log.lastLead >= 8000
+    ) {
+      log.lastLead = time
+      post(racer.name + ' takes the lead and will be unbearable.', 3000)
+    }
+    log.leader = racer.id
+  }, [time, tv, session, game, state.phase, state.phaseStartedAt])
   const position = session.order.indexOf(session.mine) + 1
   const lastSeconds = clamp(Math.ceil(((session.frame.endsAt ?? time) - time) / 1000), 0, 120)
   return (
@@ -309,6 +367,11 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
           )}
         </>
       )}
+      {!tv && (!d || !!d.finishedAt) && (
+        <div className="k-cheers">
+          <CheerBar />
+        </div>
+      )}
       {state.phase === 'racing' && lastSeconds <= 15 && (
         <div className="k-time">
           <Timer />
@@ -317,9 +380,9 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
       )}
       <div className="k-feed">
         {feed
-          .filter((row) => time - row.at < 2700)
+          .filter((row) => time < row.until)
           .map((row) => (
-            <div className="rise" key={row.at + row.text}>
+            <div className="rise" key={row.id}>
               {row.text}
             </div>
           ))}

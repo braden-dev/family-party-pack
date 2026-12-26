@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Crown, Gamepad2, ChevronDown, Pencil, Check } from 'lucide-react'
 import { games } from '../shared/catalog'
+import { banned } from '../shared/games/choir'
+import { ribbon } from '../shared/quips'
 import { Character, GameArt } from './art/Characters'
 import { useRoom } from './room'
 import { CheerBar, Confetti, Dialog, HostControls, PlayerTag, Prop, Timer, Wait } from './ui'
@@ -67,6 +69,7 @@ function GreenRoom() {
         <div>
           <p className="kicker">{me!.isSpectator ? 'Cheer squad' : 'You’re in!'}</p>
           <h1>{me!.name}</h1>
+          <b className="gold">★ {me!.stars} party stars</b>
         </div>
         <Pencil size={20} />
       </button>
@@ -99,36 +102,36 @@ function GreenRoom() {
 }
 function PhoneEnd() {
   const { state, me } = useRoom()
-  const badge =
-    state.awards.find((a) => a.id === me?.id)?.title ??
-    (me?.isSpectator
+  const award = state.awards.find((a) => a.id === me?.id)
+  const ban = state.game?.id === 'choir' && banned(state.game)
+  const badge = award
+    ? ribbon(award.title)[0]
+    : me?.isSpectator
       ? 'Cheer Captain'
       : {
-          sketch: 'North Pole Artist',
-          stocking: 'Stocking Raider',
-          choir: 'Jingle Star',
-          sleigh: 'Sleigh Scout',
-          grinch: 'Polar Detective',
-          kart: 'Sleigh Pilot',
-        }[state.selected])
+          sketch: 'Banned From Pictionary',
+          stocking: 'Broke But Happy',
+          choir: 'Technically Present',
+          sleigh: 'Wrong, But Confident',
+          grinch: 'Suspicious For No Reason',
+          kart: 'Took the Scenic Route',
+        }[state.selected]
   return (
     <main className="phone-finale rise">
-      <Confetti />
-      <Prop symbol="🏆" />
+      {!ban && <Confetti />}
+      <Prop symbol={ban ? '💫' : '🏆'} />
       <p className="kicker">{badge}</p>
       <h1>
         {me?.isSpectator ? 'Great cheering!' : `${me?.score} ${me?.score === 1 ? 'point' : 'points'}!`}
       </h1>
       <h3>{games[state.selected].title}</h3>
+      {award && <p>{ribbon(award.title)[1]}</p>}
+      <p className="gold">★ {me?.stars} party stars tonight</p>
       {state.game?.id === 'grinch' && <h3 className="gold">Secret word · {state.game.secret}</h3>}
       <div className="mini-winners">
-        {state.players
-          .filter((p) => !p.isSpectator)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 3)
-          .map((p) => (
-            <PlayerTag key={p.id} id={p.id} points />
-          ))}
+        {state.podium.map((id) => (
+          <PlayerTag key={id} id={id} points />
+        ))}
       </div>
       <p>Stay here for the next game.</p>
     </main>
@@ -137,47 +140,68 @@ function PhoneEnd() {
 export function PhoneView() {
   const { state, me } = useRoom()
   if (!me) return null
+  const paused = state.pausedAt !== undefined
   const shelf = state.phase === 'lobby'
   const kart = state.game?.id === 'kart'
   const race = kart && ['countdown', 'racing'].includes(state.phase)
+  const sketch = state.game?.id === 'sketch' ? state.game : undefined
+  const sketchWaiting =
+    sketch &&
+    (!sketch.roster.includes(me.id) ||
+      sketch.artist === me.id ||
+      (state.phase === 'draw' && !!sketch.mine) ||
+      (state.phase === 'bluff' && !!sketch.myBluff))
   const passive =
     state.phase !== 'intro' &&
-    (me.isSpectator || shelf || ['awards', 'rating', 'truth', 'verdict', 'unmask'].includes(state.phase))
+    (me.isSpectator ||
+      sketchWaiting ||
+      shelf ||
+      ['awards', 'rating', 'truth', 'verdict', 'unmask'].includes(state.phase))
   return (
-    <div className={`phone phase-${state.phase} phone-${state.selected} ${race ? 'driving' : ''}`}>
-      <header className="phone-top">
+    <>
+      {paused && (
+        <Dialog title="TV reconnecting…">
+          <p role="status">Game paused. We’ll pick up right here when the TV is back.</p>
+        </Dialog>
+      )}
+      <div
+        inert={paused}
+        className={`phone phase-${state.phase} phone-${state.selected} ${race ? 'driving' : ''}`}
+      >
+        <header className="phone-top">
+          {shelf ? (
+            <span className="phone-code">
+              ROOM <b>{state.code}</b>
+            </span>
+          ) : (
+            <span className="my-score">
+              <Character index={me.avatar} />
+              {me.score}
+            </span>
+          )}
+          {state.host === me.id && !paused && <HostRemote />}
+          {!shelf ? <Timer compact /> : <span className="online-dot" aria-label="Connected" />}
+        </header>
         {shelf ? (
-          <span className="phone-code">
-            ROOM <b>{state.code}</b>
-          </span>
-        ) : (
-          <span className="my-score">
-            <Character index={me.avatar} />
-            {me.score}
-          </span>
+          <GreenRoom />
+        ) : state.phase === 'awards' && !kart ? (
+          <PhoneEnd />
+        ) : state.phase === 'intro' ? (
+          <Intro />
+        ) : me.isSpectator && state.phase !== 'verdict' && state.phase !== 'steal' && !kart ? (
+          <Wait title="Cheer squad" symbol="🎉">
+            Send a little love to the big screen!
+          </Wait>
+        ) : race && paused ? null : (
+          <GameScreen />
         )}
-        {state.host === me.id && <HostRemote />}
-        {!shelf ? <Timer compact /> : <span className="online-dot" aria-label="Connected" />}
-      </header>
-      {shelf ? (
-        <GreenRoom />
-      ) : state.phase === 'awards' && !kart ? (
-        <PhoneEnd />
-      ) : state.phase === 'intro' ? (
-        <Intro />
-      ) : me.isSpectator && state.phase !== 'verdict' && state.phase !== 'steal' && !kart ? (
-        <Wait title="Cheer squad" symbol="🎉">
-          Send a little love to the big screen!
-        </Wait>
-      ) : (
-        <GameScreen />
-      )}
-      {passive && !race && (
-        <footer className="phone-reactions">
-          {shelf && <p>Send a cheer to the TV</p>}
-          <CheerBar large={me.isSpectator && !shelf} />
-        </footer>
-      )}
-    </div>
+        {passive && !race && (
+          <footer className="phone-reactions">
+            {shelf && <p>Send a cheer to the TV</p>}
+            <CheerBar large={me.isSpectator && !shelf} />
+          </footer>
+        )}
+      </div>
+    </>
   )
 }

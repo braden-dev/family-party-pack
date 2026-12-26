@@ -82,7 +82,14 @@ export function Highway({ game: g, notes, time }: { game: ChoirView; notes: Note
           processed.add(note.index)
           el.style.visibility = 'hidden'
           // Join the stage in progress on reload, without replaying old misses.
-          if (!hits.current.has(note.index) && until > -missAfter - 165) flash(note.owner, 'MISS!')
+          if (
+            !hits.current.has(note.index) &&
+            until > -missAfter - 165 &&
+            g.away[note.owner] === undefined &&
+            !g.excused.includes(note.index) &&
+            (g.clanks[note.owner]?.jamUntil ?? 0) <= elapsed
+          )
+            flash(note.owner, 'MISS!')
         } else {
           el.style.visibility = 'visible'
           el.style.top = 78 - (78 * until) / travel + '%'
@@ -92,7 +99,7 @@ export function Highway({ game: g, notes, time }: { game: ChoirView; notes: Note
     }
     frame = requestAnimationFrame(render)
     return () => cancelAnimationFrame(frame)
-  }, [now, start, notes, elements, processed, travel, grades])
+  }, [now, start, notes, elements, processed, travel, grades, g.away, g.excused, g.clanks])
   const columns = lanes.length <= 5 ? lanes.length : Math.ceil(lanes.length / 2)
   return (
     <div ref={board} className={`music-board ${lanes.length > 5 ? 'two-rows' : ''}`}>

@@ -129,14 +129,14 @@ try {
   const wrap = Promise.all([tv.until('wrap'), guest.until('wrap')])
   guest.send({ type: 'decision', choice: 'bank' })
   await wrap
-  assert.equal(tv.state().players[0].score, stash + 40)
+  assert.equal(tv.state().players[0].score, stash)
   console.log('PASS manual intro, real 2.5-second Durable Object alarm and a lone bank')
   const away = tv.wait((d) => d.type === 'state' && !d.state.players[0].connected, 'departure')
   await closed(guest.socket)
   await away
   const returned = join(token)
   await returned.until('wrap')
-  assert.equal(returned.state().players[0].score, stash + 40)
+  assert.equal(returned.state().players[0].score, stash)
   assert.equal(returned.state().me, guest.state().me)
   assert.equal(returned.state().players.length, 1)
   const back = tv.until('lobby')

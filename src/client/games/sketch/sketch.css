@@ -458,3 +458,66 @@
     font-size: 6.8dvh;
   }
 }
+
+/* Leave room for five rows of titles on a compact phone. */
+.phone-sketch.phase-vote:has(.many) {
+  gap: 5px;
+  padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+}
+.phone .guessing:has(.many),
+.phone .guessing:has(.many) .sketch-prompt {
+  gap: min(1.4dvh, 9px);
+}
+.phone .guessing:has(.many) .art-frame {
+  width: min(39vw, 18dvh);
+}
+.phone .guessing:has(.many) h1 {
+  font-size: clamp(1.2rem, 3.4dvh, 1.6rem);
+}
+.phone .sketch-choices.many {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 8px;
+  padding-bottom: 8px;
+}
+.phone .sketch-choices.many button {
+  font-size: clamp(0.9rem, 2.55dvh, 1.08rem);
+  min-height: clamp(46px, 8.6dvh, 60px);
+  line-height: 1.02;
+  padding: 0.15em 0.3em;
+  border-width: 2px;
+  box-shadow: 0 4px #ba8558;
+}
+.tv-screen .reveal-title:has(.unpicked) {
+  padding-block: 2.6dvh;
+  gap: 1.6dvh;
+}
+.unpicked {
+  width: 100%;
+  border-top: 2px dashed #854b2b60;
+  padding-top: 1dvh;
+  font-size: 1rem;
+  line-height: 1.22;
+  animation: rise 0.25s both;
+}
+.unpicked > b {
+  font: 660 1.15em var(--display);
+}
+.unpicked > div {
+  margin-top: 0.26em;
+}
+.tv-screen .unpicked {
+  font-size: min(1.38vw, 2.5dvh);
+}
+.liar-stamp {
+  animation: liar-stamp 0.25s both;
+}
+@keyframes liar-stamp {
+  from {
+    transform: rotate(-6deg) scale(1.5);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}

@@ -37,7 +37,7 @@ describe('Sleigh Dilemmas', () => {
       tick()
       expect(r.phase).toBe('truth')
       expect(get('sleigh').answer).toBe(3)
-      expect(score(hotSeat) - prev).toBe(i === 1 ? 200 : 100)
+      expect(score(hotSeat) - prev).toBe(i === 1 ? 200 : 50)
       if (i === 1) for (const id of ids.filter((id) => id !== hotSeat)) expect(score(id)).toBe(100)
       tick()
     }
@@ -59,4 +59,34 @@ describe('Sleigh Dilemmas', () => {
     tick()
     ok({ type: 'choose', index: 0 }, guest)
   })
+})
+
+it.each([2, 3, 4, 5, 8, 10])('balances matches and misses at %i seats', (count) => {
+  const p = party(count)
+  p.start('sleigh')
+  expect(p.r.rounds).toBe(Math.max(4, Math.min(8, count)))
+  for (const match of [true, false]) {
+    const { hotSeat } = p.get('sleigh')
+    const before = p.score(hotSeat)
+    const guest = p.ids.find((id) => id !== hotSeat)!
+    const start = p.score(guest)
+    for (const id of p.ids)
+      p.ok({ type: 'choose', index: id === hotSeat || (match && id === guest) ? 1 : 0 }, id)
+    p.tick()
+    expect(p.score(guest) - start).toBe(match ? 100 : 0)
+    expect(p.score(hotSeat) - before).toBe(match ? (count === 2 ? 100 : 50) : count >= 4 ? 50 : 0)
+    p.tick()
+  }
+})
+it('requires three actual guesses for a Plot Twist', () => {
+  const p = party(5)
+  p.start('sleigh')
+  const { hotSeat } = p.get('sleigh')
+  p.ok({ type: 'choose', index: 1 }, hotSeat)
+  for (const id of p.ids.filter((id) => id !== hotSeat).slice(0, 2))
+    p.ok({ type: 'choose', index: 0 }, id)
+  p.next()
+  p.next()
+  expect(p.get('sleigh').bonus).toBe(0)
+  expect(p.state('sleigh').stats[hotSeat].surprises).toBe(0)
 })

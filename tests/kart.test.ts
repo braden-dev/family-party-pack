@@ -5,6 +5,7 @@ import {
   catmullRom,
   course,
   crossed,
+  cruise,
   cupPoints,
   cupTracks,
   drive,
@@ -13,6 +14,7 @@ import {
   packDriver,
   pads,
   poseFor,
+  projectileSpeed,
   sampleTrack,
   steerCurve,
   trackIds,
@@ -100,13 +102,51 @@ describe('Sleigh Kart course geometry and local driving', () => {
     const d = gridDriver('evergreen', 0)
     d.speed = 22
     for (let i = 1; i <= 150; i++)
-      drive(d, { ...controls, steer: 0.32, drift: true }, settings, (i * 1000) / 60, 1 / 60)
+      drive(d, { ...controls, steer: 0.4, drift: true }, settings, (i * 1000) / 60, 1 / 60)
     expect(driftLevel(d.drift)).toBe(3)
     drive(d, controls, settings, 2517, 1 / 60)
     expect(d.drift).toBe(0)
     expect(d.boostUntil).toBeGreaterThan(4350)
     expect(crossed(0.93, 1.01, 0)).toBe(true)
     expect(crossed(0.99, 1.01, 0.1)).toBe(false)
+  })
+  it('stops straight-line drift farming and never charges during a boost', () => {
+    const d = gridDriver(settings.track, 0)
+    Object.assign(d, { speed: 22, drift: 0.1, steer: 0 })
+    for (let i = 1; i <= 120; i++)
+      drive(d, { ...controls, drift: true }, settings, (i * 1000) / 60, 1 / 60)
+    expect(d.drift).toBeCloseTo(0.34)
+    expect(driftLevel(d.drift)).toBe(0)
+    d.boostUntil = 3200
+    for (let i = 121; i < 192; i++)
+      drive(d, { ...controls, steer: 0.55, drift: true }, settings, (i * 1000) / 60, 1 / 60)
+    expect(d.drift).toBeCloseTo(0.34)
+  })
+  it.each(trackIds)('on %s steering beats hands-off driving and projectiles keep up', (track) => {
+    const finishTime = (steering: boolean, assist: boolean) => {
+      const d = gridDriver(track, 0)
+      for (let i = 1; i <= 60 * 120 && !d.finishedAt; i++) {
+        const steer = steering ? sampleTrack(track, d.travel + 0.006).bend * 1.2 - d.lane * 0.065 : 0
+        drive(d, { ...controls, steer, assist }, { ...settings, track }, (i * 1000) / 60, 1 / 60)
+      }
+      return d.finishedAt
+    }
+    const manual = finishTime(true, false)
+    expect(manual).toBeGreaterThan(0)
+    expect(finishTime(false, false) - manual).toBeGreaterThan(10000)
+    expect(finishTime(false, true)).toBeGreaterThan(manual)
+    expect(projectileSpeed('snowball', track)).toBeCloseTo(cruise(track) * 2)
+    expect(projectileSpeed('cane', track)).toBeGreaterThan(cruise(track) * 2)
+    expect(projectileSpeed('fruitcake', track)).toBe(0)
+  })
+  it('caps the assisted top speed at 94 percent on a clean inside line', () => {
+    const d = gridDriver(settings.track, 0)
+    d.lane = Math.sign(sampleTrack(settings.track, d.travel).bend) * 4
+    d.speed = 0
+    const assisted = structuredClone(d)
+    drive(d, controls, settings, 100, 1 / 60)
+    drive(assisted, { ...controls, assist: true }, settings, 100, 1 / 60)
+    expect(assisted.speed / d.speed).toBeCloseTo(0.94, 6)
   })
   it('slows in deep snow, charges on a pad, and separates nearby sleighs', () => {
     const d = gridDriver('evergreen', 1),
@@ -216,12 +256,13 @@ describe('the authoritative grid, relay and finish', () => {
   it('applies setup only from the host, respects the defaults, and fills distinct spare avatars', () => {
     const { r, start, get, ok, send, tick } = party(2)
     start('kart')
-    expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(20000)
+    expect(r.phaseEndsAt).toBeNull()
     expect(get('kart')).toMatchObject({ mode: 'cup', bots: true, cup: 0, laps: 2 })
     expect(send({ type: 'kartSetup', mode: 'single' }, 'p2').error).toBeTruthy()
     ok({ type: 'kartSetup', mode: 'single', track: 'starlight', laps: 3 }, 'p1')
     expect(get('kart')).toMatchObject({ cup: 1, laps: 3 })
-    tick()
+    expect(deadline(r)).toBe(Infinity)
+    ok({ type: 'next' })
     expect(r.phase).toBe('countdown')
     expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(3500)
     const { grid } = get('kart')
@@ -229,17 +270,100 @@ describe('the authoritative grid, relay and finish', () => {
     expect(new Set(grid.map((p) => p.color)).size).toBe(6)
     expect(new Set(grid.filter((p) => p.bot).map((p) => p.avatar)).size).toBe(4)
     expect(grid.filter((p) => p.bot).every((p) => p.avatar !== 0)).toBe(true)
+    const names = [
+      'Waddles',
+      'Mall Santa',
+      'Crumbs',
+      'Blitzen',
+      'Jingle Bot',
+      'Brrrnard',
+      'Catrick',
+      'Frosty',
+      'Foxtrot',
+      'Moosletoe',
+      'Owl Capone',
+      'Hopalong',
+    ]
+    for (const bot of grid.filter((p) => p.bot)) expect(bot.name).toBe(names[bot.avatar])
     expect(send({ type: 'kartSetup', laps: 2 }).error).toBeTruthy()
     tick()
     expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(120000)
     tick()
     expect(r.phase).toBe('awards')
   })
+  it('allows personal assist in setup and rehydrates the same choice on the grid', () => {
+    const p = party(2)
+    const spectator = p.join(true)
+    p.start('kart')
+    p.ok({ type: 'kartAssist', on: true }, 'p2')
+    p.ok({ type: 'kartAssist', on: true }, 'p2')
+    p.send({ type: 'kartAssist', on: true }, spectator)
+    expect(p.get('kart').assists).toEqual(['p2'])
+    p.next()
+    expect(new Session(p.get('kart'), 'p1').controls.assist).toBe(false)
+    expect(new Session(p.get('kart'), 'p2').controls.assist).toBe(true)
+    p.tick()
+    p.ok({ type: 'kartAssist', on: false }, 'p2')
+    expect(p.get('kart').assists).toEqual([])
+  })
+  it('follows and awards the first human even when a bot finishes first', () => {
+    const p = startRace(2, { bots: true })
+    const { entries } = p.g
+    entries.bot0.driver.travel = 1.7
+    entries.p2.driver.travel = 1.5
+    entries.p1.driver.travel = 0.9
+    const tv = new Session(p.get('kart'))
+    expect(tv.order[0]).toBe(2)
+    expect(tv.humanLeader).toBe(1)
+    p.next()
+    expect(p.g.standings[0].bot).toBe(true)
+    expect(p.r.podium).toEqual(['p2', 'p1'])
+    expect(p.r.players[1].stars).toBe(3 + p.r.awards.filter((a) => a.id === 'p2').length)
+  })
+  it('sets bot pace from both ends of the human pack', () => {
+    const speeds = (leader: number, trailer: number) => {
+      const { r, g, now } = startRace(2, { bots: true })
+      g.entries.p1.driver.travel = leader
+      g.entries.p2.driver.travel = trailer
+      // Identical starting positions across the three trials isolate catch-up from road geometry.
+      const bots = g.grid.filter((p) => p.bot).map(({ id }) => g.entries[id].driver)
+      bots.forEach((d, i) => Object.assign(d, { travel: 0.5, speed: 20, lane: i * 4 - 6 }))
+      simulate(r, g, now + 350)
+      return bots.map((d) => d.speed)
+    }
+    const front = speeds(1.1, 0.95)
+    const spread = speeds(1.1, 0.1)
+    const back = speeds(0.25, 0.1)
+    expect(spread[0]).toBeCloseTo(front[0])
+    expect(spread[0]).toBeGreaterThan(back[0])
+    expect(spread.at(-1)).toBeCloseTo(back.at(-1)!)
+    expect(spread.at(-1)).toBeLessThan(front.at(-1)!)
+  })
+  it('bounds reported charge across packets, neutral steering and boosts', () => {
+    const p = startRace()
+    const d = p.g.entries.p1.driver
+    const pose = (time: number, steer: number, drift: number) =>
+      p.ok(poseFor(p.g.track, 2, { ...d, steer, drift, speed: 21 }), 'p1', p.now + time)
+    for (let i = 1; i <= 20; i++) pose(i * 100, 0, 4)
+    expect(d.drift).toBeLessThan(0.35)
+    pose(2100, 0, 0)
+    expect(d.boostUntil).toBe(0)
+    for (let i = 22; i <= 31; i++) pose(i * 100, 1, 4)
+    pose(3200, 1, 0)
+    const until = d.boostUntil
+    expect(until).toBeGreaterThan(p.now + 3900)
+    const credited = p.g.stats.p1.drift
+    for (let i = 33; i <= 39; i++) pose(i * 100, 1, 4)
+    expect(d.drift).toBe(0)
+    expect(p.g.stats.p1.drift).toBe(credited)
+    pose(3910, 0, 0)
+    expect(d.boostUntil).toBe(until)
+  })
   it.each([0, 1] as const)('awards 15/12/10/8/6/4 points and progresses cup %i exactly once', (cup) => {
     const { r, start, ok, tick, get, state, score } = party(6)
     start('kart')
     ok({ type: 'kartSetup', cup })
-    tick()
+    ok({ type: 'next' })
     for (const [i, track] of cupTracks(cup).entries()) {
       expect(r.round).toBe(i + 1)
       expect(get('kart').track).toBe(track)
@@ -380,7 +504,7 @@ describe('gifts and attacks', () => {
       expect(g.shots).toHaveLength(0)
       expect(b.spinUntil).toBeGreaterThan(now + 950)
       expect(c.spinUntil).toBe(0)
-      expect(g.stats.p1.shots).toBe(item === 'snowball' ? 1 : 0)
+      expect(g.stats.p1.shots).toBe(1)
     },
   )
   it('blocks an attack for the full five-second shield', () => {
@@ -392,6 +516,7 @@ describe('gifts and attacks', () => {
     g.simulatedAt = now + 4600
     expect(simulate(r, g, now + 4900)[0].blocked).toBe(true)
     expect(g.entries.p1.driver.spinUntil).toBe(0)
+    expect(g.stats.p2.shots).toBe(0)
   })
 })
 
@@ -412,6 +537,10 @@ describe('wire and audio contracts', () => {
       { drift: -15 },
     ])
       expect(parse({ ...pose, ...invalid })).toBeNull()
+    expect(parse({ type: 'kartAssist', turn: 2, on: true })).toMatchObject({
+      command: { type: 'kartAssist', on: true },
+    })
+    expect(parse({ type: 'kartAssist', turn: 2, on: 'yes' })).toBeNull()
     expect(parse({ type: 'kartSetup', turn: 2, laps: 4 })).toBeNull()
     expect(parse({ type: 'kartSetup', turn: 2, track: 'unknown' })).toBeNull()
   })

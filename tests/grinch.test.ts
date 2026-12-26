@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boards } from '../src/shared/games/grinch'
+import { boardClue } from '../src/worker/games/grinch'
 import { deadline, expire } from '../src/worker/engine'
 import { party } from './party'
 
@@ -22,7 +23,14 @@ describe('Grinch Undercover', () => {
       expect(get('grinch', guest).card).toBeUndefined()
       for (const id of ids) {
         const card = get('grinch', id).card
-        expect(card).toEqual(g.culprits.includes(id) ? { role: 'grinch' } : { role: 'nice', word })
+        expect(card).toEqual(
+          g.culprits.includes(id)
+            ? {
+                role: 'grinch',
+                partner: g.culprits.find((other) => other !== id),
+              }
+            : { role: 'nice', word },
+        )
         connect(id, false)
         connect(id, true)
         expect(get('grinch', id).card).toEqual(card)
@@ -119,7 +127,7 @@ describe('Grinch Undercover', () => {
       expect(score(culprit)).toBe(outcome === 'stolen' ? 150 : outcome === 'escaped' ? 200 : 0)
       expect(score(guest)).toBe(0)
       for (const id of nice)
-        expect(score(id)).toBe(outcome === 'timeout' || outcome === 'caught' ? 100 : 0)
+        expect(score(id)).toBe(outcome === 'timeout' || outcome === 'caught' ? 150 : 0)
       tick()
       expect(get('grinch').board).not.toBe(g.board)
       expect(get('grinch', guest).card).toBeDefined()
@@ -134,22 +142,24 @@ describe('Grinch Undercover', () => {
     start('grinch')
     tick()
     expect(r.phaseEndsAt).toBeNull()
-    expect(get('grinch').speaker).toBe('p1')
-    expect(send({ type: 'clue', text: 'Merry' }, 'p2').error).toBeTruthy()
-    connect('p1', false)
+    const [first, second, third] = get('grinch').roster
+    expect(get('grinch').speaker).toBe(first)
+    expect(send({ type: 'clue', text: 'Merry' }, second).error).toBeTruthy()
+    connect(first, false)
     grace()
-    expect(get('grinch').speaker).toBe('p2')
-    expect(send({ type: 'said' }, 'p3').error).toBeTruthy()
-    ok({ type: 'said' }, 'p2')
-    expect(get('grinch').speaker).toBe('p3')
+    expect(get('grinch').speaker).toBe(second)
+    expect(send({ type: 'said' }, third).error).toBeTruthy()
+    ok({ type: 'said' }, second)
+    expect(get('grinch').speaker).toBe(third)
     ok({ type: 'next' })
     expect(r.phase).toBe('debate')
     expect(get('grinch').clues).toBeUndefined()
-    ok({ type: 'accuse', id: 'p1' }, 'p2')
-    connect('p3', false)
+    ok({ type: 'accuse', id: first }, second)
+    connect(third, false)
     grace()
     expect(get('grinch').locking).toBeFalsy()
-    expect(deadline(r) - r.phaseStartedAt).toBe(30000)
+    // If the first speaker was also the host, its handoff alarm runs before the lock.
+    expect(r.game?.id === 'grinch' && r.game.debate?.lockAt).toBe(r.phaseStartedAt + 30000)
     tick()
     expect(r.phase).toBe('unmask')
   })
@@ -176,4 +186,67 @@ it('honors extra debate time and gives the caught culprit six seconds to reconne
   grace()
   expect(r.phase).toBe('verdict')
   expect(get('grinch').result).toBe('caught')
+})
+
+it('rejects significant words, singular and plural, from any card on each board', () => {
+  const blocked = [
+    ['jingle', 'p.o.l.a.r.', '34th streets', 'muPpets', 'elves', 'snowmen'],
+    ['cocoa', 'cookies', 'roasted chestnut', 'candy', 'YULE LOGS'],
+    ['angel', 'bàttery', 'cracked', 'gift wraps', 'pajama'],
+    ['receipt', 'desserts', 'burning', 'phones'],
+    ['bell', 'noel', 'drummers', 'decks'],
+    ['socks', 'drums', 'puzzles', 'scales', 'self-help', 'kid', 'geese'],
+  ]
+  for (const [index, terms] of blocked.entries()) {
+    for (const clue of terms) expect(boardClue(index, clue), clue).toBe(true)
+    expect(boardClue(index, 'Velvet thunder')).toBe(false)
+    const p = party(4)
+    p.start('grinch')
+    const g = p.state('grinch')
+    p.next()
+    g.board = index
+    for (const secret of boards[index].cards.keys()) {
+      g.secret = secret
+      const errors = p.ids.map((id) => p.send({ type: 'clue', text: terms[0] }, id).error)
+      expect(new Set(errors).size).toBe(1)
+      expect(errors[0]).toBeTruthy()
+      expect(g.clues).toEqual({})
+    }
+  }
+})
+it('scores only Nice voters who pointed at the caught Grinch and plays three rounds at five', () => {
+  const p = party(5)
+  p.start('grinch')
+  expect(p.r.rounds).toBe(3)
+  const thief = p.state('grinch').culprits[0]
+  const [wrong, ...right] = p.ids.filter((id) => id !== thief)
+  p.next()
+  p.next()
+  for (const id of right) p.ok({ type: 'accuse', id: thief }, id)
+  p.ok({ type: 'accuse', id: right[0] }, wrong)
+  p.next()
+  p.next()
+  p.next()
+  expect(p.get('grinch').result).toBe('caught')
+  expect(p.score(wrong)).toBe(100)
+  for (const id of right) expect(p.score(id)).toBe(150)
+  expect(p.score(thief)).toBe(0)
+})
+it('shows tie-breaking only after the vote, and changes the first speaker next round', () => {
+  const p = party(4)
+  p.ok({ type: 'spoken', on: true })
+  p.start('grinch')
+  expect(p.r.rounds).toBe(2)
+  p.next()
+  const first = p.get('grinch').speaker
+  while (p.r.phase === 'clue') p.next()
+  p.ok({ type: 'accuse', id: 'p1' }, 'p2')
+  p.ok({ type: 'accuse', id: 'p2' }, 'p1')
+  expect(p.get('grinch').tied).toBeUndefined()
+  p.next()
+  expect(p.get('grinch').tied).toBe(true)
+  expect(['p1', 'p2']).toContain(p.get('grinch').accused)
+  while (p.r.round === 1) p.next()
+  p.next()
+  expect(p.get('grinch').speaker).not.toBe(first)
 })

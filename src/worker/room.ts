@@ -62,7 +62,16 @@ export class GameRoom extends DurableObject<Env> {
         ctx.storage.getAlarm(),
         ctx.storage.get<number>('emptySince'),
       ])
-      if (room) restoreRoom(room, Date.now())
+      if (room) {
+        const now = Date.now()
+        restoreRoom(room, now)
+        connection(
+          room,
+          { role: 'tv' },
+          this.sockets().some((s) => metadata(s).role === 'tv'),
+          now,
+        )
+      }
       this.room = room
       this.images = art
       this.scheduled = alarm
@@ -95,7 +104,7 @@ export class GameRoom extends DurableObject<Env> {
   // Only an active race needs a ticking object. A single compact frame is
   // encoded for the room, independently of how many phones sent poses.
   private scheduleRace() {
-    if (this.room?.phase !== 'racing' || !this.sockets().length) {
+    if (this.room?.phase !== 'racing' || this.room.pausedAt !== undefined || !this.sockets().length) {
       if (this.raceTimer !== undefined) clearInterval(this.raceTimer)
       this.raceTimer = undefined
     } else if (this.raceTimer === undefined) {
@@ -105,7 +114,8 @@ export class GameRoom extends DurableObject<Env> {
   }
   private async raceTick() {
     const r = this.room
-    if (!r || r.game?.id !== 'kart' || r.phase !== 'racing') return this.scheduleRace()
+    if (!r || r.pausedAt !== undefined || r.game?.id !== 'kart' || r.phase !== 'racing')
+      return this.scheduleRace()
     const now = Date.now(),
       end = r.phaseEndsAt,
       turn = r.turn
@@ -169,6 +179,7 @@ export class GameRoom extends DurableObject<Env> {
     if (url.pathname.startsWith('/init/') && request.method === 'POST') {
       if (this.room) return new Response(null, { status: 409 })
       this.room = createRoom(url.pathname.slice(6), crypto.randomUUID())
+      connection(this.room, { role: 'tv' }, false, Date.now())
       await this.save()
       return new Response(this.room.tvKey)
     }
@@ -240,6 +251,13 @@ export class GameRoom extends DurableObject<Env> {
     const change = act(r, v, msg.command, now)
     if (change.error) return send(ws, { type: 'error', message: change.error })
     if (change.ignore) return
+    if (change.removed) {
+      for (const socket of this.sockets()) {
+        const other = metadata(socket)
+        if (other.role === 'player' && other.playerId === change.removed)
+          socket.close(4003, 'Removed from crew')
+      }
+    }
     if (change.privateOnly && msg.command.type === 'join') return this.snapshot(ws)
     if (change.burst) {
       // Queue the sound and animation event immediately. The storage output
@@ -264,7 +282,10 @@ export class GameRoom extends DurableObject<Env> {
     const v = metadata(ws)
     const another = this.sockets().some((s) => {
       const a = metadata(s)
-      return s !== ws && v.role === 'player' && a.role === 'player' && a.playerId === v.playerId
+      return (
+        s !== ws &&
+        (v.role === 'tv' ? a.role === 'tv' : a.role === 'player' && a.playerId === v.playerId)
+      )
     })
     const changed = !another && connection(r, v, false, Date.now())
     await this.save(changed)
@@ -293,11 +314,13 @@ export class GameRoom extends DurableObject<Env> {
     if (!r) return
     const now = Date.now()
     const online = new Set<string>()
+    let tvOnline = false
     for (const socket of this.sockets()) {
       const v = metadata(socket)
       if (now - v.seen >= heartbeatLimit) {
         socket.close(4000, 'Please reconnect')
       } else if (v.role === 'player') online.add(v.playerId)
+      else tvOnline = true
     }
     if (
       this.emptySince !== undefined &&
@@ -309,7 +332,8 @@ export class GameRoom extends DurableObject<Env> {
       await this.ctx.storage.deleteAll()
       return
     }
-    let changed = expire(r, now)
+    let changed = connection(r, { role: 'tv' }, tvOnline, now)
+    if (expire(r, now)) changed = true
     for (const playerId of Object.keys(r.credentials)) {
       if (connection(r, { role: 'player', playerId }, online.has(playerId), now)) changed = true
     }

@@ -26,7 +26,7 @@ async function until(predicate) {
     await delay(15)
   }
 }
-async function connect(index) {
+async function connect(index, phase = 'lobby') {
   const tv = index === undefined
   const socket = new WebSocket(endpoint + (tv ? 'tv' : 'player&playerId=' + randomUUID()), {
     headers: { Origin: origin, ...(tv ? { Cookie: cookie } : {}) },
@@ -57,7 +57,7 @@ async function connect(index) {
   })
   await once(socket, 'open')
   if (!tv) client.send({ type: 'join', name: 'Pilot ' + index, avatar: index, isSpectator: index === 6 })
-  await until(() => client.state?.phase === 'lobby')
+  await until(() => client.state?.phase === phase)
   return client
 }
 
@@ -111,6 +111,37 @@ try {
       averageBytes: Math.round(tv.sizes.reduce((sum, n) => sum + n, 0) / tv.sizes.length),
     },
   )
+  const devices = clients.slice(1)
+  const race = tv.state
+  tv.socket.close()
+  await until(() => devices.every((c) => c.state.pausedAt !== undefined))
+  const frozen = devices.map((c) => c.sizes.length)
+  // Even the Host Remote cannot skip the race while the TV is gone.
+  phones[0].send({ type: 'next' })
+  await delay(1250)
+  assert.deepEqual(
+    devices.map((c) => c.sizes.length),
+    frozen,
+    'The relay must freeze with the TV',
+  )
+  const restored = await connect(undefined, 'racing')
+  await until(() =>
+    devices.every((c, i) => c.state.pausedAt === undefined && c.sizes.length > frozen[i]),
+  )
+  const shift = restored.state.phaseStartedAt - race.phaseStartedAt
+  assert(shift >= 1200, 'The TV outage must be excluded from elapsed time')
+  assert.equal(restored.state.turn, race.turn)
+  assert.equal(restored.state.phaseEndsAt - race.phaseEndsAt, shift)
+  for (const device of devices) {
+    assert.equal(device.latest.turn, race.turn)
+    assert.equal(device.latest.endsAt, restored.state.phaseEndsAt)
+    assert.deepEqual(
+      device.latest.poses.map((p) => p[0]),
+      tv.latest.poses.map((p) => p[0]),
+    )
+  }
+  assert.deepEqual(errors, [])
+  console.log('PASS relay froze for the TV and resumed all seven devices on the same lap and turn')
 } finally {
   for (const client of clients) client.socket.close()
 }

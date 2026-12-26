@@ -1,6 +1,10 @@
 import { clamp } from '../../shared/catalog'
 import {
   assignLanes,
+  bellJam,
+  harmony,
+  missAfter,
+  tapInterval,
   chart,
   encore,
   highway,
@@ -16,6 +20,7 @@ import {
 import type { Player } from '../../shared/protocol'
 import type { Command } from '../commands'
 import {
+  active,
   present,
   best,
   drawIndex,
@@ -31,6 +36,7 @@ import {
 
 export type ChoirState = Omit<ChoirView, 'myVote'> & {
   votes: Record<string, Encore>
+  lastJingle: Record<string, number>
   stats: Record<string, { perfect: number; clanks: number; shakes: number; last: number }>
 }
 export function begin(r: Room, now: number, prev?: ChoirState) {
@@ -44,6 +50,9 @@ export function begin(r: Room, now: number, prev?: ChoirState) {
     votes: {},
     hits: [],
     clanks: {},
+    away: {},
+    excused: [],
+    lastJingle: {},
     best: prev?.best ?? 0,
     performed: prev?.performed ?? 0,
     possible: prev?.possible ?? 0,
@@ -51,7 +60,29 @@ export function begin(r: Room, now: number, prev?: ChoirState) {
   phase(r, 'setup', now, 15)
   rosterChanged(r, r.game)
 }
-export function rosterChanged(r: Room, g: ChoirState) {
+export function rosterChanged(r: Room, g: ChoirState, now = r.phaseStartedAt) {
+  if (r.phase === 'song') {
+    const elapsed = now - r.phaseStartedAt
+    const online = new Set(active(r))
+    for (const { id } of g.lanes) {
+      if (!online.has(id)) g.away[id] ??= elapsed
+      else if (g.away[id] !== undefined) {
+        // Returning musicians keep earlier hits and misses. Only windows that
+        // closed while the phone was away are forgiven.
+        for (const n of highway(g)) {
+          if (
+            n.owner === id &&
+            n.at + missAfter >= g.away[id] &&
+            n.at + missAfter < elapsed &&
+            !g.hits.includes(n.index)
+          )
+            g.excused.push(n.index)
+        }
+        delete g.away[id]
+      }
+    }
+    return
+  }
   // Lock lanes for the whole performance, including through reconnects.
   if (r.phase !== 'setup') return
   const ids = present(r)
@@ -69,6 +100,9 @@ export function view(g: ChoirState, id?: string): ChoirView {
     shakers,
     hits,
     clanks,
+    away: g.away,
+    excused: g.excused,
+    roundPercent: g.roundPercent,
     best,
     performed,
     possible,
@@ -91,8 +125,11 @@ export function next(r: Room, g: ChoirState, now: number) {
     if (r.round === 2) g.instrument = plurality(Object.values(g.votes)) ?? shuffle(encore)[0]
     rosterChanged(r, g)
     phase(r, 'song', now, chart(g.song, g.instrument, g.lanes.length).duration / 1000)
+    for (const stats of Object.values(g.stats)) stats.last = -1000
+    rosterChanged(r, g, now)
   } else if (r.phase === 'song') {
     const result = performanceAt(g, highway(g), now - r.phaseStartedAt)
+    g.roundPercent = harmony(result.performed, result.possible)
     g.possible += result.possible
     g.performed += result.performed
     phase(r, 'rating', now, 7)
@@ -125,37 +162,50 @@ export function play(r: Room, g: ChoirState, p: Player, c: Command, now: number)
   const shaker = g.shakers.includes(id)
   if (!shaker && !g.lanes.some((l) => l.id === id)) return fail('Join at the next setup!')
   const stats = (g.stats[id] ??= { perfect: 0, clanks: 0, shakes: 0, last: -1000 })
-  if (now - stats.last < (shaker ? 235 : 100)) return { ignore: true }
-  stats.last = now
   // Phone time is ping-synchronized. Do not accept a late packet after
   // clients have declared the note a miss, or a replay of an earlier hit.
   const elapsed = clamp(c.at, now - latePacket, now + 45) - r.phaseStartedAt
+  if (elapsed - stats.last < tapInterval(shaker) || elapsed < (g.clanks[id]?.jamUntil ?? 0))
+    return { ignore: true }
+  stats.last = elapsed
   const notes = highway(g)
   const offset = (note: { at: number }) => Math.abs(note.at - elapsed)
+  const accompaniment = shaker && !g.lanes.some((lane) => lane.id === id)
   const target = notes
     .filter(
       (n) =>
-        n.owner === id &&
-        (shaker || n.bell === c.bell) &&
-        !g.hits.includes(n.index) &&
-        offset(n) <= hitWindow,
+        (accompaniment
+          ? n.index > (g.lastJingle[id] ?? -1)
+          : n.owner === id &&
+            (shaker || n.bell === c.bell) &&
+            !g.hits.includes(n.index) &&
+            !g.excused.includes(n.index)) && offset(n) <= hitWindow,
     )
     .sort((a, b) => offset(a) - offset(b))[0]
   const ring: Ring = { id, bell: c.bell, grade: 'CLANK!', pitch: 0, points: 0, best: g.best }
-  if (target) {
+  if (shaker && !target) return { ignore: true }
+  if (target && accompaniment) {
+    // Accompaniment has every beat available, not just one musician's share.
+    // It cannot consume somebody else's note or inflate the choir's Harmony.
+    g.lastJingle[id] = target.index
+    ring.grade = 'JINGLE!'
+    ring.points = 1
+    stats.shakes++
+  } else if (target) {
     const perfect = offset(target) <= 85
     ring.grade = perfect ? 'PERFECT!' : 'GOOD!'
     ring.pitch = target.pitch
     ring.index = target.index
-    ring.points = perfect ? 25 : 15
-    if (perfect) stats.perfect++
-  } else if (shaker) {
-    ring.grade = 'JINGLE!'
-    ring.points = 1
-    stats.shakes++
-  } else stats.clanks++
+    ring.points = shaker ? (perfect ? 10 : 6) : perfect ? 25 : 15
+    if (shaker) stats.shakes++
+    else if (perfect) stats.perfect++
+  } else {
+    stats.clanks++
+    ring.jamUntil = elapsed + bellJam
+    ring.points = p.score ? -Math.min(10, p.score) : 0
+  }
   recordRing(g, ring)
-  if (target) {
+  if (ring.index !== undefined) {
     g.best = Math.max(g.best, performanceAt(g, notes, now - r.phaseStartedAt).streak)
     ring.best = g.best
   }

@@ -45,7 +45,8 @@ export const games = {
       'Two matching traps wipe out your stash!',
     ],
     icons: ['🎁', '🏃', '💥'],
-    stakes: 'Bank to share the floor loot. Run alone for +40 extra! Biggest vault after 5 rounds wins.',
+    stakes:
+      'Split the floor loot. Bank alone in multiplayer for +25% (at least 10). Biggest vault after 5 rounds wins!',
     summary: ['Run to save your gifts or stay for more.', 'A repeat trap wipes out unbanked gifts!'],
   },
   choir: {
@@ -61,7 +62,7 @@ export const games = {
       'Wrong bell? CLANK! Miss? Silence!',
     ],
     stakes:
-      'Perfect +25 · Good +15. Misses and clanks cost Harmony. Aim for 90% or risk a ban below 35%!',
+      'Perfect +25 · Good +15 · Clank −10 and a short jam. Shake on the beat. Below 35% Harmony? Banned!',
     summary: ['Match the shape as it hits the gold line.', 'Misses and sour clanks cost Harmony!'],
     icons: ['🔔', '👀', '👆'],
   },
@@ -74,7 +75,7 @@ export const games = {
     hook: 'Predict the wild choice your family would make.',
     steps: ['One player takes the Hot Seat', 'Everyone predicts their pick', 'Watch the answers flip'],
     stakes:
-      'Match for +100. Hot Seat earns +50 per match (up to 200) or +100 for fooling everyone. High score wins!',
+      'Match for +100 each in pairs. Larger group? Hot Seat gets +50 per match (max 200), or +50 for fooling 3+ guessers!',
     summary: ['In the Hot Seat? Choose your favorite.', 'Everyone else guesses for +100!'],
     icons: ['🪑', '🤔', '🎉'],
   },
@@ -87,7 +88,7 @@ export const games = {
     hook: 'Give a clue. Spot the bluffer before they steal!',
     steps: ['Peek at your secret role', 'Give a clue or bluff', 'Vote to catch a Grinch'],
     stakes:
-      'Catch a Grinch and stop the steal for +100 each. Grinches get +200 for escaping or +150 for stealing!',
+      'Stop the steal for +100 each. Voted for the caught Grinch? +50 extra! Escape +200 · Steal +150.',
     summary: ['Give a clue without saying the word.', 'Vote for a bluffer or steal if caught!'],
     icons: ['🤫', '💬', '🕵️'],
   },
@@ -97,8 +98,12 @@ export const games = {
     minutes: '4–10',
     stars: 3,
     min: 1,
-    hook: 'Drift, boost and race for the cup! Kid Smart-Steer included.',
-    steps: ['Tilt or drag to steer', 'Hold Drift, release to boost', 'Grab gifts and tap Item to fire'],
+    hook: 'Drift, boost and race for the cup! Kid Assist keeps you on track.',
+    steps: [
+      'Tilt or drag to steer',
+      'Drift through turns, then release to boost',
+      'Grab gifts and tap Item to fire',
+    ],
     stakes: 'Finish 1st to 6th for 15, 12, 10, 8, 6 or 4 points. Most points wins. Falls cost time!',
     summary: ['Steer by touch or tilt. Hold Drift to turn.', 'Release for a boost. Tap Item to fire!'],
     icons: ['🏎️', '🔥', '🎁'],

@@ -18,7 +18,7 @@ export function party(count: number) {
     return result
   }
   const join = (isSpectator = false) => {
-    const id = `p${r.players.length + 1}`
+    const id = `p${r.nextSeat}`
     ok({ type: 'join', avatar: 0, name: '', isSpectator }, id)
     return id
   }

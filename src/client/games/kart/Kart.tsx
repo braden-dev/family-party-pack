@@ -1,6 +1,7 @@
 import { useEffect, type CSSProperties } from 'react'
 import { Crown } from 'lucide-react'
 import { cups, cupTracks, tracks, type KartView } from '../../../shared/games/kart'
+import { ribbon } from '../../../shared/quips'
 import { Character } from '../../art/Characters'
 import { useRoom } from '../../room'
 import { Confetti, HostControls, Prop } from '../../ui'
@@ -15,7 +16,9 @@ function Standings({ game }: { game: KartView }) {
   return (
     <main className="k-results rise">
       <div className="k-next">
-        <p className="kicker">Coming up · Race {state.round + 1} / 4</p>
+        <p className="kicker">
+          Coming up · Race {state.round + 1} / {state.rounds}
+        </p>
         <Postcard track={next} />
         <h2>{tracks[next].name}</h2>
         <p>{tracks[next].hint}</p>
@@ -24,7 +27,7 @@ function Standings({ game }: { game: KartView }) {
         <p className="kicker">
           {cups[game.cup]} · Race {state.round} complete
         </p>
-        <h1>Cup standings</h1>
+        <h1>Who’s insufferable now?</h1>
         <ol>
           {game.standings.map((p, i) => (
             <li
@@ -50,24 +53,34 @@ const awardIcons: Record<string, string> = {
   'Snowball Sniper': '⚪',
   'Boost Junkie': '🔥',
   'Clean Driver': '⭐',
+  'Fruitcake Magnet': '🍰',
 }
 
 function Awards({ game }: { game: KartView }) {
   const { state, tv } = useRoom()
   const cup = game.mode === 'cup'
-  const champion = game.standings[0]
+  const overall = game.standings[0]
+  const podium = game.standings.filter((p) => !p.bot).slice(0, 3)
+  const champion = podium[0]
   const ribbons = state.awards.map((a) => ({ ...a, racer: game.standings.find((p) => p.id === a.id) }))
   return (
     <main className="k-ceremony rise">
       <Confetti />
       <p className="kicker">
-        {cup ? cups[game.cup] : tracks[game.track].name} · {cup ? 'Cup champion' : 'Race winner'}
+        {overall?.bot ? (
+          <>{overall.name} snuck into first. No license. No shame!</>
+        ) : (
+          <>
+            {cup ? cups[game.cup] : tracks[game.track].name} · {cup ? 'Cup champion' : 'Race winner'}
+          </>
+        )}
       </p>
       <h1>
-        <Prop symbol="🏆" /> {champion?.name ?? 'Team North Pole'} wins!
+        <Prop symbol="🏆" /> {champion?.name ?? 'Team North Pole'}{' '}
+        {overall?.bot ? 'wins the human race!' : 'wins!'}
       </h1>
       <div className="k-platform">
-        {game.standings.slice(0, 3).map((p, i) => (
+        {podium.map((p, i) => (
           <div className={'k-medal medal-' + i} key={p.id}>
             {i === 0 && <Crown />}
             <Character index={p.avatar} />
@@ -84,7 +97,7 @@ function Awards({ game }: { game: KartView }) {
           <article key={title}>
             <Prop symbol={awardIcons[title]} />
             <div>
-              <h3>{title}</h3>
+              <h3 title={ribbon(title)[1]}>{ribbon(title)[0]}</h3>
               <b>{racer?.name}</b>
               <small>{value}</small>
             </div>

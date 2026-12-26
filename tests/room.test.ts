@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { games, keys, validCode } from '../src/shared/catalog'
 import { parseMessage } from '../src/worker/commands'
-import { buildSnapshotFor, deadline, expire, restoreRoom } from '../src/worker/engine'
-import { party, phone } from './party'
+import { buildSnapshotFor, connection, deadline, expire, restoreRoom } from '../src/worker/engine'
+import { finish } from '../src/worker/state'
+import { party, phone, tv } from './party'
 
 describe('one persistent room', () => {
   it('keeps tv and seat credentials out of every view and restores the same host on reconnect', () => {
@@ -96,10 +97,11 @@ describe('one persistent room', () => {
     expect(p.r.players.length).toBe(3)
   })
   it.each(keys)(
-    'finishes %s on timers alone, survives storage cloning and replays without rejoining',
+    'finishes %s after host setup, survives storage cloning and replays without rejoining',
     (game) => {
       const { r, start, tick, ok, snapshot } = party(Math.max(games[game].min, 3))
       start(game)
+      if (game === 'kart') ok({ type: 'next' })
       for (let i = 0; i < 150 && r.phase !== 'awards'; i++) {
         expect(buildSnapshotFor(structuredClone(r), phone('p2'))).toEqual(snapshot('p2'))
         tick()
@@ -214,4 +216,132 @@ it.each([
     }
   }
   expect(seen.size).toBe(size)
+})
+
+describe('A full night at the lodge', () => {
+  it('awards podium and ribbon stars once and carries them through replays and storage', () => {
+    const p = party(4)
+    p.join(true)
+    p.start('sketch')
+    p.r.players.forEach((q, i) => (q.score = i * 100))
+    finish(p.r, 2000, [
+      { title: 'First', value: 'a', tied: ['p3'] },
+      { title: 'Second', value: 'b', tied: ['p3'] },
+    ])
+    expect(p.snapshot().podium).toEqual(['p4', 'p3', 'p2'])
+    const stars = () => p.snapshot().players.map((q) => q.stars)
+    expect(stars()).toEqual([0, 1, 4, 3, 0])
+    p.next()
+    p.ok({ type: 'start' })
+    expect(stars()).toEqual([0, 1, 4, 3, 0])
+    expect(p.r.players.every((q) => q.score === 0)).toBe(true)
+    p.ok({ type: 'lobby' })
+    p.start('sleigh')
+    p.r.players[0].score = 150
+    finish(p.r, 3000, [])
+    const restored = structuredClone(p.r)
+    restoreRoom(restored, 5000)
+    expect(restored.players.map((q) => q.stars)).toEqual([3, 1, 4, 3, 0])
+  })
+  it('draws tied podium places once so the first phone cannot win every duet by join order', () => {
+    const p = party(2)
+    p.start('sleigh')
+    p.r.players.forEach((player) => (player.score = 400))
+    const draw = vi.spyOn(Math, 'random').mockReturnValue(0)
+    try {
+      finish(p.r, 2000, [])
+    } finally {
+      draw.mockRestore()
+    }
+    expect(p.snapshot().podium).toEqual(['p2', 'p1'])
+    expect(p.snapshot('p2').podium).toEqual(p.snapshot().podium)
+    expect(p.snapshot().players.map((player) => player.stars)).toEqual([2, 3])
+  })
+  it('hands the remote to the longest connected guest and restores only the original host', () => {
+    const p = party(3)
+    connection(p.r, phone('p2'), false, 2000)
+    connection(p.r, phone('p2'), true, 2500)
+    connection(p.r, phone('p1'), false, 3000)
+    expect(expire(p.r, 9000)).toBe(true)
+    expect(expire(p.r, 32999)).toBe(false)
+    expect(p.r.host).toBe('p1')
+    expect(expire(p.r, 33000)).toBe(true)
+    expect(p.r.host).toBe('p3')
+    connection(p.r, phone('p3'), false, 34000)
+    expire(p.r, 64000)
+    expect(p.r.host).toBe('p2')
+    connection(p.r, phone('p3'), true, 65000)
+    expect(p.r.host).toBe('p2')
+    connection(p.r, phone('p1'), true, 66000)
+    expect(p.r.host).toBe('p1')
+    connection(p.r, phone('p1'), false, 67000)
+    expire(p.r, 98000)
+    p.ok({ type: 'promote', id: 'p3' })
+    connection(p.r, phone('p1'), true, 99000)
+    expect(p.r.host).toBe('p3')
+  })
+  it('allows only the TV at the shelf to remove seats, without recycling IDs or leaking credentials', () => {
+    const p = party(3)
+    const remove = { type: 'remove', id: 'p1' } as const
+    expect(p.send(remove, 'p2').error).toBeTruthy()
+    p.start('sleigh')
+    expect(p.send(remove).error).toBeTruthy()
+    p.ok({ type: 'lobby' })
+    p.connect('p1', false)
+    p.ok(remove)
+    expect(p.r.host).toBe('p2')
+    expect(p.r.grace).toEqual({})
+    expect(p.snapshot('p1').me).toBeUndefined()
+    expect(p.join()).toBe('p4')
+    p.ok({ type: 'remove', id: 'p3' })
+    expect(p.r.players.map((q) => q.id)).toEqual(['p2', 'p4'])
+    expect(p.send({ type: 'start' }, 'p3').error).toBeTruthy()
+  })
+  it('freezes phase timers and inputs, even when player leases expire, until TV return', () => {
+    const p = party(4)
+    p.start('sleigh')
+    const end = p.r.phaseEndsAt!
+    const turn = p.r.turn
+    expect(connection(p.r, tv, false, 3000)).toBe(true)
+    expect(connection(p.r, tv, false, 4000)).toBe(false)
+    expect(p.snapshot('p1').pausedAt).toBe(3000)
+    expect(deadline(p.r)).toBe(Infinity)
+    connection(p.r, phone('p1'), false, 5000)
+    expire(p.r, 65000)
+    expect(p.r.host).toBe('p2')
+    expect(p.ok({ type: 'next' }, 'p2', 65000).ignore).toBe(true)
+    expect(p.r.turn).toBe(turn)
+    expect(p.r.phaseEndsAt).toBe(end)
+    connection(p.r, tv, true, 103000)
+    expect(p.snapshot('p2').pausedAt).toBeUndefined()
+    expect(p.r.phaseEndsAt).toBe(end + 100000)
+    expect(expire(p.r, end + 99999)).toBe(false)
+    expect(expire(p.r, end + 100000)).toBe(true)
+    expect(p.r.phase).toBe('guesses')
+  })
+  it('preserves the debate last call and running race effects across a TV outage', () => {
+    const p = party(3)
+    p.start('grinch')
+    p.next()
+    p.next()
+    for (const id of p.ids) p.ok({ type: 'accuse', id: id === 'p1' ? 'p2' : 'p1' }, id)
+    const lock = deadline(p.r)
+    connection(p.r, tv, false, 4000)
+    connection(p.r, tv, true, 84000)
+    expect(deadline(p.r)).toBe(lock + 80000)
+    p.ok({ type: 'lobby' })
+    p.start('kart')
+    p.next()
+    p.next()
+    const g = p.state('kart')
+    const d = g.entries.p1.driver
+    d.boostUntil = 5000
+    g.shots.push({ kind: 'cane', owner: 'p1', travel: 0, lane: 0, expires: 7500 })
+    connection(p.r, tv, false, 4000)
+    connection(p.r, tv, true, 34000)
+    expect(d.boostUntil).toBe(35000)
+    expect(g.shots[0].expires).toBe(37500)
+    expect(g.simulatedAt).toBe(31000)
+    expect(g.entries.p1.lastPose).toBe(31000)
+  })
 })

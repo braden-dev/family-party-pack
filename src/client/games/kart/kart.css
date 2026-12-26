@@ -265,6 +265,35 @@
   place-content: center stretch;
   gap: 14px;
 }
+.k-setup .k-assist {
+  justify-self: center;
+  margin: 0;
+}
+.k-setup .k-assist button {
+  min-height: 44px;
+  padding-inline: 1em;
+}
+.k-setup:has(.k-hint) > h2 {
+  visibility: hidden;
+}
+.k-setup .k-hint {
+  top: 1em;
+}
+@media (orientation: portrait) {
+  /* Reserve the heading for status so a tilt prompt never covers Host Remote. */
+  .phone-kart .k-setup > h2,
+  .phone-kart .k-setup > .k-hint {
+    grid-area: 1 / 1;
+    place-self: center;
+  }
+  .phone-kart .k-setup > .k-hint {
+    position: static;
+    transform: none;
+    max-width: 100%;
+    padding: 0.3em 0.7em;
+    font-size: 0.84rem;
+  }
+}
 .phone-kart .k-setup > p {
   font-size: 0.94em;
   color: #d9f6ec;
@@ -368,6 +397,71 @@
 .phone .host-actions:has(.k-compact) {
   width: min(79vw, 430px);
 }
+@media (orientation: portrait) and (max-height: 810px) {
+  .phone.phone-kart.phase-setup {
+    padding-block: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .phone-kart .k-setup {
+    gap: 9px;
+  }
+  .phone-kart .k-setup > p {
+    display: none;
+  }
+  .k-setup .k-options.k-compact {
+    gap: 11px;
+  }
+  .k-setup .k-compact .ticket {
+    padding: 10px 12px 12px;
+    gap: 7px;
+  }
+  .k-setup .k-compact .k-setting {
+    gap: 4px;
+  }
+  .k-setup .k-compact .k-choice button:has(small) {
+    min-height: 46px;
+    padding: 3px 2px;
+    gap: 0;
+  }
+  .k-setup .k-compact .k-pick {
+    gap: 7px;
+  }
+  .k-setup .k-compact .k-cups button {
+    min-height: 50px;
+    padding: 0.3em 0.36em;
+    font-size: 0.92rem;
+  }
+  .k-setup .k-compact .k-courses {
+    gap: 7px;
+    grid-template-rows: repeat(2, minmax(45px, 1fr));
+  }
+  .k-setup .k-compact .k-courses > * {
+    padding: 3px;
+    min-height: 45px;
+  }
+  .k-setup .k-compact .k-caption {
+    font-size: 0.9rem;
+  }
+  .phone-kart .k-setup > .gold-btn {
+    min-height: 46px;
+    padding: 0.4em 1em;
+  }
+}
+@media (orientation: portrait) and (max-height: 610px) {
+  .phone-kart .k-setup > h2 {
+    font-size: 1.14rem;
+    min-height: 26px;
+    align-content: center;
+  }
+  .k-setup .k-compact .k-pick h2 {
+    display: none;
+  }
+}
+@media (max-width: 340px) and (max-height: 610px) {
+  .k-setup .k-compact .k-cups small {
+    display: none;
+  }
+}
 @media (orientation: landscape) and (max-height: 580px) {
   .phone.phone-kart.phase-setup,
   .phone.phone-kart.phase-standings,
@@ -381,10 +475,19 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 7px 12px;
   }
-  .phone-kart .k-setup > h2 {
-    font-size: 1.36rem;
-    align-self: center;
-    text-align: left;
+  .phone-kart .k-setup:has(.k-assist) > h2 {
+    display: none;
+  }
+  .k-setup .k-assist {
+    justify-self: start;
+  }
+  .k-setup .k-hint {
+    top: auto;
+    bottom: calc(100% + 12px);
+    left: 43%;
+    max-width: calc(100% - 300px);
+    font-size: 0.85rem;
+    padding-block: 0.34em;
   }
   .phone-kart .k-setup > p {
     display: none;

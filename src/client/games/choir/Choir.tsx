@@ -10,10 +10,12 @@ import {
   noteName,
   rating,
   songs,
+  tapInterval,
   type ChoirView,
 } from '../../../shared/games/choir'
+import { crowd, crowdTier, pick, trainwrecks, verdicts } from '../../../shared/quips'
 import { useBurst, useClock, useRoom } from '../../room'
-import { PlayerTag, Prop, ScoreStrip, Wait } from '../../ui'
+import { PlayerTag, Prop, ScoreStrip, Wait, playerById } from '../../ui'
 import { Handbell, InstrumentName } from './Instruments'
 import { Highway, nextPitch } from './Highway'
 import './choir.css'
@@ -33,7 +35,7 @@ function Setup({ game: g }: { game: ChoirView }) {
         <p className="kicker">
           {chaos ? 'Vote for a sound on your phone' : 'Choose three bells or Kid Mode'}
         </p>
-        <h1>{chaos ? 'Chaos encore' : 'Classic Bells'}</h1>
+        <h1>{chaos ? 'NOW DO IT WITH CATS!' : 'Classic Bells'}</h1>
         <h3>{title}</h3>
         {chaos ? (
           <div className="packs">
@@ -42,7 +44,7 @@ function Setup({ game: g }: { game: ChoirView }) {
             ))}
           </div>
         ) : (
-          <p>Ring on the gold line. Little hands can shake anytime!</p>
+          <p>Ring on the gold line. Little hands can shake on the beat!</p>
         )}
         <div className="choir-roster">
           {state.players
@@ -98,7 +100,7 @@ function Setup({ game: g }: { game: ChoirView }) {
       ) : (
         <p>
           {shaker
-            ? 'Add sparkles with every tap!'
+            ? 'Shake when the button lights up!'
             : 'Follow the shapes on your phone. Ring on the gold line!'}
         </p>
       )}
@@ -109,12 +111,13 @@ export function Choir({ game: g }: { game: ChoirView }) {
   const { state, tv } = useRoom()
   if (state.phase === 'setup') return <Setup game={g} />
   if (state.phase === 'song') return <Concert game={g} />
-  const percent = harmony(g.performed, g.possible)
+  const percent = g.roundPercent ?? harmony(g.performed, g.possible)
   return (
     <main className="choir-rating rise">
-      <Prop symbol={percent > 60 ? '🏆' : '💫'} />
+      <Prop symbol={percent >= 75 ? '🏆' : '💫'} />
       <p className="kicker">Choir rating</p>
       <h1>{rating(percent)}</h1>
+      <p>{pick(verdicts[crowdTier(percent)], state.turn)}</p>
       <h3>
         {percent}% harmony · Best streak {g.best}
       </h3>
@@ -133,7 +136,9 @@ function Concert({ game: g }: { game: ChoirView }) {
   const lane = g.lanes.find((l) => l.id === me?.id)
   const shaker = !!me && g.shakers.includes(me.id)
   const keys = useRef<HTMLDivElement>(null)
-  const last = useRef(0)
+  const last = useRef(-1000)
+  const jam = me && g.clanks[me.id]?.jamUntil
+  const jammed = jam !== undefined && time < jam
   useBurst((e) => {
     if (e.type !== 'ring' || e.ring.id !== me?.id) return
     const button = keys.current?.children[e.ring.bell]
@@ -153,8 +158,9 @@ function Concert({ game: g }: { game: ChoirView }) {
   })
   function tap(bell: number) {
     const at = now()
-    if (at - last.current < (shaker ? 235 : 100)) return
-    last.current = at
+    const elapsed = at - state.phaseStartedAt
+    if (elapsed - last.current < tapInterval(shaker) || (jam !== undefined && elapsed < jam)) return
+    last.current = elapsed
     send({ type: 'ring', bell, at })
   }
   const meter = (
@@ -168,6 +174,12 @@ function Concert({ game: g }: { game: ChoirView }) {
     </div>
   )
   const stage = <Highway game={g} notes={notes} time={time} />
+  const beat = Math.floor((time - 8000) / 6000)
+  const clanker = Object.entries(g.clanks).sort(([, a], [, b]) => b.count - a.count)[0]
+  const comment =
+    clanker && beat % 2 === 1
+      ? pick(trainwrecks, beat + state.turn, playerById(state, clanker[0])?.name)
+      : pick(crowd[crowdTier(result.percent)], beat + state.turn)
   if (tv)
     return (
       <main className="concert">
@@ -186,9 +198,9 @@ function Concert({ game: g }: { game: ChoirView }) {
         </header>
         {stage}
         <div className={`music-legend ${result.percent < 55 ? 'cover-ears' : ''}`}>
-          {result.percent < 55 ? (
+          {time >= 8000 ? (
             <>
-              <Prop symbol="🎅" /> Santa is covering his ears!
+              <Prop symbol="🎅" /> {comment}
             </>
           ) : (
             <>
@@ -217,9 +229,8 @@ function Concert({ game: g }: { game: ChoirView }) {
           const pitch = lane && noteName(nextPitch(lane, bell, notes, g.hits, time))
           const active = notes.some(
             (n) =>
-              n.owner === me!.id &&
+              (!lane || (n.owner === me!.id && !g.hits.includes(n.index))) &&
               (shaker || n.bell === bell) &&
-              !g.hits.includes(n.index) &&
               Math.abs(n.at - time) <= hitWindow,
           )
           return (
@@ -227,6 +238,7 @@ function Concert({ game: g }: { game: ChoirView }) {
               key={bell}
               className={`ring-btn ${active ? 'on-beat' : ''}`}
               style={{ '--bell': color } as CSSProperties}
+              disabled={jammed}
               aria-label={shaker ? 'Jingle' : 'Bell ' + (bell + 1) + ' ' + pitch}
               onPointerDown={(e) => {
                 e.preventDefault()
@@ -242,17 +254,19 @@ function Concert({ game: g }: { game: ChoirView }) {
                 </span>
               )}
               <Handbell color={color} shaker={shaker} />
-              <b>{shaker ? 'SHAKE!' : pitch}</b>
+              <b>{jammed ? 'JAM!' : shaker ? 'SHAKE!' : pitch}</b>
             </button>
           )
         })}
       </div>
       <p className="beat-help">
-        {shaker
-          ? lane
-            ? 'Shake on the gold line!'
-            : 'Tap any time to jingle!'
-          : 'Match the shape on the gold line!'}
+        {jammed
+          ? 'CLANK! Bells jammed for a moment.'
+          : shaker
+            ? lane
+              ? 'Shake on the gold line!'
+              : 'Tap when it lights up! One jingle per beat.'
+            : 'Match the shape on the gold line!'}
       </p>
     </main>
   )

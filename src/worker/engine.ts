@@ -24,6 +24,9 @@ export function createRoom(code: string, tvKey: string, now = Date.now()): Room 
     code,
     tvKey,
     credentials: {},
+    connectedAt: {},
+    nextSeat: 1,
+    podium: [],
     players: [],
     selected: 'sketch',
     spoken: false,
@@ -73,17 +76,19 @@ export function buildSnapshotFor(r: Room, viewer: Viewer): Snapshot {
     sketchMode: r.sketchMode,
     turn: r.turn,
     phase: r.phase,
+    pausedAt: r.pausedAt,
     phaseStartedAt: r.phaseStartedAt,
     phaseEndsAt: r.phaseEndsAt,
     round: r.round,
     rounds: r.rounds,
     game: gameView(r, me),
     awards: r.awards,
+    podium: r.podium,
   }
 }
 
 export function advance(r: Room, now: number) {
-  if (r.phase === 'awards' || r.phase === 'lobby') return
+  if (r.pausedAt !== undefined || r.phase === 'awards' || r.phase === 'lobby') return
   if (r.phase === 'intro') {
     const count = present(r).length
     if (count < games[r.selected].min) {
@@ -96,8 +101,8 @@ export function advance(r: Room, now: number) {
       sketch: Math.min(count, 6),
       stocking: 5,
       choir: 2,
-      sleigh: Math.min(8, count),
-      grinch: 2,
+      sleigh: Math.max(4, Math.min(8, count)),
+      grinch: count >= 5 ? 3 : 2,
       kart: 4,
     }[r.selected]
     return { sketch, stocking, choir, sleigh, grinch, kart }[r.selected].begin(r, now)
@@ -120,11 +125,20 @@ export function advance(r: Room, now: number) {
 }
 export function deadline(r: Room) {
   const lock = r.phase === 'debate' && r.game?.id === 'grinch' ? r.game.debate?.lockAt : undefined
-  return Math.min(r.phaseEndsAt ?? Infinity, lock ?? Infinity, ...Object.values(r.grace))
+  // Network leases and the host remote run on wall time, even while the game is frozen.
+  const game =
+    r.pausedAt === undefined ? Math.min(r.phaseEndsAt ?? Infinity, lock ?? Infinity) : Infinity
+  return Math.min(game, r.handoffAt ?? Infinity, ...Object.values(r.grace))
 }
 export function expire(r: Room, now: number) {
   if (deadline(r) > now) return false
   for (const [id, until] of Object.entries(r.grace)) if (until <= now) delete r.grace[id]
+  if (r.handoffAt !== undefined && r.handoffAt <= now) {
+    r.originalHost ??= r.host
+    r.host = nextHost(r)
+    delete r.handoffAt
+  }
+  if (r.pausedAt !== undefined) return true
   if (r.phaseEndsAt !== null && r.phaseEndsAt <= now) advance(r, now)
   else rosterChanged(r, now)
   return true
@@ -153,14 +167,57 @@ function fastForward(r: Room, now: number) {
   if (ready) advance(r, now)
 }
 function rosterChanged(r: Room, now: number) {
+  if (r.pausedAt !== undefined) return
+  if (r.game?.id === 'stocking') stocking.rosterChanged(r, r.game, now)
   if (r.game?.id === 'kart') kart.checkFinish(r, r.game, now)
-  if (r.game?.id === 'choir') choir.rosterChanged(r, r.game)
+  if (r.game?.id === 'choir') choir.rosterChanged(r, r.game, now)
   fastForward(r, now)
 }
+function nextHost(r: Room) {
+  return r.players
+    .filter((p) => p.connected)
+    .sort((a, b) => r.connectedAt[a.id] - r.connectedAt[b.id])[0]?.id
+}
+function welcome(r: Room, id: string, now: number) {
+  r.connectedAt[id] = now
+  if (id === r.originalHost) {
+    r.host = id
+    delete r.originalHost
+  }
+  r.host ??= id
+  if (r.host === id) delete r.handoffAt
+}
+function television(r: Room, connected: boolean, now: number) {
+  if (!connected) {
+    if (r.pausedAt !== undefined) return false
+    r.pausedAt = now
+    return true
+  }
+  if (r.pausedAt === undefined) return false
+  const delay = Math.max(0, now - r.pausedAt)
+  delete r.pausedAt
+  r.phaseStartedAt += delay
+  if (r.phaseEndsAt !== null) r.phaseEndsAt += delay
+  const g = r.game
+  if (g?.id === 'grinch' && g.debate) {
+    g.debate.earliest += delay
+    g.debate.deadline += delay
+    if (g.debate.lockAt !== undefined) g.debate.lockAt += delay
+  }
+  if (g?.id === 'kart') kart.resume(g, delay)
+  rosterChanged(r, now)
+  return true
+}
 export function connection(r: Room, v: Viewer, connected: boolean, now: number) {
+  if (v.role === 'tv') return television(r, connected, now)
   const p = seat(r, v)
   if (!p || p.connected === connected) return false
   p.connected = connected
+  if (connected) welcome(r, p.id, now)
+  else {
+    delete r.connectedAt[p.id]
+    if (r.host === p.id) r.handoffAt = now + 30000
+  }
   if (!connected && !p.isSpectator) r.grace[p.id] = now + 6000
   else delete r.grace[p.id]
   rosterChanged(r, now)
@@ -180,17 +237,26 @@ function join(r: Room, v: Viewer, c: Extract<Command, { type: 'join' }>, now: nu
     return { privateOnly: true }
   }
   if (r.players.length >= 48) return fail('All seats are full. Ask the TV to create a new room.')
-  const id = `p${r.players.length + 1}`
+  const id = `p${r.nextSeat++}`
   const name = displayName(r, c, id)
-  r.players.push({ id, name, avatar: c.avatar, isSpectator: c.isSpectator, connected: true, score: 0 })
+  r.players.push({
+    id,
+    name,
+    avatar: c.avatar,
+    isSpectator: c.isSpectator,
+    connected: true,
+    score: 0,
+    stars: 0,
+  })
   r.credentials[v.playerId] = id
-  r.host ??= id
+  welcome(r, id, now)
   rosterChanged(r, now)
   return {}
 }
 function lobby(r: Room, now: number) {
   r.game = undefined
   r.awards = []
+  r.podium = []
   r.round = r.rounds = 0
   r.ready = []
   phase(r, 'lobby', now)
@@ -199,11 +265,31 @@ function lobby(r: Room, now: number) {
 // but retire an incompatible live game safely back to the shelf.
 export function restoreRoom(r: Room, now: number) {
   r.grace ??= {}
+  r.podium ??= []
+  r.connectedAt ??= {}
+  r.nextSeat ??= Math.max(0, ...r.players.map((p) => Number(p.id.slice(1)))) + 1
+  for (const p of r.players) {
+    p.stars ??= 0
+    if (p.connected) r.connectedAt[p.id] ??= now
+  }
+  if (r.host && !player(r, r.host)?.connected) r.handoffAt ??= now + 30000
   r.ready ??= []
   r.sketchMode ??= 'bluff'
-  if (!keys.includes(r.selected) || (r.game?.id === 'choir' && !('clanks' in r.game))) {
+  if (
+    !keys.includes(r.selected) ||
+    (r.game?.id === 'stocking' && !('misses' in r.game)) ||
+    (r.game?.id === 'choir' && !('lastJingle' in r.game))
+  ) {
     if (!keys.includes(r.selected)) r.selected = 'sketch'
     lobby(r, now)
+  }
+  if (r.game?.id === 'sleigh') {
+    for (const stats of Object.values(r.game.stats)) stats.guesses ??= stats.hits
+  }
+  if (r.game?.id === 'kart') {
+    r.game.assists ??= []
+    for (const entry of Object.values(r.game.entries)) entry.driftCharge ??= 0
+    if (r.phase === 'setup') r.phaseEndsAt = null
   }
   if (r.phase === 'intro') r.phaseEndsAt = null
 }
@@ -226,14 +312,22 @@ function hostAction(r: Room, c: Command, now: number): Change {
       r.awards = []
       r.round = r.rounds = 0
       r.ready = []
-      r.sketchMode = 'bluff'
+      r.podium = []
+      if (r.selected === 'sketch') {
+        r.sketchMode =
+          r.phase === 'awards'
+            ? r.sketchMode
+            : active(r).length === 2
+              ? 'family'
+              : (r.preferredSketchMode ?? 'bluff')
+      }
       phase(r, 'intro', now)
       return {}
     }
     case 'sketchMode':
       if (r.phase !== 'intro' || r.selected !== 'sketch') break
       if (r.sketchMode !== c.mode) r.ready = []
-      r.sketchMode = c.mode
+      r.preferredSketchMode = r.sketchMode = c.mode
       return {}
     case 'next':
       advance(r, now)
@@ -278,10 +372,29 @@ export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
   if (c.type === 'join') return join(r, v, c, now)
   const p = seat(r, v)
   if (v.role !== 'tv' && !p?.connected) return fail('Join the party first!')
+  if (r.pausedAt !== undefined) return { ignore: true }
+  if (c.type === 'remove') {
+    if (v.role !== 'tv' || r.phase !== 'lobby' || !player(r, c.id))
+      return fail('Remove players from the TV crew list at the shelf.')
+    const credential = Object.keys(r.credentials).find((key) => r.credentials[key] === c.id)
+    if (credential) delete r.credentials[credential]
+    r.players = r.players.filter((p) => p.id !== c.id)
+    delete r.grace[c.id]
+    delete r.connectedAt[c.id]
+    delete r.lastCheer[c.id]
+    if (r.originalHost === c.id) delete r.originalHost
+    if (r.host === c.id) {
+      r.host = nextHost(r)
+      delete r.handoffAt
+    }
+    return { removed: credential }
+  }
   if (c.type === 'promote') {
     if (v.role !== 'tv' || !player(r, c.id)?.connected)
       return fail('Promote a connected player on the TV.')
     r.host = c.id
+    delete r.originalHost
+    delete r.handoffAt
     return {}
   }
   if (

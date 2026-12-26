@@ -26,7 +26,11 @@ async function newClient(width, height, mobile = false) {
         super(...args)
         this.addEventListener('message', (e) => {
           const data = JSON.parse(e.data)
-          if (data.type === 'state') window.latest = data.state
+          if (data.type === 'state') {
+            if (data.state.phase === 'rating' && window.latest?.phase === 'song')
+              window.voicesAtSongEnd = window.notesPlayed
+            window.latest = data.state
+          }
           if (data.type === 'ring') window.rings.push(data.ring)
         })
       }
@@ -153,8 +157,15 @@ try {
   const end = async (id) => {
     await tv.locator('.awards').waitFor()
     await capture(tv, id + '-awards')
+    const stars = await tv.evaluate(() => window.latest.players.map((p) => p.stars))
+    assert(Math.max(...stars) >= 3)
     await click(tv, 'Back to game shelf')
     await tv.locator('.tv-lobby').waitFor()
+    assert.deepEqual(
+      await tv.locator('.crew-list .night-stars').allTextContents(),
+      stars.map((n) => '★ ' + n),
+    )
+    if (id === 'sketch-bluff') await capture(tv, 'party-stars')
   }
   const session = { tv, phones, code, start, skip, end, capture, click }
   if (!process.env.GAME || process.env.GAME === 'sketch') await sketchTour(session)
@@ -234,13 +245,15 @@ try {
       if (round === 1) await capture(host, 'grinch-clue-phone')
       await Promise.all(
         phones.map(async (p, i) => {
-          await p.locator('#clue').fill(['A little magic', 'Midnight', 'Frosty morning', 'Fancy'][i])
+          await p
+            .locator('#clue')
+            .fill(['A sparkling mystery', 'Dazzling', 'Frosty morning', 'Fancy'][i])
           if (!deadlines || round !== 1 || i !== 0) await click(p, 'Submit clue')
         }),
       )
       await tv.locator('.phase-debate').waitFor({ timeout: deadlines ? 49000 : 7500 })
       if (round === 1) {
-        await tv.locator('.case-notes').getByText('A little magic').waitFor()
+        await tv.locator('.case-notes').getByText('A sparkling mystery').waitFor()
         const suspect = guest.locator('.suspects button').first()
         await guest.locator('.privacy-card:enabled').waitFor()
         const before = await suspect.boundingBox()
@@ -270,7 +283,7 @@ try {
       }
       await click(thief, word)
       for (const p of [tv, ...phones])
-        await p.locator('.case-notes').getByText('A little magic').waitFor()
+        await p.locator('.case-notes').getByText('A sparkling mystery').waitFor()
       await thief.getByRole('dialog').locator('.timer').waitFor()
       if (!deadlines || round !== 1) await click(thief, 'Steal this card')
       await tv.locator('.steal-guess').waitFor({ timeout: 18000 })
@@ -285,7 +298,17 @@ try {
     await click(tv, 'Spoken couch')
     await start('grinch')
     await skip()
-    for (const p of phones) await click(p, 'Done')
+    for (let i = 0; i < phones.length; i++) {
+      await tv.waitForFunction(
+        (count) => window.latest.phase === 'clue' && window.latest.game.ready === count,
+        i,
+      )
+      const speaker = await tv.evaluate(() => window.latest.game.speaker)
+      await click(
+        phones.find((_, index) => speaker === 'p' + (index + 1)),
+        'Done',
+      )
+    }
     await tv.locator('.phase-debate').waitFor()
     await click(tv, 'Shelf')
     await click(tv, 'Back to shelf')

@@ -56,12 +56,32 @@ export function useKeyboard(session: Session) {
 }
 
 type MotionSupport = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }
-export function Assist({ session }: { session: Session }) {
-  const [assist, setAssist] = useState(session.controls.assist)
+// An iOS permission grant survives the setup -> countdown component change,
+// but we must ask again on a fresh document, from a user gesture.
+let tiltGranted = false
+export function Assist({ session }: { session?: Session }) {
+  const { me, state, send } = useRoom()
+  const assist = !!me && state.game?.id === 'kart' && state.game.assists.includes(me.id)
+  const loaded = useRef(false)
+  useEffect(() => {
+    if (session) session.controls.assist = assist
+    else if (!loaded.current) {
+      loaded.current = true
+      try {
+        if (!assist && sessionStorage.getItem('kart-assist') === 'on')
+          send({ type: 'kartAssist', on: true })
+      } catch {
+        /* private mode */
+      }
+    }
+  }, [session, assist, send])
   const [gyro, setGyro] = useState(() => {
     try {
       const sensor = window.DeviceOrientationEvent as MotionSupport | undefined
-      return !!sensor && !sensor.requestPermission && sessionStorage.getItem('kart-tilt') === 'on'
+      return (
+        tiltGranted ||
+        (!!sensor && !sensor.requestPermission && sessionStorage.getItem('kart-tilt') === 'on')
+      )
     } catch {
       return false
     }
@@ -74,6 +94,7 @@ export function Assist({ session }: { session: Session }) {
     return () => clearTimeout(id)
   }, [hint])
   const fallback = () => {
+    tiltGranted = false
     setGyro(false)
     try {
       sessionStorage.setItem('kart-tilt', 'off')
@@ -84,6 +105,7 @@ export function Assist({ session }: { session: Session }) {
   }
   async function toggle() {
     if (gyro) {
+      tiltGranted = false
       setGyro(false)
       try {
         sessionStorage.setItem('kart-tilt', 'off')
@@ -98,13 +120,14 @@ export function Assist({ session }: { session: Session }) {
     setWaiting(true)
     try {
       if (sensor.requestPermission && (await sensor.requestPermission()) !== 'granted') return fallback()
+      tiltGranted = true
       setGyro(true)
       try {
         sessionStorage.setItem('kart-tilt', 'on')
       } catch {
         /* private mode */
       }
-      setHint('Hold steady to center tilt')
+      setHint(session ? 'Hold steady to center tilt' : 'Tilt ready · Hold steady at the start')
     } catch {
       fallback()
     } finally {
@@ -112,7 +135,7 @@ export function Assist({ session }: { session: Session }) {
     }
   }
   useEffect(() => {
-    if (!gyro) return
+    if (!gyro || !session) return
     let zero: number | undefined
     const reset = () => {
       zero = undefined
@@ -152,15 +175,15 @@ export function Assist({ session }: { session: Session }) {
     <>
       <div className="k-assist">
         <button aria-label="Tilt Steer" aria-pressed={gyro} disabled={waiting} onClick={toggle}>
-          <Smartphone /> Tilt
+          <Smartphone /> {session ? 'Tilt' : 'Tilt Steer'}
         </button>
         <button
           aria-label="Kid Assist"
           aria-pressed={assist}
           onClick={() => {
-            setAssist(!assist)
-            session.controls.assist = !assist
-            setHint(assist ? 'Smart-Steer off' : 'Smart-Steer on · Safe from falls')
+            send({ type: 'kartAssist', on: !assist })
+            if (session) session.controls.assist = !assist
+            setHint(assist ? 'Kid Assist off' : 'Kid Assist on · Safer turns at 94% speed')
             try {
               sessionStorage.setItem('kart-assist', assist ? 'off' : 'on')
             } catch {

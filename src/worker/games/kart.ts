@@ -8,6 +8,7 @@ import {
   cupPoints,
   cupTracks,
   drive,
+  driftRate,
   gotGift,
   gotPad,
   gridDriver,
@@ -38,10 +39,11 @@ type Entry = {
   driver: Driver
   lastPose: number
   credit: number
-  driftSince: number
+  driftCharge: number
 }
 export type KartState = Settings & {
   id: 'kart'
+  assists: string[]
   grid: Racer[]
   standings: Result[]
   stats: Record<string, Stats>
@@ -58,6 +60,7 @@ export function begin(r: Room, now: number) {
     track: 'evergreen',
     bots: true,
     laps: 2,
+    assists: [],
     grid: [],
     standings: [],
     entries: {},
@@ -65,7 +68,7 @@ export function begin(r: Room, now: number) {
     shots: [],
     simulatedAt: now,
   }
-  phase(r, 'setup', now, 20)
+  phase(r, 'setup', now)
 }
 export function configure(r: Room, g: KartState, c: Extract<Command, { type: 'kartSetup' }>) {
   g.mode = c.mode ?? g.mode
@@ -79,6 +82,18 @@ export function configure(r: Room, g: KartState, c: Extract<Command, { type: 'ka
   if (g.mode === 'cup' || !cupTracks(g.cup).includes(g.track)) g.track = cupTracks(g.cup)[0]
   r.rounds = g.mode === 'cup' ? 4 : 1
 }
+// All absolute effect times must move with the race clock on a TV reconnect.
+export function resume(g: KartState, delay: number) {
+  g.simulatedAt += delay
+  for (const shot of g.shots) shot.expires += delay
+  for (const entry of Object.values(g.entries)) {
+    entry.lastPose += delay
+    const d = entry.driver
+    if (d.finishedAt) d.finishedAt += delay
+    for (const key of ['readyAt', 'boostUntil', 'spinUntil', 'rescueUntil', 'shieldUntil'] as const)
+      if (d[key]) d[key] += delay
+  }
+}
 export function frame(r: Room, g: KartState): KartFrame {
   return {
     type: 'kartFrame',
@@ -91,10 +106,24 @@ export function frame(r: Room, g: KartState): KartFrame {
 }
 export function view(r: Room, g: KartState): KartView {
   const { id, mode, cup, track, bots, laps, grid, standings } = g
-  return { id, mode, cup, track, bots, laps, grid, standings, frame: frame(r, g) }
+  return { id, mode, cup, track, bots, laps, assists: g.assists, grid, standings, frame: frame(r, g) }
 }
 
-const botNames = ['Jingle Bot', 'Blitzen', 'Frosty', 'Sprinkles', 'Pip', 'Chestnut']
+// Same order as the portrait catalog, independent of the free grid slots.
+const botNames = [
+  'Waddles',
+  'Mall Santa',
+  'Crumbs',
+  'Blitzen',
+  'Jingle Bot',
+  'Brrrnard',
+  'Catrick',
+  'Frosty',
+  'Foxtrot',
+  'Moosletoe',
+  'Owl Capone',
+  'Hopalong',
+]
 function lineUp(r: Room, g: KartState, now: number) {
   if (g.mode === 'cup') g.track = cupTracks(g.cup)[r.round - 1]
   // With a full couch the guests who sat out have first pick at the next grid.
@@ -114,7 +143,10 @@ function lineUp(r: Room, g: KartState, now: number) {
     const previous = g.standings.find((p) => p.id === id)
     const preferred = previous?.avatar ?? unused[0]
     const avatar = unused.splice(Math.max(0, unused.indexOf(preferred)), 1)[0] % avatars.length
-    const name = r.players.some((p) => p.name === botNames[i]) ? botNames[i] + ' Jr.' : botNames[i]
+    const nickname = botNames[avatar]
+    const name = r.players.some((p) => p.name.toLowerCase() === nickname.toLowerCase())
+      ? nickname + ' Jr.'
+      : nickname
     g.grid.push({ id, name, avatar, color: colors[g.grid.length], bot: true })
   }
   g.shots = []
@@ -122,7 +154,7 @@ function lineUp(r: Room, g: KartState, now: number) {
   g.simulatedAt = now
   for (const [i, racer] of g.grid.entries()) {
     const { id } = racer
-    g.entries[id] = { driver: gridDriver(g.track, i), lastPose: now, credit: 0.006, driftSince: 0 }
+    g.entries[id] = { driver: gridDriver(g.track, i), lastPose: now, credit: 0.006, driftCharge: 0 }
     g.stats[id] ??= { drift: 0, shots: 0, boosts: 0, hits: 0, distance: 0 }
     const previous = g.standings.find((row) => row.id === id)
     if (previous) Object.assign(previous, racer)
@@ -169,6 +201,7 @@ function score(r: Room, g: KartState, now: number) {
       best(awardStats, 'Drift Wizard', (s) => Math.round(s.drift), 'seconds'),
       best(awardStats, 'Snowball Sniper', (s) => s.shots, 'direct hits'),
       best(awardStats, 'Boost Junkie', (s) => s.boosts, 'boosts'),
+      best(awardStats, 'Fruitcake Magnet', (s) => s.hits, 'spinouts'),
       clean.length
         ? {
             title: 'Clean Driver',
@@ -269,7 +302,7 @@ function moveShots(r: Room, g: KartState, now: number, dt: number, events: KartI
       const target = g.entries[shot.target].driver
       shot.lane += (target.lane - shot.lane) * (1 - Math.exp(-dt * 6))
     }
-    shot.travel += (projectileSpeed(shot.kind) * dt) / length
+    shot.travel += (projectileSpeed(shot.kind, g.track) * dt) / length
     for (const p of g.grid) {
       if (p.id === shot.owner || !online(r, p)) continue
       const d = g.entries[p.id].driver
@@ -281,9 +314,9 @@ function moveShots(r: Room, g: KartState, now: number, dt: number, events: KartI
         d.spinUntil = now + 1080
         d.speed *= 0.32
         d.boostUntil = d.drift = 0
-        g.entries[p.id].driftSince = 0
+        g.entries[p.id].driftCharge = 0
         g.stats[p.id].hits++
-        if (shot.kind === 'snowball') g.stats[shot.owner].shots++
+        g.stats[shot.owner].shots++
       }
       events.push({
         type: 'kartItem',
@@ -303,9 +336,12 @@ function moveShots(r: Room, g: KartState, now: number, dt: number, events: KartI
 // per room. Subdivide busy frames so small traps cannot be stepped over.
 export function simulate(r: Room, g: KartState, now: number) {
   const events: KartItem[] = []
-  if (r.phase !== 'racing') return events
+  if (r.phase !== 'racing' || r.pausedAt !== undefined) return events
   const humans = g.grid.filter((p) => !p.bot && online(r, p))
-  const leader = Math.max(0, ...humans.map((p) => g.entries[p.id].driver.travel))
+  const distances = humans.map((p) => g.entries[p.id].driver.travel)
+  const leader = Math.max(...distances),
+    trailer = Math.min(...distances)
+  const bots = g.grid.filter((p) => p.bot)
   const pack = g.grid.map((racer) => g.entries[racer.id].driver)
   let clock = Math.max(g.simulatedAt, now - 500)
   while (clock < now) {
@@ -320,8 +356,10 @@ export function simulate(r: Room, g: KartState, now: number) {
         drift = d.drift
       const bend = sampleTrack(g.track, before + 0.009).bend
       const lane = Math.sin(before * 32 + i * 4.2) * 3.6 + Math.cos(before * 12 + i) * 1.4
-      const pace =
-        0.84 + 0.012 * i + (humans.length ? clamp((leader - before) * 0.95, -0.105, 0.1) : 0)
+      // Give the kids at the back a rival, even when one grown-up is miles ahead.
+      const slot = bots.length > 1 ? bots.indexOf(p) / (bots.length - 1) : 0.5
+      const target = leader + (trailer - leader) * slot
+      const pace = 1 - 0.08 * slot + (humans.length ? clamp((target - before) * 1.4, -0.2, 0.2) : 0)
       drive(
         d,
         {
@@ -391,15 +429,19 @@ function acceptPose(
   d.steer = clamp(angleDelta(c.angle - center.angle) / 0.28, -1, 1)
   d.speed = c.speed
   if (d.spinUntil <= now && c.drift) {
-    entry.driftSince ||= now
-    d.drift = Math.sign(c.drift) * Math.min(Math.abs(c.drift), (now - entry.driftSince) / 1000 + 0.09)
-    g.stats[id].drift += Math.min(elapsed, 150) / 1000
+    // Cap the reported local charge as well. The 90 ms allowance applies
+    // once per slide, never per packet, and a turbo cannot charge another.
+    const available = Math.max(0, Math.min(elapsed, now - d.boostUntil))
+    if (available > 0) entry.driftCharge += (Math.min(available, 250) / 1000) * driftRate(d.steer)
+    const limit = entry.driftCharge ? entry.driftCharge + 0.09 : 0
+    d.drift = Math.sign(c.drift) * Math.min(Math.abs(c.drift), limit)
+    if (d.drift) g.stats[id].drift += Math.min(elapsed, 150) / 1000
   } else {
     if (d.spinUntil <= now && turboTime(d.drift)) {
       d.boostUntil = Math.max(d.boostUntil, now + turboTime(d.drift))
       g.stats[id].boosts++
     }
-    d.drift = entry.driftSince = 0
+    d.drift = entry.driftCharge = 0
   }
   if (
     c.rescue &&
@@ -416,6 +458,14 @@ function acceptPose(
 }
 
 export function play(r: Room, g: KartState, p: Player, c: Command, now: number): Change {
+  if (
+    c.type === 'kartAssist' &&
+    (r.phase === 'setup' || (['countdown', 'racing'].includes(r.phase) && g.entries[p.id]))
+  ) {
+    g.assists = g.assists.filter((id) => id !== p.id)
+    if (c.on) g.assists.push(p.id)
+    return {}
+  }
   if (r.phase !== 'racing' || !g.entries[p.id]) return { ignore: true }
   if (c.type === 'kartPose') {
     const end = r.phaseEndsAt

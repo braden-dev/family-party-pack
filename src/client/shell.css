@@ -326,7 +326,27 @@
   color: #caeada;
   opacity: 0.9;
 }
+.night-stars {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: #16382e;
+  border: 1px solid #bee5d875;
+  border-radius: 1em;
+  padding: 0.08em 0.42em;
+  color: var(--gold);
+  font: 650 clamp(12px, 1vw, 1.2rem) var(--display);
+  white-space: nowrap;
+}
+.night-stars.night-leader {
+  background: var(--gold);
+  color: #362317;
+}
+.crew-label .night-key {
+  color: var(--gold);
+}
 .crew-list > button {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.08em;
@@ -887,11 +907,15 @@
 .award-ribbons {
   display: flex;
   justify-content: center;
-  gap: 3.6vw;
-  margin: 1.7dvh 0;
+  gap: 2vw;
+  max-width: 100%;
+  margin: 0.6dvh 0;
   align-items: flex-start;
 }
 .award-ribbons > div {
+  min-width: 0;
+  max-width: 20vw;
+  text-wrap: balance;
   display: grid;
   justify-items: center;
   gap: 0.3em;
@@ -902,6 +926,16 @@
 }
 .award-ribbons small {
   color: #addfcc;
+}
+.award-ribbons .ribbon-joke {
+  color: var(--cream);
+  font-size: min(1.05vw, 1.9dvh);
+}
+.award-ribbons:has(> div:nth-child(5)) > div {
+  max-width: 16vw;
+}
+.award-ribbons:has(> div:nth-child(5)) > div > span:first-child {
+  font-size: 1.08em;
 }
 .awards .host-actions {
   gap: 1.1em;

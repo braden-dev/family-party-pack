@@ -315,7 +315,7 @@ export const itemNames: Record<Item, string> = {
   cane: 'Homing Candy Cane',
   cocoa: 'Hot Cocoa Turbo',
   star: 'North Star Shield',
-  fruitcake: 'Fruitcake Trap',
+  fruitcake: '1987 Fruitcake',
 }
 export type Racer = { id: string; name: string; avatar: number; color: string; bot: boolean }
 export type Result = Racer & { points: number; gained: number; place: number; races: number }
@@ -342,8 +342,8 @@ export type Projectile = {
   lane: number
   expires: number
 }
-export const projectileSpeed = (kind: Projectile['kind']) =>
-  kind === 'fruitcake' ? 0 : kind === 'cane' ? 59 : 53
+export const projectileSpeed = (kind: Projectile['kind'], track: TrackId) =>
+  kind === 'fruitcake' ? 0 : cruise(track) * (kind === 'cane' ? 2.24 : 2)
 // Each tuple uses the immutable grid order. Reconstruct XYZ on the shared spline.
 export type WireDriver = [
   travel: number,
@@ -377,6 +377,7 @@ export type KartItem = {
 }
 export type KartView = Settings & {
   id: 'kart'
+  assists: string[]
   grid: Racer[]
   standings: Result[]
   frame: KartFrame
@@ -482,6 +483,7 @@ export function gotPad(track: TrackId, before: number, d: Driver) {
       Math.abs(d.lane - p.lane * tracks[track].halfWidth) < padHalfWidth + 0.55,
   )
 }
+export const driftRate = (steer: number) => clamp(Math.abs(steer) / 0.35, 0.12, 1)
 export const driftLevel = (drift: number) =>
   Math.abs(drift) >= 2.2 ? 3 : Math.abs(drift) >= 1.4 ? 2 : Math.abs(drift) >= 0.7 ? 1 : 0
 export const turboTime = (drift: number) => [0, 740, 1260, 1930][driftLevel(drift)]
@@ -515,7 +517,9 @@ export function drive(
   d.steer = lerp(d.steer, target, 1 - Math.exp(-dt * (ice ? 4.8 : 10)))
   const oldDrift = d.drift
   if (input.drift && !spin && d.speed > 5 && (oldDrift || Math.abs(d.steer) > 0.14))
-    d.drift = Math.sign(oldDrift || d.steer) * Math.min(9, Math.abs(oldDrift) + dt)
+    d.drift =
+      Math.sign(oldDrift || d.steer) *
+      Math.min(9, Math.abs(oldDrift) + (d.boostUntil > now ? 0 : dt * driftRate(d.steer)))
   else {
     if (!spin && oldDrift && turboTime(oldDrift))
       d.boostUntil = Math.max(d.boostUntil, now + turboTime(oldDrift))
@@ -523,9 +527,17 @@ export function drive(
   }
   const snow = edge === 'snow' && Math.abs(d.lane) > w
   const boosted = d.boostUntil > now || d.shieldUntil > now
+  // On the outside of a bend the runners scrub sideways. Steering into
+  // the bend preserves momentum. Assist softens the slide at a small speed cost.
+  const inside = (d.lane * Math.sign(bend)) / w
+  const outside = clamp(0.3 - inside, 0, 1) * Math.abs(bend)
+  const scrub = 1 - outside * (input.assist ? 0.12 : 0.67)
   const speed =
     cruise(track) *
     pace *
+    (input.assist ? 0.94 : 1) *
+    scrub *
+    (snow ? 0.51 : 1) *
     (spin
       ? 0.17
       : input.brake
@@ -534,11 +546,9 @@ export function drive(
           ? 1.48
           : d.shieldUntil > now
             ? 1.21
-            : snow
-              ? 0.51
-              : d.drift
-                ? 0.95
-                : 1)
+            : d.drift
+              ? 0.95
+              : 1)
   d.speed = lerp(d.speed, speed, 1 - Math.exp(-dt * (spin || input.brake || boosted ? 5.4 : 1.62)))
   const ratio = d.speed / cruise(track)
   const push = bend * ratio * (ice ? 6.3 : 4.25)

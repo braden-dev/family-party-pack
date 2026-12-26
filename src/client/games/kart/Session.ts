@@ -46,17 +46,17 @@ export class Session {
     this.shots = game.frame.shots.map((shot) => ({ ...shot }))
     this.drivers = this.frame.poses.map(unpackDriver)
     this.targets = this.frame.poses.map(unpackDriver)
-    try {
-      this.controls.assist = sessionStorage.getItem('kart-assist') === 'on'
-    } catch {
-      /* private mode */
-    }
+    this.controls.assist = !!id && game.assists.includes(id)
   }
   get me() {
     return this.drivers[this.mine]
   }
   get order() {
     return this.drivers.map((_, i) => i).sort((a, b) => raceOrder(this.drivers[a], this.drivers[b]))
+  }
+  get humanLeader() {
+    const order = this.order
+    return order.find((i) => !this.game.grid[i].bot) ?? order[0]
   }
   ready(racing: boolean, connected: boolean) {
     if (!this.active && connected) this.drivers = this.targets.map((d) => ({ ...d }))
@@ -115,7 +115,8 @@ export class Session {
     const prediction = clamp(now - this.frame.now, 0, 155) * 0.001
     const length = course(track).length
     for (const [i, shot] of this.shots.entries())
-      shot.travel = this.frame.shots[i].travel + (projectileSpeed(shot.kind) * prediction) / length
+      shot.travel =
+        this.frame.shots[i].travel + (projectileSpeed(shot.kind, track) * prediction) / length
     for (const [i, d] of this.drivers.entries()) {
       if (i === this.mine) continue
       const target = this.targets[i]

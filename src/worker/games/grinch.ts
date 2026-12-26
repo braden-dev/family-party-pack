@@ -10,7 +10,7 @@ import {
   finish,
   online,
   phase,
-  plurality,
+  pluralityResult,
   points,
   progress,
   shuffle,
@@ -28,6 +28,7 @@ export type GrinchState = {
   votes: Record<string, string>
   speaker?: string
   accused?: string
+  tied?: boolean
   result?: Outcome
   locking?: boolean
   debate?: { earliest: number; deadline: number; lockAt?: number }
@@ -35,7 +36,8 @@ export type GrinchState = {
   stats: Record<string, { wins: number; detective: number; steals: number }>
 }
 export function begin(r: Room, now: number, previous?: GrinchState) {
-  const roster = present(r)
+  const roster = r.spoken ? shuffle(present(r)) : present(r)
+  if (r.spoken && roster.length > 1 && previous?.roster[0] === roster[0]) roster.push(roster.shift()!)
   const board = drawIndex(r, 'grinch', boards.length)
   const culprits = shuffle(roster)
     .sort(
@@ -75,7 +77,7 @@ export function view(r: Room, g: GrinchState, id?: string): GrinchView {
   // TV and bluffers receive the word only once scoring is irreversible.
   if (isPlayer) {
     info.card = g.culprits.includes(id)
-      ? { role: 'grinch' }
+      ? { role: 'grinch', partner: g.culprits.find((other) => other !== id) }
       : { role: 'nice', word: boards[g.board].cards[g.secret] }
     info.myClue = g.clues[id]
     info.myVote = g.votes[id]
@@ -84,6 +86,7 @@ export function view(r: Room, g: GrinchState, id?: string): GrinchView {
   if (revealed) {
     info.votes = g.votes
     info.accused = g.accused
+    info.tied = g.tied
     info.caught = !!g.accused && g.culprits.includes(g.accused)
   }
   if (end) {
@@ -102,6 +105,7 @@ function verdict(r: Room, g: GrinchState, now: number, result: Outcome) {
   for (const id of g.roster) {
     const bad = g.culprits.includes(id)
     if (!bad && g.culprits.includes(g.votes[id])) stats(g, id).detective++
+    if (!bad && result === 'caught' && g.votes[id] === g.accused) points(r, id, 50)
     if (bad === (result !== 'caught')) {
       points(r, id, result === 'escaped' ? 200 : result === 'stolen' ? 150 : 100)
       stats(g, id).wins++
@@ -143,10 +147,13 @@ export function next(r: Room, g: GrinchState, now: number) {
       if (r.spoken) speak(r, g, now)
       else phase(r, 'debate', now, 75)
       break
-    case 'debate':
-      g.accused = plurality(Object.values(g.votes))
+    case 'debate': {
+      const result = pluralityResult(Object.values(g.votes))
+      g.accused = result.winner
+      g.tied = result.tied
       phase(r, 'unmask', now, 4)
       break
+    }
     case 'unmask':
       if (g.accused && g.culprits.includes(g.accused)) {
         if (present(r).includes(g.accused)) phase(r, 'steal', now, 15)
@@ -168,11 +175,47 @@ export function next(r: Room, g: GrinchState, now: number) {
         ])
   }
 }
-const compact = (text: string) =>
+// Build the same banned vocabulary for every role and secret on a board.
+// Ignore grammar words, but retain short clues like ice, gym, yo and 34th.
+const grammar = new Set(
+  ('a an and the of on to by in for it its is are you we i im ' + 'who wheres there that so dont').split(
+    ' ',
+  ),
+)
+const words = (text: string) =>
   text
     .normalize('NFKD')
-    .replace(/[^\p{L}\p{N}]/gu, '')
     .toLowerCase()
+    .replace(/\p{M}|['’]/gu, '')
+    .match(/[\p{L}\p{N}]+/gu) ?? []
+// The board has a few irregular plurals that a trailing-s rule misses.
+function stem(word: string) {
+  if (word === 'elves') return 'elf'
+  if (word === 'geese') return 'goose'
+  if (word === 'snowmen') return 'snowman'
+  if (word === 'christmas') return word
+  if (word.length > 4 && word.endsWith('ies')) return word.slice(0, -3) + 'y'
+  if (/(ches|shes|xes|zes|sses|oes)$/.test(word)) return word.slice(0, -2)
+  return word.length > 3 && !/(ss|us|is)$/.test(word) ? word.replace(/s$/, '') : word
+}
+const blocked = boards.map(({ cards }) => {
+  const terms = new Set<string>()
+  for (const card of cards) {
+    const tokens = words(card)
+    terms.add(tokens.join(''))
+    for (const token of tokens) if (!grammar.has(token)) terms.add(stem(token))
+  }
+  return [...terms]
+})
+export function boardClue(board: number, text: string) {
+  const tokens = words(text)
+  const compact = tokens.join('')
+  const stems = new Set(tokens.map(stem))
+  return blocked[board].some(
+    (term) => stems.has(term) || compact === term || (term.length >= 5 && compact.includes(term)),
+  )
+}
+
 export function play(r: Room, g: GrinchState, { id }: Player, c: Command, now: number): Change {
   if (!g.roster.includes(id)) return fail('You’ll get a role next round.')
   if (c.type === 'said' && r.phase === 'clue' && r.spoken && g.speaker === id) {
@@ -180,24 +223,9 @@ export function play(r: Room, g: GrinchState, { id }: Player, c: Command, now: n
     return {}
   }
   if (c.type === 'clue' && r.phase === 'clue' && !r.spoken && !g.clues[id]) {
-    const clue = compact(c.text)
-    // Apply the same check to every board entry. Testing only the secret
-    // would let a bluffer identify it by trying clues until one failed.
-    if (!clue || c.text.split(/\s+/).length > 3) return fail('Try a clue with 1–3 words.')
-    if (
-      boards[g.board].cards.some((word) => {
-        const title = compact(word)
-        if (title.length > 4) return clue.includes(title)
-        return (
-          title === clue ||
-          c.text
-            .toLowerCase()
-            .split(/[^\p{N}\p{L}]+/u)
-            .includes(title)
-        )
-      })
-    )
-      return fail('Keep every board title out of your clue!')
+    if (!words(c.text).length || c.text.split(/\s+/).length > 3)
+      return fail('Try a clue with 1–3 words.')
+    if (boardClue(g.board, c.text)) return fail('Keep words from all 16 cards out of your clue!')
     g.clues[id] = c.text
     return {}
   }

@@ -16,10 +16,17 @@ export type Room = {
   credentials: Record<string, string>
   players: Player[]
   host?: string
+  originalHost?: string
+  handoffAt?: number
+  connectedAt: Record<string, number>
+  nextSeat: number
+  pausedAt?: number
+  podium: string[]
   selected: GameId
   spoken: boolean
   ready: string[]
   sketchMode: SketchMode
+  preferredSketchMode?: SketchMode
   phase: Phase
   turn: number
   phaseStartedAt: number
@@ -39,6 +46,7 @@ export type Change = {
   art?: { id: string; png: string }
   privateOnly?: boolean
   ignore?: boolean
+  removed?: string
 }
 export const fail = (error: string): Change => ({ error })
 export const player = (r: Room, id?: string) => r.players.find((p) => p.id === id)
@@ -74,6 +82,8 @@ export function phase(r: Room, name: Phase, now: number, seconds?: number) {
 }
 type Nomination = Omit<Award, 'id'> & { tied: string[] }
 export function finish(r: Room, now: number, awards: (Nomination | undefined)[]) {
+  // Score once, at the transition. Reconnected TVs merely read the result.
+  if (r.phase === 'awards') return
   const nominations = awards.filter((a): a is Nomination => !!a)
   // Seat outright winners first. Share tied awards with the other players
   // who achieved that score before handing anyone a second ribbon.
@@ -85,6 +95,26 @@ export function finish(r: Room, now: number, awards: (Nomination | undefined)[])
     given.add(id)
   }
   r.awards = nominations.map(({ title, value }) => ({ title, value, id: winners.get(title)! }))
+  // Use the same human podium on the TV, on phones and for party stars.
+  // A late arrival without a turn (or a bot) cannot pick up a free place.
+  // Draw lots once before the stable sort so ties don't always favor the host.
+  // Kart already breaks points ties using the latest race result.
+  const game = r.game
+  r.podium =
+    game?.id === 'kart'
+      ? game.standings
+          .filter((p) => !p.bot)
+          .slice(0, 3)
+          .map((p) => p.id)
+      : shuffle(r.players)
+          .filter((p) => !p.isSpectator && (!game || p.score > 0 || p.id in game.stats))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3)
+          .map((p) => p.id)
+  for (const p of r.players) {
+    const place = r.podium.indexOf(p.id)
+    p.stars += (place < 0 ? 0 : 3 - place) + r.awards.filter((a) => a.id === p.id).length
+  }
   phase(r, 'awards', now)
 }
 export function best<T>(
@@ -106,10 +136,15 @@ export const complete = (p: { ready: number; needed: number }) => p.needed > 0 &
 export function artEntry(r: Room, png: string) {
   return { id: `art${++r.artNext}`, png }
 }
-export function plurality<T extends string | number>(votes: T[]): T | undefined {
+export function pluralityResult<T extends string | number>(votes: T[]) {
   const scores = new Map<T, number>()
   for (const id of votes) scores.set(id, (scores.get(id) ?? 0) + 1)
-  return shuffle([...scores.keys()]).sort((a, b) => scores.get(b)! - scores.get(a)!)[0]
+  const top = Math.max(...scores.values())
+  const tied = [...scores.keys()].filter((id) => scores.get(id) === top)
+  return { winner: shuffle(tied)[0] as T | undefined, tied: tied.length > 1 }
+}
+export function plurality<T extends string | number>(votes: T[]) {
+  return pluralityResult(votes).winner
 }
 
 // Keep a deck per room, including between games. At the end of the deck,

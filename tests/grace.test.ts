@@ -13,7 +13,7 @@ describe('six-second connection grace', () => {
     p.connect(spectator, false)
     expect(p.r.grace).toEqual({ p4: p.r.phaseStartedAt + 6000 })
     p.next()
-    expect(deadline(p.r)).toBe(Math.min(p.r.phaseEndsAt!, p.r.phaseStartedAt + 6000))
+    expect(deadline(p.r)).toBe(Math.min(p.r.phaseEndsAt ?? Infinity, p.r.phaseStartedAt + 6000))
     if (game === 'sketch' || game === 'stocking') expect(p.get(game).needed).toBe(4)
     if (game === 'sketch') expect(p.get('sketch', 'p4').prompt).toBeDefined()
     if (game === 'stocking') expect(p.get('stocking').runners.p4).toBeDefined()
@@ -30,7 +30,7 @@ describe('six-second connection grace', () => {
     }
     p.connect('p4', true)
     expect(p.r.grace).toEqual({})
-    expect(deadline(p.r)).toBe(p.r.phaseEndsAt)
+    expect(deadline(p.r)).toBe(p.r.phaseEndsAt ?? Infinity)
   })
 
   it('does not erase a queued hot seat on either a brief or long absence', () => {

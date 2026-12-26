@@ -1,6 +1,6 @@
 import type { Instrument } from '../../shared/games/choir'
 
-type Effect =
+export type Effect =
   | 'join'
   | 'tick'
   | 'start'
@@ -11,6 +11,9 @@ type Effect =
   | 'card'
   | 'warning'
   | 'bust'
+  | 'sad'
+  | 'groan'
+  | 'fail'
   | 'bonk'
   | 'sparkle'
   | 'reveal'
@@ -213,6 +216,28 @@ class Synth {
           this.voice(f * 1.02, 0.89, 0.34, 'square', delay, f * 0.58, 465)
           this.voice(f * 0.5, 0.86, 0.37, 'triangle', delay, f * 0.35)
         }
+        break
+      case 'sad':
+        // A wheezy mute closing on a long downward slide.
+        for (const [delay, root] of [
+          [0, 267],
+          [0.34, 214],
+          [0.7, 171],
+        ]) {
+          const length = delay > 0.6 ? 1.46 : 0.54
+          this.voice(root, length, 0.43, 'sawtooth', delay, root * 0.67, 710)
+          this.voice(root * 1.018, length, 0.22, 'triangle', delay, root * 0.65)
+        }
+        break
+      case 'groan':
+        // A few voices dropping together, just out of tune.
+        for (const root of [144, 182, 231, 285])
+          this.voice(root, 1.25, 0.27, 'sawtooth', (root % 7) * 0.018, root * 0.58, 645)
+        break
+      case 'fail':
+        this.noise(0.17, 0.25, 660)
+        this.voice(203, 0.29, 0.29, 'square', 0, 159, 520)
+        this.voice(157, 0.81, 0.4, 'sawtooth', 0.21, 61, 448)
         break
       case 'bonk':
         this.voice(245, 0.24, 0.29, 'triangle', 0, 70)

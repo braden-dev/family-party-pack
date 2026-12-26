@@ -4,6 +4,9 @@ import { cups, tracks } from '../shared/games/kart'
 import { cameras } from './games/kart/Session'
 import { bgm, soundtrack } from './audio/bgm'
 import { games } from '../shared/catalog'
+import { ribbon } from '../shared/quips'
+import { bustDelay } from '../shared/games/stocking'
+import { phaseCue, revealCue } from './audio/cues'
 import { Character, GameArt } from './art/Characters'
 import { synth } from './audio/synth'
 import { useClock, useRoom } from './room'
@@ -11,7 +14,7 @@ import { Confetti, Crew, HostControls, Invite, LiveCheers, PlayerTag, Shelf, Tim
 import { GameScreen } from './games'
 import { Intro } from './Intro'
 import { Gallery } from './games/sketch/Gallery'
-import { harmony, rating } from '../shared/games/choir'
+import { banned, harmony, rating } from '../shared/games/choir'
 
 function Sound() {
   const { state, now } = useRoom()
@@ -48,26 +51,28 @@ function Sound() {
     if (state.players.length > prev.current.players.length) synth.effect('join')
     if (state.turn !== prev.current.turn) {
       if (state.phase === 'racing') synth.raceLight(true)
-      else if (state.phase === 'awards') synth.effect('winner')
-      else if (state.phase === 'intro') synth.effect('start')
-      else if (
-        ['truth', 'verdict'].includes(state.phase) &&
-        !(state.game?.id === 'grinch' && state.game.guess)
-      )
-        synth.effect('reveal')
+      const cue = phaseCue(state)
+      if (cue) synth.effect(cue)
     }
     prev.current = state
   }, [state])
-  const guessed = state.game?.id === 'grinch' && !!state.game.guess
+  const delayed = revealCue(state)
   useEffect(() => {
-    const roll = state.phase === 'unmask'
-    if (!roll && !(guessed && state.phase === 'verdict')) return
-    const duration = roll ? 2000 : 1900
+    const roll = state.phase === 'unmask' || state.phase === 'guesses'
+    if (!roll && !delayed) return
+    const duration =
+      state.phase === 'guesses'
+        ? 4000
+        : state.phase === 'unmask'
+          ? 2000
+          : state.phase === 'pull'
+            ? bustDelay
+            : 1900
     let id: number
     const beat = () => {
       const t = (now() - state.phaseStartedAt) / duration
       if (t >= 1) {
-        if (t < 1.15) synth.effect('reveal')
+        if (delayed && t < 1.15) synth.effect(delayed)
         return
       }
       if (roll) synth.snare(0.32 + 0.65 * t)
@@ -75,9 +80,13 @@ function Sound() {
     }
     beat()
     return () => window.clearTimeout(id)
-  }, [state.phase, state.phaseStartedAt, guessed, now])
+  }, [state.phase, state.phaseStartedAt, delayed, now])
   useEffect(() => {
-    if (seconds > 0 && seconds <= 3 && !['song', 'unmask', 'pull', 'wrap'].includes(state.phase)) {
+    if (
+      seconds > 0 &&
+      seconds <= 3 &&
+      !['song', 'unmask', 'guesses', 'pull', 'wrap'].includes(state.phase)
+    ) {
       if (state.phase === 'countdown') synth.raceLight(false)
       else synth.effect('tick')
     }
@@ -146,21 +155,24 @@ function Lobby() {
 }
 function Awards() {
   const { state } = useRoom()
-  const players = state.players
-    .filter((p) => !p.isSpectator)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
+  const players = state.podium.map((id) => state.players.find((p) => p.id === id)!)
+  const choir = state.game?.id === 'choir' ? state.game : undefined
+  const headline = {
+    sketch: 'The Louvre Said No',
+    stocking: 'Greed Worked! (For One Person)',
+    sleigh: 'So THAT’S Who You People Are',
+    grinch: 'Trust Is Gone. Merry Christmas!',
+    choir:
+      choir && harmony(choir.performed, choir.possible) >= 55
+        ? 'They Let You Finish!'
+        : 'Please Stop Clapping',
+    kart: 'Photo Finish!',
+  }[state.selected]
   return (
     <main className={`awards rise finale-${state.selected}`}>
-      <Confetti />
+      {(!choir || !banned(choir)) && <Confetti />}
       <p className="kicker">{games[state.selected].title}</p>
-      <h1>
-        {state.selected === 'sketch'
-          ? 'Gallery of Masterpieces'
-          : state.selected === 'stocking'
-            ? 'The richest vaults!'
-            : 'A round of applause!'}
-      </h1>
+      <h1>{headline}</h1>
       {state.game?.id === 'choir' && (
         <h3 className="gold">
           {rating(harmony(state.game.performed, state.game.possible))} ·{' '}
@@ -185,9 +197,10 @@ function Awards() {
       <div className="award-ribbons">
         {state.awards.map((a) => (
           <div key={a.title}>
-            <span>{a.title}</span>
+            <span>{ribbon(a.title)[0]}</span>
             <PlayerTag id={a.id} />
             <small>{a.value}</small>
+            <small className="ribbon-joke">{ribbon(a.title)[1]}</small>
           </div>
         ))}
       </div>

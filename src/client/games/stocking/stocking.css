@@ -489,19 +489,6 @@
 .phone-floor .prop {
   font-size: 1.6em;
 }
-.tease-bar {
-  display: flex;
-  width: 100%;
-  gap: 0.6em;
-}
-.tease-bar button {
-  flex: 1;
-  font-size: 2.65rem;
-  background: #183c36;
-  border: 2px solid #538572;
-  border-radius: 20px;
-  min-height: 90px;
-}
 .stock-phone .bank-prop {
   font-size: 16dvh;
 }
@@ -531,5 +518,36 @@
   }
   .phone-floor {
     margin-top: 0.2em;
+  }
+}
+
+.round-outcome,
+.exit-sign,
+.loot-ticket {
+  overflow-wrap: anywhere;
+}
+.round-outcome h1 {
+  text-wrap: balance;
+}
+.stock-stage:not(.busted) .round-outcome h1 {
+  font-size: min(4.4vw, 7dvh);
+}
+.round-outcome h2,
+.pull-question {
+  text-wrap: balance;
+}
+.exit-sign {
+  max-width: 100%;
+  font-size: min(1.48vw, 2.6dvh);
+}
+.shaking .loot-ticket.danger {
+  animation: flip-trap 0.35s ease-out both;
+}
+@keyframes flip-trap {
+  from {
+    transform: perspective(600px) rotateY(100deg) scale(0.7);
+  }
+  to {
+    transform: perspective(600px) rotateY(0) rotate(3deg);
   }
 }

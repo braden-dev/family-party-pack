@@ -2,6 +2,10 @@ import { useEffect } from 'react'
 import { LockKeyhole } from 'lucide-react'
 import {
   gifts,
+  popDelay,
+  bustDelay,
+  giftPot,
+  loneBonus,
   cardName,
   isTrap,
   stillIn,
@@ -10,13 +14,12 @@ import {
   type StockingCard,
   type StockingView,
 } from '../../../shared/games/stocking'
+import { busts, groupExits, loneExits, pick } from '../../../shared/quips'
 import { Character, GameArt } from '../../art/Characters'
 import { synth } from '../../audio/synth'
 import { usePhaseDelay, useRoom } from '../../room'
-import { playerById, Prop, StatusCount, Wait } from '../../ui'
+import { CheerBar, playerById, Prop, StatusCount, Wait } from '../../ui'
 import './stocking.css'
-
-const popDelay = 460
 
 function CardArt({ card }: { card: StockingCard }) {
   if (card === 'grinch')
@@ -93,7 +96,7 @@ function Danger({ game: g, pending }: { game: StockingView; pending: boolean }) 
               <CardArt card={t} />
               <span>
                 {trapNames[t]}
-                <b>{lit ? '⚠ 1 out' : '0 out'}</b>
+                <b>{g.bust === t && !pending ? '⚠ 2 out' : lit ? '⚠ 1 out' : '0 out'}</b>
               </span>
             </div>
           )
@@ -144,12 +147,21 @@ function Board({ game: g, pending }: { game: StockingView; pending: boolean }) {
 }
 function Exit({ game: g }: { game: StockingView }) {
   const { state } = useRoom()
+  const first = g.exits[0]
+  const bonus = g.runners[first]?.bonus
+  const name = playerById(state, first)?.name
   return g.exits.length ? (
     <div className="exit-sign">
       {g.exits.length === 1 ? (
-        <>{playerById(state, g.exits[0])?.name} · Sneaky Exit! +40</>
+        bonus ? (
+          <>
+            {pick(loneExits, state.round * 20 + g.pull, name)} +{bonus}
+          </>
+        ) : (
+          <>{name} safely banked!</>
+        )
       ) : (
-        <>{g.exits.length} safely banked!</>
+        pick(groupExits, state.round * 20 + g.pull, String(g.exits.length))
       )}
       {g.loot > 0 && (
         <>
@@ -166,35 +178,49 @@ function StockingTV({ game: g }: { game: StockingView }) {
   const wrap = state.phase === 'wrap'
   const pulling = state.phase === 'pull'
   const popped = usePhaseDelay(popDelay) || !pulling
+  const showBust = usePhaseDelay(bustDelay) || !pulling
   const trap = isTrap(card)
+  const inside = Object.keys(g.runners).filter((id) => stillIn(g.runners[id]))
+  const loss = Object.entries(g.runners).sort(([, a], [, b]) => (b.lost ?? 0) - (a.lost ?? 0))[0]
+  const victim = playerById(state, loss?.[0])?.name
+  const alone = playerById(state, inside[0])?.name
   const exiting = !!g.exits.length
   useEffect(() => {
     if (!pulling && !(wrap && !bust)) return
     const elapsed = now() - state.phaseStartedAt
     if (exiting && elapsed < 450) synth.effect('bank')
+    if (wrap && !bust && exiting && elapsed < 450) synth.effect('sparkle')
     if (!pulling || elapsed > 850) return
     const timer = window.setTimeout(
       () => {
         synth.effect('card')
-        if (trap) synth.effect(bust ? 'bust' : 'warning')
+        if (trap) synth.effect('warning')
       },
       Math.max(0, popDelay - elapsed),
     )
     return () => window.clearTimeout(timer)
   }, [pulling, wrap, exiting, trap, bust, now, state.phaseStartedAt])
-  const outcome = popped && (bust || wrap)
+  const outcome = wrap || (!!bust && showBust)
   return (
-    <main className={`stock-stage ${bust && popped ? 'busted' : ''}`}>
+    <main className={`stock-stage ${bust && outcome ? 'busted' : ''}`}>
       <section className="stock-show">
         {outcome ? (
           <div className="round-outcome rise">
             <p className="kicker">
               Round {state.round} · {bust ? 'Second ' + trapNames[bust] : 'Everyone made it out'}
             </p>
-            <h1>{bust ? '💥 BUSTED!!' : 'Safe & sound!'}</h1>
+            <h1>{bust ? '💥 BUSTED!!' : 'Cowards! Rich, rich cowards.'}</h1>
             <div className="burst-prop">{bust ? <CardArt card={bust} /> : <Prop symbol="🏆" />}</div>
-            <h2>{bust ? 'Still in? You lost your whole stash!' : 'Every gift is in the vault!'}</h2>
-            <p>{bust ? 'Banked points are safe.' : 'No one busted this round.'}</p>
+            <h2>
+              {bust
+                ? pick(busts[bust], state.round * 20 + g.pull, victim)
+                : 'Every gift is in the vault!'}
+            </h2>
+            <p>
+              {bust
+                ? `${victim} dropped ${loss[1].lost} points. The bankers are being very normal about it.`
+                : 'No one busted this round.'}
+            </p>
           </div>
         ) : (
           <>
@@ -207,10 +233,10 @@ function StockingTV({ game: g }: { game: StockingView }) {
                   <h2>{cardName(card)}</h2>
                   <b>
                     {trap
-                      ? '⚠ 1st ' + trapNames[card] + '!'
+                      ? (bust ? '⚠ 2nd ' : '⚠ 1st ') + trapNames[card] + '!'
                       : card === 'ribbon'
                         ? 'Double your stash!'
-                        : '+' + gifts[card].value + ' · +' + g.share + ' each'}
+                        : '+' + giftPot(gifts[card].value, g.activeCount) + ' · +' + g.share + ' each'}
                   </b>
                 </div>
               )}
@@ -218,9 +244,15 @@ function StockingTV({ game: g }: { game: StockingView }) {
             <h2 className="pull-question">
               {!popped
                 ? 'Pull ' + g.pull + '…'
-                : trap
-                  ? 'Another ' + trapNames[card] + ' = BUST!'
-                  : 'Stay greedy or bank & run?'}
+                : bust
+                  ? 'Wait. Haven’t we seen that before?'
+                  : inside.length === 1 && g.activeCount > 1
+                    ? `${alone} is alone in the stocking. ${alone} is fine.`
+                    : g.warnings.length >= 2
+                      ? 'This is how every bust starts.'
+                      : trap
+                        ? 'Another ' + trapNames[card] + ' = BUST!'
+                        : 'Stay greedy or bank & run?'}
             </h2>
             {state.phase === 'decision' && <StatusCount {...g} verb="have decided" />}
           </>
@@ -228,13 +260,17 @@ function StockingTV({ game: g }: { game: StockingView }) {
         <Exit game={g} />
       </section>
       <div className="stock-scores">
-        <Board game={g} pending={!popped} />
+        <Board game={g} pending={!popped || (!!bust && !outcome)} />
         <div className="floor-loot">
           <Prop symbol="🪙" />
           <div>
             Bonus Floor Loot<strong>{popped ? '+' + g.floor + ' pts' : '…'}</strong>
           </div>
-          <p>Runners share the pile. Run alone for +40 extra!</p>
+          <p>
+            {g.activeCount >= 2
+              ? 'Bank alone for +25% of your stash (at least 10)!'
+              : 'Bank your stash before a matching trap!'}
+          </p>
         </div>
       </div>
     </main>
@@ -245,7 +281,19 @@ function StockingPhone({ game: g }: { game: StockingView }) {
   const { state, me, send } = useRoom()
   const armed = usePhaseDelay(700)
   const popped = usePhaseDelay(popDelay)
+  const showBust = usePhaseDelay(bustDelay) || state.phase !== 'pull'
   const runner = g.runners[me!.id]
+  if (g.idle)
+    return (
+      <main className="stock-phone">
+        <h2>Your stash is safe!</h2>
+        <p>Missed two picks? Tap back in for the next round.</p>
+        <button className="gold-btn" onClick={() => send({ type: 'stockingReady' })}>
+          I’m back!
+        </button>
+        <CheerBar />
+      </main>
+    )
   if (!runner)
     return (
       <Wait title="You’re in next round!" symbol="🧦">
@@ -260,33 +308,43 @@ function StockingPhone({ game: g }: { game: StockingView }) {
         <h2>Pull {g.pull}…</h2>
       </main>
     )
+  if (g.bust && !showBust && runner.lost !== undefined)
+    return (
+      <main className="stock-phone">
+        <div className="phone-pull rise">
+          <CardArt card={g.bust} />
+          <h2>{cardName(g.bust)}</h2>
+          <b>⚠ 2nd {trapNames[g.bust]}!</b>
+        </div>
+      </main>
+    )
   const out = !stillIn(runner)
   return (
     <main className="stock-phone">
       <div className="vault-label">
         <LockKeyhole size={18} />
-        Vault {me!.score} pts · Round {state.round}/5
+        Vault {me!.score} pts · Round {state.round}/{state.rounds}
       </div>
       {out ? (
         <>
           <Prop className="bank-prop" symbol={runner.lost !== undefined ? '💥' : '🪙'} />
-          <h1>{runner.lost !== undefined ? 'BUSTED!!' : 'Safely banked!'}</h1>
+          <h1>
+            {runner.lost !== undefined
+              ? 'BUSTED!!'
+              : runner.automatic
+                ? 'Auto-banked!'
+                : 'Safely banked!'}
+          </h1>
           <h2>
             {runner.lost !== undefined ? 'Lost ' + runner.lost + ' pts' : '+' + runner.banked + ' pts'}
           </h2>
-          {g.exits.length === 1 && g.exits.includes(me!.id) && <p>Sneaky Exit! +40</p>}
-          <p>{g.bust ? 'Watch the TV for the results.' : 'Tease the greedy ones!'}</p>
-          <div className="tease-bar">
-            {(['😂', '🔥', '😱'] as const).map((emoji) => (
-              <button
-                key={emoji}
-                aria-label={'Cheer ' + emoji}
-                onClick={() => send({ type: 'cheer', emoji })}
-              >
-                <Prop symbol={emoji} />
-              </button>
-            ))}
-          </div>
+          {runner.bonus && <p>Sneaky Exit! +{runner.bonus}</p>}
+          <p>
+            {g.bust && showBust
+              ? 'Watch the TV for the results.'
+              : 'Safe! Now encourage terrible decisions.'}
+          </p>
+          <CheerBar />
         </>
       ) : (
         <>
@@ -333,7 +391,8 @@ function StockingPhone({ game: g }: { game: StockingView }) {
             </div>
           )}
           <div className="phone-floor">
-            <Prop symbol="🪙" /> {g.floor} on the floor · Run alone for +40
+            <Prop symbol="🪙" /> {g.floor} on the floor
+            {g.activeCount >= 2 && <> · Bank alone for +{loneBonus(runner.roundStash, g.activeCount)}</>}
           </div>
         </>
       )}

@@ -11,6 +11,7 @@ import {
 import { GameArt } from '../../art/Characters'
 import { useRoom } from '../../room'
 import { Prop } from '../../ui'
+import { Assist } from './Controls'
 import { themes } from './theme'
 import { trackMap } from './Race'
 
@@ -153,8 +154,8 @@ export function KartOptions({ game, compact = false }: { game: KartView; compact
           <div className="k-directions">
             <Prop symbol="🎁" />
             <p>
-              <b>Auto-accelerate is on!</b>Steer left or right. Hold Drift through a turn, then release
-              to boost.
+              <b>Auto-accelerate is on!</b>Pick Kid Assist or Tilt Steer on your phone. Drift through a
+              turn and release to boost.
             </p>
           </div>
         )}
@@ -223,6 +224,7 @@ export function Setup({ game }: { game: KartView }) {
   return (
     <main className="k-setup rise">
       {!tv && <h2>{state.host === me?.id ? 'Race setup' : 'Get ready to race!'}</h2>}
+      {!tv && !me?.isSpectator && <Assist />}
       <KartOptions game={game} compact={!tv} />
       {!tv && (
         <>

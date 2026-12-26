@@ -4,7 +4,7 @@ import { encore, songs } from '../shared/games/choir'
 import { trackIds } from '../shared/games/kart'
 
 const index = (count: number) => z.number().int().min(0).lt(count)
-const seat = z.string().regex(/^p[1-9]\d{0,2}$/)
+const seat = z.string().regex(/^p[1-9]\d{0,8}$/)
 const label = (max: number) =>
   z
     .string()
@@ -53,6 +53,7 @@ const commands = z.discriminatedUnion('type', [
   z.object({ type: z.literal('spectate'), watch: z.boolean() }),
   z.object({ type: z.literal('cheer'), emoji: z.enum(cheers) }),
   z.object({ type: z.literal('promote'), id: seat }),
+  z.object({ type: z.literal('remove'), id: seat }),
   z.object({ type: z.literal('select'), game: z.enum(keys) }),
   z.object({ type: z.literal('spoken'), on: z.boolean() }),
   z.object({ type: z.literal('start') }),
@@ -66,6 +67,7 @@ const commands = z.discriminatedUnion('type', [
   z.object({ type: z.literal('sketchVote'), index: index(50) }),
   z.object({ type: z.literal('heart') }),
   z.object({ type: z.literal('decision'), choice: z.enum(['stay', 'bank']) }),
+  z.object({ type: z.literal('stockingReady') }),
   z.object({ type: z.literal('shaker'), on: z.boolean() }),
   z.object({ type: z.literal('instrument'), vote: z.enum(encore) }),
   z.object({ type: z.literal('song'), index: index(songs.length) }),
@@ -97,6 +99,7 @@ const commands = z.discriminatedUnion('type', [
     finishedAt: z.number().nonnegative().nullable(),
     rescue: z.boolean().optional(),
   }),
+  z.object({ type: z.literal('kartAssist'), on: z.boolean() }),
   z.object({ type: z.literal('kartFire') }),
 ])
 export type Command = z.infer<typeof commands>

@@ -178,6 +178,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.k-assisted {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font: 950 0.6em/1 var(--body);
+  color: #88ffe3;
+}
+.k-running li[data-position='1'] .k-assisted {
+  color: #155144;
+}
 .k-running strong {
   font-weight: 640;
   font-size: 1.08em;
@@ -742,6 +752,29 @@
   left: var(--left);
   font-size: clamp(11px, 1.8vw, 16px);
   width: 15.8em;
+}
+.k-cheers {
+  position: absolute;
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, 93vw);
+  pointer-events: auto;
+}
+.k-cheers .cheer-bar:not(.big) {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.k-cheers .cheer-bar:not(.big) button {
+  width: 100%;
+  min-height: 48px;
+  background: #0b1836c9;
+  border-radius: 1rem;
+  font-size: 1.6rem;
+}
+.k-race:has(.k-cheers) .k-time {
+  bottom: calc(var(--bottom) + 56px);
 }
 .k-watch .k-feed {
   display: none;

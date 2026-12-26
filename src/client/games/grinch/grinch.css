@@ -239,6 +239,7 @@
   max-width: 100%;
 }
 .detective-note h3 {
+  overflow-wrap: anywhere;
   color: #992b45;
 }
 .case-notes {
@@ -291,7 +292,9 @@
   font-size: 1.1em;
 }
 .verdict h1 {
-  font-size: min(5vw, 7.5dvh);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font-size: min(4.6vw, 6.8dvh);
   text-shadow: 0 4px #071e19;
 }
 .secret-reveal {

@@ -57,6 +57,8 @@ export const instruments: Record<Instrument, string> = {
 export const bellColors = ['#ff615a', '#ffcf4a', '#58b9ff']
 export const bellShapes = ['●', '▲', '★']
 export const hitWindow = 185
+export const bellJam = 450
+export const tapInterval = (shaker: boolean) => (shaker ? 235 : 100)
 // Allow the same bounded transit time on stage as at the server.
 export const latePacket = 110
 export const missAfter = hitWindow + latePacket
@@ -69,6 +71,7 @@ export type Ring = {
   pitch: number
   grade: Grade
   index?: number
+  jamUntil?: number
   points: number
   best: number
 }
@@ -80,7 +83,10 @@ export type ChoirView = {
   shakers: string[]
   myVote?: Encore
   hits: number[]
-  clanks: Record<string, { count: number; reset: number }>
+  clanks: Record<string, { count: number; reset: number; jamUntil: number }>
+  away: Record<string, number>
+  excused: number[]
+  roundPercent?: number
   best: number
   performed: number
   possible: number
@@ -104,10 +110,14 @@ const prepared = songs.map(({ music, step }) => {
 })
 export function chart(song: number, instrument: Instrument, seats = 1) {
   const { notes, relay, length } = prepared[song]
-  const scale = instrument === 'bells' ? 1 : instrument === 'turbo' ? 1.08 : 1.13
+  const scale = instrument === 'bells' ? 1 : instrument === 'turbo' ? 0.85 : 1.13
   return {
-    notes: (seats > 5 ? relay : notes).map((n) => ({ ...n, at: 3200 + Math.round(n.at * scale) })),
-    duration: 5200 + Math.round(length * scale),
+    notes: (seats > 5 ? relay : notes).map((n) => ({
+      ...n,
+      at: Math.round((instrument === 'turbo' ? 3200 * scale : 3200) + n.at * scale),
+    })),
+    duration:
+      instrument === 'turbo' ? Math.round((5200 + length) * scale) : 5200 + Math.round(length * scale),
   }
 }
 
@@ -164,10 +174,12 @@ export function harmony(hits: number, possible: number) {
   return possible === 0 ? 0 : Math.min(100, Math.round((100 * hits) / possible))
 }
 
+export const banned = (g: ChoirView) => harmony(g.performed, g.possible) < 35
+
 // Misses are elapsed notes without a human hit. Derive them from the same
 // clock on every screen and when scoring, with no per-note timer or sound.
 export function performanceAt(
-  g: Pick<ChoirView, 'hits' | 'clanks'>,
+  g: Pick<ChoirView, 'hits' | 'clanks' | 'away' | 'excused'>,
   notes: Note[],
   elapsed: number,
   id?: string,
@@ -175,18 +187,19 @@ export function performanceAt(
   const hits = new Set(g.hits)
   let possible = 0,
     performed = 0,
-    streak = 0,
-    reset = 0
-  for (const [player, penalty] of Object.entries(g.clanks)) {
-    if (id && player !== id) continue
-    possible += penalty.count
-    reset = Math.max(reset, penalty.reset)
-  }
-  const sinceClank = new Set(g.hits.slice(reset))
+    streak = 0
+  const hitsByOwner = new Map<string, number>()
+  const excused = new Set(g.excused)
+  // A clank interrupts its owner's streak only. A missed note still breaks the ensemble's.
+  const sinceClank = id ? new Set(g.hits.slice(g.clanks[id]?.reset ?? 0)) : hits
   const furthest = Math.max(-1, ...g.hits)
   for (const note of notes) {
     if (id && note.owner !== id) continue
-    if (hits.has(note.index)) {
+    const hit = hits.has(note.index)
+    if (!hit && (excused.has(note.index) || note.at + missAfter >= (g.away[note.owner] ?? Infinity)))
+      continue
+    if (hit) {
+      hitsByOwner.set(note.owner, (hitsByOwner.get(note.owner) ?? 0) + 1)
       possible++
       performed++
       if (sinceClank.has(note.index)) streak++
@@ -199,6 +212,10 @@ export function performanceAt(
       streak = 0
     }
   }
+  // Each player's errors are capped at their own elapsed notes. Misses
+  // already spent part of that allowance, so only their hits leave room
+  // for extra clanks. Otherwise one silent, mashing lane can ban a duet.
+  for (const [owner, count] of hitsByOwner) possible += Math.min(count, g.clanks[owner]?.count ?? 0)
   // Start the live meter full. A skipped performance still earns no rating credit.
   return { possible, performed, streak, percent: possible ? harmony(performed, possible) : 100 }
 }
@@ -207,7 +224,7 @@ export function recordRing(g: ChoirView, ring: Ring) {
   if (ring.index !== undefined) g.hits.push(ring.index)
   if (ring.grade === 'CLANK!') {
     const count = (g.clanks[ring.id]?.count ?? 0) + 1
-    g.clanks[ring.id] = { count, reset: g.hits.length }
+    g.clanks[ring.id] = { count, reset: g.hits.length, jamUntil: ring.jamUntil! }
   }
   g.best = Math.max(g.best, ring.best)
 }

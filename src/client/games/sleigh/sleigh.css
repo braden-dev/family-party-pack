@@ -450,3 +450,17 @@
     border-radius: 14px;
   }
 }
+
+.result-bonus {
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.result-bonus small {
+  display: block;
+  color: var(--gold);
+  margin-top: 0.28em;
+}
+.stage-cards .decision-foot .score-strip {
+  max-width: 52%;
+}

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Check } from 'lucide-react'
 import { dilemmas, type SleighView } from '../../../shared/games/sleigh'
+import { dilemmaEveryone, dilemmaNobody, dilemmaSome, pick } from '../../../shared/quips'
 import { Character, Star } from '../../art/Characters'
 import { usePhaseDelay, useRoom } from '../../room'
 import { playerById, Prop, ScoreStrip, StatusCount, Wait } from '../../ui'
@@ -98,11 +99,23 @@ export function Sleigh({ game: g }: { game: SleighView }) {
   const guesses = phase === 'guesses'
   const truth = phase === 'truth'
   const prompt = hot ? 'Hot seat · YOUR real answer' : `What would ${person} pick?`
+  const correct = Object.keys(g.guesses ?? {}).filter((id) => g.guesses![id] === g.answer)
   const outcome = g.santa
-    ? 'Santa’s guess!'
-    : g.bonus === 100 && Object.values(g.guesses ?? {}).every((v) => v !== g.answer)
-      ? `Plot twist! Nobody guessed it. ${person} gets +100`
-      : `${person} gets +${g.bonus} · Correct guesses get +100`
+    ? 'Santa filled in. The elves demand a recount!'
+    : !correct.length
+      ? pick(dilemmaNobody, state.turn, person)
+      : correct.length === 1
+        ? `Only ${playerById(state, correct[0])?.name} knew!`
+        : correct.length === g.roster.length - 1
+          ? pick(dilemmaEveryone, state.turn, person)
+          : pick(dilemmaSome, state.turn, person)
+  const points = g.santa
+    ? 'Correct guesses +100'
+    : correct.length
+      ? `${person} +${g.bonus} · Correct guesses +100`
+      : g.bonus
+        ? `Plot Twist! ${person} +${g.bonus}`
+        : 'No points this time.'
   if (!tv && !g.roster.includes(me!.id))
     return (
       <Wait symbol="🛷" title="Hang tight!">
@@ -136,10 +149,10 @@ export function Sleigh({ game: g }: { game: SleighView }) {
           <>
             {truth ? (
               <p key="truth" className="result-bonus rise">
-                {outcome}
+                {outcome} <small>{points}</small>
               </p>
             ) : guesses ? (
-              <p>Will they surprise us?</p>
+              <p>{person}, keep your face still.</p>
             ) : (
               <>
                 <p>{person} chooses in secret. Everyone else predicts!</p>
@@ -154,14 +167,16 @@ export function Sleigh({ game: g }: { game: SleighView }) {
               ? hot
                 ? g.santa
                   ? 'Santa chose for you.'
-                  : `You got +${g.bonus}!`
+                  : `Defend your answer! +${g.bonus}`
                 : g.mine === g.answer
-                  ? 'You nailed it! +100'
-                  : 'You never know!'
+                  ? 'You know them too well. +100'
+                  : g.santa
+                    ? 'Santa chose for them.'
+                    : 'Wrong. And you know them!'
               : guesses
                 ? 'Here comes the reveal…'
                 : g.mine !== undefined
-                  ? 'Tap another card to change your pick.'
+                  ? 'Change your pick until everyone is in.'
                   : hot
                     ? 'Pick your own favorite.'
                     : 'Tap what you think they’ll choose.'}

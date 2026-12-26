@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Eye, EyeOff, Mic, Send, ShieldQuestion, ZoomIn, Grid2x2 } from 'lucide-react'
 import { boards, type GrinchView } from '../../../shared/games/grinch'
+import { grinchCaught, innocent, pick } from '../../../shared/quips'
 import { Character, GameArt } from '../../art/Characters'
 import { useBeforeDeadline, usePhaseDelay, useRoom } from '../../room'
 import {
@@ -16,7 +17,7 @@ import {
 } from '../../ui'
 import './grinch.css'
 
-const props = ['📽️', '🧁', '🎁', '⛷️', '🔔', '🧦']
+const props = ['📽️', '🧁', '🎁', '🗣️', '🔔', '🎁']
 function Board({ g, choose }: { g: GrinchView; choose?: (index: number) => void }) {
   const [pending, pick] = useState<number>()
   const [large, enlarge] = useState(false)
@@ -88,7 +89,9 @@ function Board({ g, choose }: { g: GrinchView; choose?: (index: number) => void 
 function Secret({ g, compact = false }: { g: GrinchView; compact?: boolean }) {
   const [open, peek] = useState(false)
   const safeToTap = usePhaseDelay(700)
+  const { state } = useRoom()
   const bad = g.card?.role === 'grinch'
+  const partner = g.card?.role === 'grinch' ? playerById(state, g.card.partner) : undefined
   useEffect(() => {
     if (!open) return
     const hide = () => peek(false)
@@ -113,8 +116,8 @@ function Secret({ g, compact = false }: { g: GrinchView; compact?: boolean }) {
         <div className={`role-face ${bad ? 'bluffer' : 'nice'} rise`}>
           {!compact && <Prop symbol="🎁" />}
           <h3>{bad ? 'You’re the Grinch!' : 'You’re on the Nice List!'}</h3>
-          <span>{bad ? 'Blend in' : 'Secret word'}</span>
-          <b>{g.card?.role === 'nice' ? g.card.word : 'Find the word'}</b>
+          <span>{partner ? 'Your partner' : bad ? 'Blend in' : 'Secret word'}</span>
+          <b>{g.card?.role === 'nice' ? g.card.word : (partner?.name ?? 'Find the word')}</b>
           <small>
             <EyeOff size={18} /> Tap to hide
           </small>
@@ -171,18 +174,35 @@ export function Verdict({ g }: { g: GrinchView }) {
       </main>
     )
   const nice = g.result === 'caught'
+  const thief = playerById(state, g.accused)?.name
+  const names = g.culprits?.map((id) => playerById(state, id)?.name).join(' & ') ?? 'Someone'
+  const headline =
+    g.culprits?.length === 2
+      ? names + ' were in on it!'
+      : g.result === 'stolen'
+        ? names + ' stole Christmas!'
+        : names + ' was the Grinch!'
+  const kicker = nice
+    ? pick(grinchCaught, state.turn, thief)
+    : g.result === 'stolen'
+      ? 'Caught… and still robbed you!'
+      : g.accused
+        ? 'You blamed the wrong person. It was…'
+        : 'Nobody voted. The trail went cold!'
   return (
     <main className="verdict rise">
       <Confetti />
       {nice ? <Prop symbol="🏆" /> : <GameArt game="grinch" />}
-      <p className="kicker">
-        {g.result === 'stolen' ? 'The steal worked!' : nice ? 'Caught red-handed!' : 'The bluff worked!'}
-      </p>
-      <h1>{nice ? 'Nice List wins!' : g.culprits?.length === 2 ? 'Grinches win!' : 'Grinch wins!'}</h1>
+      <p className="kicker">{kicker}</p>
+      <h1>{headline.toUpperCase()}</h1>
       <div className="secret-reveal">
         <span>The secret word was</span>
         <b>{g.secret}</b>
-        {g.guess && <small>The Grinch picked {g.guess}</small>}
+        {g.guess && nice && (
+          <small>
+            {thief} guessed “{g.guess}”. Ouch.
+          </small>
+        )}
       </div>
       <div className="culprits">
         <span>{g.culprits?.length === 2 ? 'Grinches' : 'Grinch'}</span>
@@ -192,7 +212,7 @@ export function Verdict({ g }: { g: GrinchView }) {
       </div>
       <h3>
         {nice
-          ? 'Nice List +100 each'
+          ? 'Nice List +100 each · Correct accusation +50'
           : g.result === 'stolen'
             ? 'Successful steal +150'
             : 'Great bluff +200'}
@@ -247,7 +267,7 @@ function OnTV({ g }: { g: GrinchView }) {
             <>
               <Prop symbol="✏️" />
               <h2>Give a subtle clue</h2>
-              <p>Type 1–3 words. Leave the card titles out.</p>
+              <p>Type 1–3 words. No words from any card.</p>
               <StatusCount {...g} verb="clues in" />
               <p className="quiet">All clues appear together.</p>
             </>
@@ -262,7 +282,7 @@ function OnTV({ g }: { g: GrinchView }) {
         )}
         {phase === 'unmask' && (
           <>
-            <p className="kicker">The family accused</p>
+            <p className="kicker">{g.tied ? 'TIE! Santa flips a coin…' : 'The family accused'}</p>
             <h2>{accused?.name ?? 'Nobody'}</h2>
             <h3 className={reveal ? 'rise' : 'roll-beat'} key={String(reveal)}>
               {!reveal
@@ -270,7 +290,7 @@ function OnTV({ g }: { g: GrinchView }) {
                 : g.caught
                   ? 'Caught a Grinch!'
                   : accused
-                    ? 'On the Nice List!'
+                    ? pick(innocent, state.turn, accused.name)
                     : 'The trail went cold!'}
             </h3>
             <Notes g={g} />
@@ -280,7 +300,7 @@ function OnTV({ g }: { g: GrinchView }) {
           <>
             {accused && !g.clues && <Character index={accused.avatar} />}
             <p className="kicker">Last-chance steal</p>
-            <h2>One shot, {accused?.name}!</h2>
+            <h2>{accused?.name}, ruin Christmas. You get one try.</h2>
             <p>Tap the secret card on your phone to steal the win.</p>
             {g.clues && <Notes g={g} />}
           </>
@@ -341,7 +361,7 @@ function Clue({ g }: { g: GrinchView }) {
       }}
     >
       <label htmlFor="clue">Give a subtle clue</label>
-      <p>1–3 words. No card titles!</p>
+      <p>1–3 words. Avoid words on all 16 cards!</p>
       <input
         id="clue"
         placeholder="Type your clue…"
@@ -407,13 +427,17 @@ function OnPhone({ g }: { g: GrinchView }) {
   if (phase === 'unmask' && !reveal)
     return (
       <Wait title={accused?.name ?? 'No accusation'} symbol="🔍">
-        Drumroll, please…
+        {g.tied ? 'TIE! Santa flips a coin…' : 'Drumroll, please…'}
       </Wait>
     )
   if (phase === 'unmask')
     return (
       <Wait title={accused?.name ?? 'No accusation'} symbol={g.caught ? '🔍' : '🎁'}>
-        {g.caught ? 'Caught a Grinch! One last chance to steal.' : 'The Grinch slipped away!'}
+        {g.caught
+          ? 'Caught a Grinch! One last chance to steal.'
+          : accused
+            ? pick(innocent, state.turn, accused.name)
+            : 'The trail went cold!'}
       </Wait>
     )
   if (phase === 'steal')

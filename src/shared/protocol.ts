@@ -14,6 +14,7 @@ export type Player = {
   isSpectator: boolean
   connected: boolean
   score: number
+  stars: number
 }
 export type Phase =
   | 'lobby'
@@ -54,12 +55,14 @@ export type Snapshot = {
   sketchMode: SketchMode
   turn: number
   phase: Phase
+  pausedAt?: number
   phaseStartedAt: number
   phaseEndsAt: number | null
   round: number
   rounds: number
   game?: GameView
   awards: Award[]
+  podium: string[]
 }
 export type Burst =
   | KartFrame
