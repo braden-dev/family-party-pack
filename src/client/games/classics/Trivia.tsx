@@ -17,6 +17,11 @@ const categoryIcons: Record<NonNullable<TriviaView['category']>, string> = {
   'Sports & Games': '🏆',
   'Holiday & Winter Lore': '🎄',
   'Pop Culture & Wild Card': '👾',
+  "New Year's & Midnight": '🎉',
+  'Spooky Movies & Lore': '👻',
+  'Thanksgiving & Harvest': '🍰',
+  'Spring & Easter Lore': '🍫',
+  'Summer & 4th of July': '🕶️',
 }
 const shapes = ['A ▲', 'B ◆', 'C ●', 'D ■']
 function CategoryVote({ game: g }: { game: TriviaView }) {

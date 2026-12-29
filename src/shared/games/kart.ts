@@ -416,7 +416,14 @@ export type Driver = {
   item: Item | null
   readyAt: number
 }
-export type Controls = { steer: number; gas: boolean; drift: boolean; brake: boolean; assist: boolean }
+export type Controls = {
+  steer: number
+  gas: boolean
+  manualGas?: boolean
+  drift: boolean
+  brake: boolean
+  assist: boolean
+}
 export type Projectile = {
   kind: 'snowball' | 'cane' | 'fruitcake'
   owner: string
@@ -715,8 +722,9 @@ export function drive(
   const stick = clamp(input.steer, -1, 1)
   const sliding = input.drift && !spin && !input.brake && d.speed > 5
   const assist = input.assist && d.speed >= 0 && !input.brake
+  const throttle = !input.brake && (!input.manualGas || input.gas)
   // Keep steering responsive against a snowbank, even at a crawl.
-  const pullingOut = d.surface === 'offroad' && !input.brake && (assist || input.gas || input.drift)
+  const pullingOut = d.surface === 'offroad' && throttle
   const turningSpeed = pullingOut ? Math.max(d.speed, 12) : d.speed
   const rate = turnRate(turningSpeed, sliding || assist)
   const target = spin ? 0 : assist ? smartSteer(d, track, stick, turningSpeed, rate) : stick
@@ -731,7 +739,7 @@ export function drive(
   }
 
   const boosted = d.boostUntil > now || d.shieldUntil > now
-  const gas = input.gas || input.drift || input.assist || boosted
+  const gas = throttle || boosted
   const top = cruise(track) * pace * (input.assist ? 0.92 : 1)
   const snow = d.surface === 'offroad' && !boosted
   const maximum = top * (snow ? 0.45 : d.boostUntil > now ? 1.48 : d.shieldUntil > now ? 1.21 : 1)

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { triviaCategories, triviaQuestions } from '../src/worker/decks/trivia.deck'
+import { defaultSettings, themeIds } from '../src/shared/themes'
+import {
+  baseTriviaCategories,
+  triviaByTheme,
+  triviaCategories,
+  triviaQuestions,
+} from '../src/worker/decks/trivia.deck'
+import { triviaPool } from '../src/worker/games/trivia'
 import { difficultyRamp, maxWager, settleWager, triviaPoints } from '../src/worker/decks/trivia.logic'
 import { parseMessage } from '../src/worker/commands'
 import { party } from './party'
@@ -22,11 +29,12 @@ function quiz(count = 3) {
   return { ...p, spec, g, vote, answer, wager }
 }
 describe('Grand Trivia Night', () => {
-  it('has 114 distinct four-choice questions, complete buckets and balanced letters', () => {
-    expect(triviaCategories).toHaveLength(9)
-    expect(new Set(triviaQuestions.map((q) => q.prompt)).size).toBe(114)
+  it('has 154 distinct four-choice questions, complete buckets and balanced letters', () => {
+    expect(new Set(triviaCategories).size).toBe(14)
+    expect(triviaQuestions).toHaveLength(154)
+    expect(new Set(triviaQuestions.map((q) => q.prompt)).size).toBe(154)
     expect([0, 1, 2, 3].map((i) => triviaQuestions.filter((q) => q.answer === i).length)).toEqual([
-      28, 29, 29, 28,
+      38, 39, 39, 38,
     ])
     for (const category of triviaCategories)
       for (const diff of ['easy', 'medium', 'spicy'])
@@ -36,6 +44,27 @@ describe('Grand Trivia Night', () => {
       expect(q.choices[q.answer]).toBeTruthy()
       expect(q.funFact).toBeTruthy()
     }
+  })
+  it.each(themeIds)('offers the right categories in every content mode for %s', (theme) => {
+    const settings = { ...defaultSettings, theme }
+    expect(baseTriviaCategories).toHaveLength(7)
+    expect(triviaPool(settings).categories).toEqual([...baseTriviaCategories, triviaByTheme[theme]])
+    expect(triviaPool({ ...settings, content: 'general' }).categories).toEqual([
+      ...baseTriviaCategories,
+      'Pop Culture & Wild Card',
+    ])
+    expect(triviaPool({ ...settings, content: 'mix' }).categories).toEqual(triviaCategories)
+  })
+  it.each([
+    ['newyears', "New Year's & Midnight"],
+    ['halloween', 'Spooky Movies & Lore'],
+    ['thanksgiving', 'Thanksgiving & Harvest'],
+    ['spring', 'Spring & Easter Lore'],
+    ['summer', 'Summer & 4th of July'],
+  ] as const)('gives %s eight questions with two answers per letter', (theme, category) => {
+    expect(triviaByTheme[theme]).toBe(category)
+    const questions = triviaQuestions.filter((q) => q.category === category)
+    expect(questions.map((q) => q.answer).sort()).toEqual([0, 0, 1, 1, 2, 2, 3, 3])
   })
   it('clamps timed points and settles the wager without debt', () => {
     expect(triviaPoints(true, 0)).toBe(1000)

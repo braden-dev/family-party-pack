@@ -376,7 +376,6 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
             <Assist session={session} />
           </div>
           {showStandings && <Standings session={session} game={game} />}
-          <div className="k-rotate">↻ Rotate sideways for wider view</div>
           {d.finishedAt ? (
             <div className="k-finished">
               <Flag /> {place(position)} place!

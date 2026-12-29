@@ -196,15 +196,15 @@ export const games = {
     min: 1,
     hook: 'Drift, boost and race for the cup! Kid Assist keeps you on track.',
     steps: [
-      'Hold Gas and steer (or toggle Kid Assist)',
+      'Steer with the stick or tilt. Acceleration is automatic!',
       'Hold Drift into turns, then release to boost',
-      'Grab gifts and tap Item to fire',
+      'Tap Item to fire. Hold Brake / Rev to back up',
     ],
     stakes:
       'Finish 1st to 6th for 15, 12, 10, 8, 6 or 4 points. Most points wins. Off-road slows you down!',
     summary: [
-      'Hold Gas to drive (press at GO for a Rocket Start!).',
-      'Hold Drift through turns, tap Item to fire!',
+      'Steer with the stick or tilt. Hold Drift on 2 for Rocket Start!',
+      'Release Drift to boost. Tap Item to fire!',
     ],
     icons: ['🏎️', '🔥', '🎁'],
   },

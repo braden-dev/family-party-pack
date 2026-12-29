@@ -184,6 +184,7 @@ async function hud(p) {
       '.k-assist',
       '.remote-toggle',
       '.phone-sound',
+      '.settings-trigger',
     ]
     return targets
       .map((selector) => {
@@ -215,7 +216,16 @@ async function hud(p) {
         b.bottom <= height + 1,
       JSON.stringify(b),
     )
-    if (i < 5) assert.ok(b.transparent, b.selector + ' must be translucent')
+    const isControl = (box) =>
+      ['.k-stick', '.k-gas', '.k-drift', '.k-item', '.k-brake'].includes(box.selector)
+    if (isControl(b)) {
+      assert.ok(b.transparent, b.selector + ' must be translucent')
+      for (const a of boxes.slice(0, i).filter(isControl))
+        assert.ok(
+          Math.max(a.x - b.right, b.x - a.right, a.y - b.bottom, b.y - a.bottom) >= 16,
+          JSON.stringify([a, b]),
+        )
+    }
     for (const a of boxes.slice(0, i))
       assert.ok(
         a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y,
@@ -231,6 +241,8 @@ async function orientations(p) {
     [932, 430],
     [320, 568],
     [360, 640],
+    [375, 667],
+    [390, 844],
     [430, 932],
     [844, 390],
   ]) {
@@ -238,7 +250,7 @@ async function orientations(p) {
     await p.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height])
     await hud(p)
   }
-  console.log('PASS eight additional landscape and portrait HUD sizes')
+  console.log('PASS ten landscape and portrait HUD sizes')
 }
 
 async function simulatedTilt(host, tv) {
@@ -298,15 +310,21 @@ async function freeDrive(tv, host, guest) {
   await click(tv, 'Single Race 1 track')
   await click(tv, 'AI Bot Racers')
   await tv.waitForFunction(() => !window.probe.state.game.bots)
+  assert.equal(await button(host, 'Manual Gas').getAttribute('aria-pressed'), 'false')
+  await button(guest, 'Manual Gas').tap()
+  assert.equal(await guest.evaluate(() => sessionStorage.getItem('kart-manual-gas')), 'on')
   await click(tv, 'Start race')
   await phase(host, 'countdown')
+  await host.getByText('Hold DRIFT on 2 for Rocket Start!').waitFor()
+  await guest.getByText('Hold GAS on 2 for Rocket Start!').waitFor()
+  assert.equal(await host.locator('.k-gas').count(), 0)
   assert.equal(await button(host, 'Kid Assist').getAttribute('aria-pressed'), 'false')
   const right = await touchControls(host)
   const left = await touchControls(guest)
   try {
     await host.locator('.k-lights b').filter({ hasText: /^2$/ }).waitFor()
-    const gas = await right.finger('.k-gas', 1)
-    await right.touch([gas])
+    const drift = await right.finger('.k-drift', 1)
+    await right.touch([drift])
     await phase(host, 'racing')
     await host.getByText('ROCKET START!').waitFor()
     await capture(host, 'rocket-start')
@@ -319,8 +337,18 @@ async function freeDrive(tv, host, guest) {
       idle.length > 0 && idle.every((p) => p.speed === 0 && p.x === idle[0].x && p.z === idle[0].z),
     )
     await capture(guest, 'manual-grid')
-    // The second phone holds just two fingers down. Drift supplies gas.
-    await left.touch([await left.finger('.k-stick', 1, 0.08), await left.finger('.k-drift', 2)])
+    await hud(guest)
+    await left.touch([
+      await left.finger('.k-stick', 1, 0.08),
+      await left.finger('.k-drift', 2),
+      await left.finger('.k-gas', 3),
+    ])
+    await host.getByText('ROCKET START!').waitFor({ state: 'hidden' })
+    await capture(host, 'v4-landscape-phone')
+    await host.setViewportSize({ width: 390, height: 844 })
+    await capture(host, 'v4-portrait-phone', 280)
+    await hud(host)
+    await host.setViewportSize({ width: 844, height: 390 })
     await guest.locator('.k-drift.level-3').waitFor()
     await tv.waitForFunction(() => window.probe.frame.poses[window.probe.guest][3] <= -2.2)
     await capture(guest, 'drift-purple-phone')
@@ -336,8 +364,10 @@ async function freeDrive(tv, host, guest) {
     )
     assert.ok(straight.every((p) => p.angle === straight[0].angle))
     await host.locator('.k-item.ready').waitFor()
-    await right.touch([gas, await right.finger('.k-stick', 2, 0.6)])
-    await right.touch([gas, await right.finger('.k-stick', 2, 0.6), await right.finger('.k-item', 3)])
+    await right.touch([])
+    await right.touch([drift, await right.finger('.k-stick', 2, 0.6)])
+    await host.locator('.k-drift[aria-pressed=true]').waitFor()
+    await right.touch([drift, await right.finger('.k-stick', 2, 0.6), await right.finger('.k-item', 3)])
     await tv.waitForFunction(() =>
       window.probe.items.some((e) => e.turn === window.probe.state.turn && e.actor === 'p1'),
     )
@@ -348,8 +378,9 @@ async function freeDrive(tv, host, guest) {
     await capture(host, 'reversing')
     await right.touch([])
     await orientations(host)
+    await orientations(guest)
     console.log(
-      'PASS idle grid, touch rocket, no auto-steer, deep snow, two-thumb purple drift, turbo, multi-touch item and no warning while braking',
+      'PASS manual idle, Drift rocket, no auto-steer, deep snow, purple drift, turbo, simultaneous drift/steer/item and reverse',
     )
   } finally {
     await Promise.all([right.release(), left.release()])
@@ -549,6 +580,10 @@ try {
     await freeDrive(tv, host, guest)
   }
   await setup(tv, host)
+  if (!quick) {
+    assert.equal(await button(guest, 'Manual Gas').getAttribute('aria-pressed'), 'true')
+    await button(guest, 'Manual Gas').tap()
+  }
   assert.equal(await tv.evaluate(() => window.probe.state.phaseEndsAt), null)
   await button(host, 'Kid Assist').tap()
   await tv.waitForFunction(() => window.probe.state.game.assists.includes('p1'))
@@ -811,7 +846,7 @@ try {
         console.log('PASS Elf Rescue and Kid Assist')
       }
       await host.setViewportSize({ width: 390, height: 844 })
-      await host.locator('.k-rotate').waitFor()
+      await host.waitForFunction(() => innerWidth === 390 && innerHeight === 844)
       await hud(host)
       await capture(host, 'portrait-' + id, 330)
       await host.setViewportSize({ width: 844, height: 390 })
@@ -881,7 +916,8 @@ try {
         }
       }
       assert.equal(await tv.evaluate(() => window.probe.state.phaseEndsAt), null)
-      await click(i === 0 ? host : tv, 'Next Race')
+      if (i === 0) await button(host, 'Next Race').tap()
+      else await click(tv, 'Next Race')
       await phase(tv, 'countdown')
     }
   }
@@ -900,8 +936,8 @@ try {
     for (const id of ['workshop', 'reindeer', 'chimney', 'starlight']) {
       await phase(tv, 'countdown')
       if (id === 'workshop') {
-        await host.locator('.k-gas').waitFor()
-        await host.keyboard.down('w')
+        await host.locator('.k-drift').waitFor()
+        await host.keyboard.down('Shift')
         await host.getByText('Over-rev! Too early').waitFor()
         await capture(host, 'over-rev')
       }
@@ -911,9 +947,9 @@ try {
         await tv.waitForFunction(
           () => window.probe.frame.poses[window.probe.host][19] > window.probe.frame.now,
         )
-        await host.keyboard.up('w')
+        await host.keyboard.up('Shift')
         await capture(host, 'wall-rebound')
-        console.log('PASS early keyboard gas stalls, recovers and hits the Workshop rail')
+        console.log('PASS early keyboard drift stalls, recovers and hits the Workshop rail')
       }
       await skip()
       if (id === 'starlight') break

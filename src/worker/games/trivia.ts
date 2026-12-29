@@ -1,11 +1,17 @@
 import type { TriviaView } from '../../shared/games/classics'
 import type { Command, Player } from '../../shared/protocol'
-import { triviaCategories, triviaQuestions, type TriviaCategory } from '../decks/trivia.deck'
+import { contentThemes, type RoomSettings } from '../../shared/themes'
+import {
+  baseTriviaCategories,
+  triviaByTheme,
+  triviaCategories,
+  triviaQuestions,
+  type TriviaCategory,
+} from '../decks/trivia.deck'
 import { difficultyRamp, maxWager, settleWager, triviaPoints } from '../decks/trivia.logic'
 import {
   best,
   drawIndex,
-  includeHoliday,
   finish,
   online,
   phase,
@@ -37,14 +43,17 @@ export type TriviaState = {
 
 const stats = (g: TriviaState, id: string) =>
   (g.stats[id] ??= { correct: 0, best: 0, elapsed: 0, bet: 0 })
-const unplayed = (r: Room, g: TriviaState) =>
-  shuffle(
-    triviaCategories.filter(
-      (c) =>
-        !g.played.includes(c) &&
-        c !== (includeHoliday(r) ? 'Pop Culture & Wild Card' : 'Holiday & Winter Lore'),
-    ),
-  )
+export function triviaPool(settings: RoomSettings) {
+  if (settings.content === 'mix') return { categories: triviaCategories }
+  const holiday = contentThemes(settings).find((theme) => theme !== 'general')
+  const special = triviaByTheme[holiday ?? 'general']
+  return { categories: [...baseTriviaCategories, special], featured: holiday ? special : undefined }
+}
+function unplayed(r: Room, g: TriviaState) {
+  const { categories, featured } = triviaPool(r.settings)
+  const remaining = shuffle(categories.filter((c) => !g.played.includes(c)))
+  return { remaining, featured }
+}
 const final = (r: Room) => r.round === r.rounds
 
 export function begin(r: Room, now: number) {
@@ -66,7 +75,12 @@ export function begin(r: Room, now: number) {
   vote(r, g, now)
 }
 function vote(r: Room, g: TriviaState, now: number) {
-  g.options = unplayed(r, g).slice(0, 3)
+  const { remaining, featured } = unplayed(r, g)
+  // Keep the holiday on the ballot until it wins, without favoring the no-vote fallback.
+  if (featured && remaining.includes(featured)) {
+    const others = remaining.filter((c) => c !== featured)
+    g.options = shuffle([featured, ...others.slice(0, 2)])
+  } else g.options = remaining.slice(0, 3)
   g.votes = {}
   g.roster = present(r)
   phase(r, 'category', now)
@@ -144,7 +158,7 @@ export function next(r: Room, g: TriviaState, now: number) {
       if (final(r)) return awards(r, g, now)
       r.round++
       if (final(r)) {
-        g.played.push(unplayed(r, g)[0])
+        g.played.push(unplayed(r, g).remaining[0])
         g.roster = present(r)
         return phase(r, 'wager', now)
       }

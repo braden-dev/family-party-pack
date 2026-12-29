@@ -5,7 +5,7 @@ import { dilemmas } from '../src/shared/games/sleigh'
 import { themeIds, type ThemeId } from '../src/shared/themes'
 import { feudBoards } from '../src/worker/decks/feud.deck'
 import { tabooCards } from '../src/worker/decks/taboo.deck'
-import { triviaQuestions } from '../src/worker/decks/trivia.deck'
+import { baseTriviaCategories, triviaByTheme, triviaQuestions } from '../src/worker/decks/trivia.deck'
 import { puzzles, tossUps } from '../src/worker/decks/wheel.deck'
 import { party } from './party'
 
@@ -60,29 +60,38 @@ function feud(p: Party) {
   return indices
 }
 
-function trivia(p: Party, christmas: boolean) {
-  // Put the last available category first in the opening vote. This exercises
-  // the wild card / holiday swap even if the other categories would win.
-  const random = vi.spyOn(Math, 'random').mockReturnValue(0.99)
-  p.ok({ type: 'select', game: 'trivia' })
-  p.ok({ type: 'start' })
-  random.mockReturnValueOnce(0)
-  p.next()
-  const swap = christmas ? 'Holiday & Winter Lore' : 'Pop Culture & Wild Card'
-  const excluded = christmas ? 'Pop Culture & Wild Card' : 'Holiday & Winter Lore'
+function trivia(p: Party, theme: ThemeId) {
+  const special = triviaByTheme[theme]
+  const allowed = [...baseTriviaCategories, special]
+  p.start('trivia')
   const game = p.state('trivia')
-  expect(game.options[0]).toBe(swap)
   const categories = []
   while (p.r.phase !== 'awards') {
-    if (p.r.phase === 'category') expect(game.options).not.toContain(excluded)
-    if (p.r.phase === 'question') categories.push(triviaQuestions[game.question].category)
+    if (p.r.phase === 'category') {
+      expect(new Set(game.options).size).toBe(3)
+      for (const option of game.options) expect(allowed).toContain(option)
+      if (theme !== 'general') {
+        // Pass over the holiday once, then vote it in for the second pair.
+        expect(game.options.includes(special)).toBe(p.r.round <= 3)
+        const index =
+          p.r.round === 3
+            ? game.options.indexOf(special)
+            : game.options.findIndex((option) => option !== special)
+        for (const id of p.ids) p.ok({ type: 'triviaVote', index }, id)
+        expect(p.r.phase).toBe('question')
+        continue
+      }
+    }
+    if (p.r.phase === 'question') {
+      const category = triviaQuestions[game.question].category
+      expect(allowed).toContain(category)
+      categories.push(category)
+    }
     p.step()
   }
   expect(categories).toHaveLength(8)
-  expect(categories).toContain(swap)
-  expect(categories).not.toContain(excluded)
+  if (theme !== 'general') expect(categories.slice(2, 4)).toEqual([special, special])
   p.ok({ type: 'lobby' })
-  random.mockRestore()
 }
 
 describe('seasonal content', () => {
@@ -111,7 +120,7 @@ describe('seasonal content', () => {
       const surveys = general(feudBoards)
       const dealt = Array.from({ length: Math.ceil(surveys.length / 4) }, () => feud(p)).flat()
       expect(new Set(dealt)).toEqual(new Set(surveys))
-      trivia(p, false)
+      trivia(p, 'general')
     },
   )
 
@@ -143,7 +152,7 @@ describe('seasonal content', () => {
           ['general', 'general', ...Array(2).fill(generalOnly ? 'general' : theme)].sort(),
         )
         random.mockRestore()
-        trivia(p, !generalOnly && theme === 'christmas')
+        trivia(p, generalOnly ? 'general' : theme)
       }
     },
   )
@@ -162,12 +171,13 @@ describe('seasonal content', () => {
   })
 
   it('keeps holiday names out of year-round text, including hints and answer reveals', () => {
+    const yearRound = new Set<string>([...baseTriviaCategories, triviaByTheme.general])
     const cards = [
       ...[...prompts, ...dilemmas, ...puzzles, ...tossUps, ...feudBoards, ...tabooCards].filter(
         (c) => c.theme === 'general',
       ),
       ...boards.filter((b) => b.pack === 'general'),
-      ...triviaQuestions.filter((q) => q.category !== 'Holiday & Winter Lore'),
+      ...triviaQuestions.filter((q) => yearRound.has(q.category)),
     ]
     for (const card of cards)
       expect(JSON.stringify(card)).not.toMatch(

@@ -158,8 +158,8 @@ export function KartOptions({ game, compact = false }: { game: KartView; compact
           <div className="k-directions">
             <Prop symbol={state.settings.theme === 'christmas' ? '🎁' : '🏁'} />
             <p>
-              <b>Hold GAS when you see 2!</b>Steer with the joystick or tilt. DRIFT gives you gas too.
-              Release it to boost. Kid Assist handles gas and turns.
+              <b>Hold DRIFT on 2 for Rocket Start!</b>Acceleration is automatic. Steer with the stick or
+              tilt. Hold DRIFT in turns, then release to boost.
             </p>
           </div>
         )}
@@ -244,7 +244,7 @@ export function Setup({ game }: { game: KartView }) {
               Start race
             </button>
           )}
-          <p>Turn sideways. Hold GAS from 2 for a rocket start. DRIFT gives you gas too!</p>
+          <p>Auto-accelerate is on by default. Steer with the stick or tilt. Release DRIFT to boost!</p>
         </>
       )}
     </main>

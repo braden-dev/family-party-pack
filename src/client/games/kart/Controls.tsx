@@ -20,7 +20,7 @@ import {
 } from '../../../shared/games/kart'
 import { useRoom } from '../../room'
 import { Prop } from '../../ui'
-import type { Session } from './Session'
+import { readManualGas, setManualGas, type Session } from './Session'
 
 const keys = [
   'ArrowLeft',
@@ -77,6 +77,7 @@ export function Assist({ session }: { session?: Session }) {
   useEffect(() => {
     if (session) session.controls.assist = assist
   }, [session, assist])
+  const [manual, setManual] = useState(readManualGas)
   const [gyro, setGyro] = useState(() => {
     try {
       const sensor = window.DeviceOrientationEvent as MotionSupport | undefined
@@ -186,12 +187,26 @@ export function Assist({ session }: { session?: Session }) {
             send({ type: 'kartAssist', on: !assist })
             if (session) session.controls.assist = !assist
             setHint(
-              assist ? 'Kid Assist off · Hold GAS to drive' : 'Kid Assist · Auto-gas + steering at 92%',
+              assist ? 'Kid Assist off · You steer' : 'Kid Assist · Assisted steering at 92% speed',
             )
           }}
         >
           <LifeBuoy /> Kid Assist
         </button>
+        {!session && (
+          <button
+            aria-pressed={manual}
+            onClick={() => {
+              setManualGas(!manual)
+              setManual(!manual)
+              setHint(
+                manual ? 'Auto-accelerate on · You start at GO!' : 'Manual Gas · Hold GAS to drive',
+              )
+            }}
+          >
+            <ChevronsUp /> Manual Gas
+          </button>
+        )}
       </div>
       {hint && (
         <div className="k-hint" role="status">
@@ -291,10 +306,12 @@ export function Controls({ session, time }: { session: Session; time: number }) 
     <>
       <Joystick session={session} />
       <div className="k-actions">
-        <button aria-label="Gas" className="k-gas" {...hold('gas')}>
-          <ChevronsUp />
-          <b>GAS</b>
-        </button>
+        {input.manualGas && (
+          <button aria-label="Gas" className="k-gas" {...hold('gas')}>
+            <ChevronsUp />
+            <b>GAS</b>
+          </button>
+        )}
         <button className={'k-drift level-' + driftLevel(d.drift)} aria-label="Drift" {...hold('drift')}>
           <CircleGauge />
           <b>DRIFT</b>
@@ -352,10 +369,10 @@ export function Controls({ session, time }: { session: Session; time: number }) 
         </div>
       ) : d.surface === 'offroad' ? (
         <div className="k-event">Deep snow</div>
-      ) : !input.assist && state.phase === 'countdown' ? (
-        <div className="k-event">Hold GAS from 2 for a boost</div>
-      ) : !input.assist && !input.gas && !input.brake && !d.speed ? (
-        <div className="k-event">Hold GAS or DRIFT to drive</div>
+      ) : state.phase === 'countdown' ? (
+        <div className="k-event">Hold {input.manualGas ? 'GAS' : 'DRIFT'} on 2 for Rocket Start!</div>
+      ) : input.manualGas && !input.gas && !input.brake && !d.speed ? (
+        <div className="k-event">Hold GAS to drive</div>
       ) : null}
     </>
   )

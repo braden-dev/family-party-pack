@@ -49,7 +49,8 @@ import { allowPacket } from '../src/worker/rate'
 import { party } from './party'
 
 const controls = { steer: 0, gas: false, drift: false, assist: false, brake: false }
-const throttle = { ...controls, gas: true }
+const manual = { ...controls, manualGas: true }
+const throttle = { ...manual, gas: true }
 const settings: Settings = { track: 'evergreen', bots: false, cup: 0, mode: 'single', laps: 2 }
 function placeDriver(d: Driver, track: TrackId, travel: number, lane = 0) {
   const { x, y, z, angle } = sampleTrack(track, travel, lane)
@@ -299,18 +300,21 @@ describe('Sleigh Kart course geometry and local driving', () => {
       drive(d, { ...controls, steer: 0.55, drift: true }, settings, (i * 1000) / 60, 1 / 60)
     expect(d.drift).toBeCloseTo(0.1)
   })
-  it.each(trackIds)('with Kid Assist off, hands off travels zero metres on %s', (track) => {
+  it.each(trackIds)('Manual Gas waits for the gas pedal on %s', (track) => {
     const d = gridDriver(track, 0)
     const initial = { ...d }
-    for (let i = 1; i <= 600; i++) drive(d, controls, { ...settings, track }, (i * 1000) / 60, 1 / 60)
+    for (let i = 1; i <= 600; i++) drive(d, manual, { ...settings, track }, (i * 1000) / 60, 1 / 60)
     expect(d).toEqual(initial)
-    expect(Math.hypot(d.x - initial.x, d.z - initial.z)).toBe(0)
+    drive(d, { ...manual, drift: true, assist: true }, { ...settings, track }, 10017, 1 / 60)
+    expect(d.speed).toBe(0)
+    drive(d, throttle, { ...settings, track }, 10034, 1 / 60)
+    expect(d.speed).toBeGreaterThan(0)
   })
-  it.each(trackIds)('gas alone goes straight off the first bend on %s', (track) => {
+  it.each(trackIds)('auto-accelerates straight off the first bend without steering on %s', (track) => {
     const d = gridDriver(track, 0)
     const { x, z, yaw } = d
     for (let i = 1; i < 600 && d.surface === 'road'; i++)
-      drive(d, throttle, { ...settings, track }, (i * 1000) / 60, 1 / 60)
+      drive(d, controls, { ...settings, track }, (i * 1000) / 60, 1 / 60)
     expect(d.yaw).toBe(yaw)
     expect(d.z).toBeLessThan(z - 45)
     const edge = tracks[track].edge
@@ -320,7 +324,7 @@ describe('Sleigh Kart course geometry and local driving', () => {
       expect(d.wallUntil).toBeGreaterThan(0)
       expect(d.speed).toBeLessThan(cruise(track) * 0.5)
       const lane = Math.abs(d.lane)
-      drive(d, throttle, { ...settings, track }, d.wallUntil - 243, 1 / 60)
+      drive(d, controls, { ...settings, track }, d.wallUntil - 243, 1 / 60)
       expect(Math.abs(d.lane)).toBeLessThan(lane)
       expect(d.yaw).toBe(yaw)
     }
@@ -359,10 +363,10 @@ describe('Sleigh Kart course geometry and local driving', () => {
     }
     expect(d.speed).toBeCloseTo(cruise(settings.track))
     expect(assisted.speed / d.speed).toBeCloseTo(0.92, 6)
-    drive(d, controls, settings, 1517, 1 / 60)
+    drive(d, manual, settings, 1517, 1 / 60)
     expect(d.speed).toBeGreaterThan(0)
     expect(d.speed).toBeLessThan(cruise(settings.track))
-    for (let i = 92; i <= 250; i++) drive(d, controls, settings, (i * 1000) / 60, 1 / 60)
+    for (let i = 92; i <= 250; i++) drive(d, manual, settings, (i * 1000) / 60, 1 / 60)
     expect(d.speed).toBe(0)
   })
   it('lets a child toggle Kid Assist to drive out of a deep snowbank', () => {
@@ -375,7 +379,7 @@ describe('Sleigh Kart course geometry and local driving', () => {
     expect(d.surface).toBe('road')
     expect(d.speed).toBeGreaterThan(20)
   })
-  it('makes drift a two-thumb throttle with a tighter arc and a real slip angle', () => {
+  it('drifts with automatic throttle, a tighter arc and a real slip angle', () => {
     const d = gridDriver(settings.track, 0)
     const normal = structuredClone(d)
     for (let i = 1; i <= 60; i++) {
@@ -543,42 +547,77 @@ describe('local controllers and network reconciliation', () => {
     expect(entry.driver.finishedAt).toBe(0)
     expect(p.r.phase).toBe('racing')
   })
-  it('launches a Rocket Start only for gas held through the 2 → 1 → GO window', () => {
-    function start(held: number, release = false) {
-      const p = party(1)
-      p.start('kart')
-      p.ok({ type: 'kartSetup', ...settings })
-      p.next()
-      const end = p.r.phaseEndsAt!
-      const session = new Session(p.get('kart', 'p1'), 'p1')
-      session.ready(false, true)
-      const send = (c: Command) => p.send(c, 'p1', end)
-      session.keys.add('KeyW')
-      session.step(end - held, send)
-      expect(session.me.speed).toBe(0)
-      if (release) session.keys.clear()
-      p.tick()
-      session.update(p.get('kart').frame)
-      session.ready(true, true)
-      session.step(end, send)
-      const d = session.me
-      return { d, server: p.state('kart').entries.p1.driver, end }
-    }
-    for (const held of [2000, 1350, 500]) {
-      const { d, server, end } = start(held)
-      expect(d.boostUntil).toBe(end + rocketTime)
-      expect(server.boostUntil).toBe(d.boostUntil)
-      expect(d.speed).toBeGreaterThan(cruise(settings.track) * 0.9)
-    }
-    const early = start(3200)
-    expect(early.d.stallUntil).toBeGreaterThan(early.end)
-    expect(early.d.speed).toBe(0)
-    expect(early.d.boostUntil).toBe(0)
-    expect(start(1200, true).d.boostUntil).toBe(0)
+  it.each(trackIds)('waits for GO then accelerates without a launch or steering on %s', (track) => {
+    const p = party(1)
+    p.start('kart')
+    p.ok({ type: 'kartSetup', ...settings, track })
+    p.next()
+    const session = new Session(p.get('kart', 'p1'), 'p1')
+    const { x, z, yaw } = session.me
+    const end = p.r.phaseEndsAt!
+    const send = vi.fn()
+    session.ready(false, true)
+    session.step(end - 3000, send)
+    session.step(end - 500, send)
+    expect(session.me).toMatchObject({ speed: 0, x, z, yaw })
+    expect(send).not.toHaveBeenCalled()
+    p.tick()
+    session.update(p.get('kart').frame)
+    session.ready(true, true)
+    session.step(end + 100, send)
+    expect(session.me).toMatchObject({ x, yaw, steer: 0, boostUntil: 0, stallUntil: 0 })
+    expect(session.me.speed).toBeGreaterThan(0)
+    expect(session.me.z).toBeLessThan(z)
   })
+  it.each([false, true])(
+    'requires the correct Rocket Start hold through GO (manualGas=%s)',
+    (manualGas) => {
+      function start(held: number, action: 'hold' | 'release' | 'wrong' | 'brake' = 'hold') {
+        const p = party(1)
+        p.start('kart')
+        p.ok({ type: 'kartSetup', ...settings })
+        p.next()
+        const end = p.r.phaseEndsAt!
+        const session = new Session(p.get('kart', 'p1'), 'p1')
+        session.ready(false, true)
+        const send = (c: Command) => p.send(c, 'p1', end)
+        session.controls.manualGas = manualGas
+        const key = manualGas !== (action === 'wrong') ? 'gas' : 'drift'
+        session.controls[key] = true
+        session.step(end - held, send)
+        expect(session.me.speed).toBe(0)
+        if (action === 'release') session.controls[key] = false
+        if (action === 'brake') session.controls.brake = true
+        p.tick()
+        session.update(p.get('kart').frame)
+        session.ready(true, true)
+        session.step(end, send)
+        const d = session.me
+        return { d, server: p.state('kart').entries.p1.driver, end }
+      }
+      for (const held of [2000, 1350, 500]) {
+        const { d, server, end } = start(held)
+        expect(d.boostUntil).toBe(end + rocketTime)
+        expect(server.boostUntil).toBe(d.boostUntil)
+        expect(d.speed).toBeGreaterThan(cruise(settings.track) * 0.9)
+      }
+      const early = start(3200)
+      expect(early.d.stallUntil).toBeGreaterThan(early.end)
+      expect(early.d.speed).toBe(0)
+      expect(early.d.boostUntil).toBe(0)
+      expect(start(1200, 'release').d.boostUntil).toBe(0)
+      expect(start(1200, 'wrong').d.boostUntil).toBe(0)
+      expect(start(1200, 'brake').d.boostUntil).toBe(0)
+    },
+  )
   it('combines touch and keyboard gas, steering, drift and reverse and clears them on blur', () => {
     const session = new Session(startRace().get('kart'), 'p1')
-    for (const key of ['KeyW', 'ArrowUp', 'Space', 'ShiftLeft', 'ShiftRight']) {
+    for (const key of ['Space', 'ShiftLeft', 'ShiftRight']) {
+      session.keys.add(key)
+      expect(session.input).toMatchObject({ drift: true, gas: false })
+      session.clearInput()
+    }
+    for (const key of ['KeyW', 'ArrowUp']) {
       session.keys.add(key)
       expect(session.input.gas).toBe(true)
       session.clearInput()
@@ -589,9 +628,9 @@ describe('local controllers and network reconciliation', () => {
     session.clearInput()
     session.controls.drift = true
     session.keys.add('KeyD')
-    expect(session.input).toMatchObject({ gas: true, drift: true, steer: 1 })
+    expect(session.input).toMatchObject({ gas: false, drift: true, steer: 1 })
     session.clearInput()
-    expect(session.input).toEqual(controls)
+    expect(session.input).toEqual({ ...controls, manualGas: false })
   })
   it('steers before an echo, sends only throttled poses and ignores stale frames', () => {
     const p = startRace()
@@ -711,7 +750,6 @@ describe('local controllers and network reconciliation', () => {
         hitEdge = false
       for (let i = 1; i <= 60 * 10; i++) {
         const now = p.now + (i * 1000) / 60
-        session.controls.gas = i <= 360
         session.controls.brake = i > 360
         session.step(now, (c) => {
           if (c.type !== 'kartPose') throw Error('Expected kart pose')

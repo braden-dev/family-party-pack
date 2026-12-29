@@ -164,7 +164,7 @@ export class Scene3D {
       )
       look.set(d.x, d.y + 1.25, d.z)
     } else {
-      const dist = chase ? (portrait ? 8.25 : 7.76) : 17.56
+      const dist = chase ? (portrait ? 10 : 7.76) : 17.56
       const height = chase ? (portrait ? 4.45 : 3.9) : 6.18
       // Critically damp the shortest arc around the chassis. A little weight
       // on the tyre direction reveals the kart's sideways slip in a drift.
@@ -187,7 +187,9 @@ export class Scene3D {
         d.y + height - slope * dist + shake,
         d.z + c * dist + s * shake,
       )
-      look.set(d.x + Math.sin(sight) * 7, d.y + 0.87 + slope * 7, d.z - Math.cos(sight) * 7)
+      // Leave the lower third clear for both thumbs on tall screens.
+      const ahead = chase && portrait ? 3 : 7
+      look.set(d.x + Math.sin(sight) * ahead, d.y + 0.87 + slope * ahead, d.z - Math.cos(sight) * ahead)
       if (d.rescueUntil > now) {
         // Swing outside the lip before the kart drops behind the road deck.
         // Keep the deck in view as the kart falls and returns to the centre.

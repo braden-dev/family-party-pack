@@ -21,13 +21,39 @@ import type { Send } from '../../../shared/protocol'
 export const cameras = ['Follow Leader', 'Cinema Orbit', 'Bird’s Eye'] as const
 export type CameraMode = (typeof cameras)[number] | 'Chase'
 
+// Local to this phone across setup, cup races and reloads.
+let manualGas = false
+export function readManualGas() {
+  try {
+    manualGas = sessionStorage.getItem('kart-manual-gas') === 'on'
+  } catch {
+    // Keep the in-memory choice if storage is unavailable.
+  }
+  return manualGas
+}
+export function setManualGas(on: boolean) {
+  manualGas = on
+  try {
+    sessionStorage.setItem('kart-manual-gas', on ? 'on' : 'off')
+  } catch {
+    // Private browsing can disable storage.
+  }
+}
+
 // A session survives the countdown → racing transition and room snapshots.
 // Keep only the latest wire frame. Reconcile effects on the local kart without
 // feeding network jitter back into its steering or camera.
 export class Session {
   drivers: Driver[]
   shots: Projectile[]
-  controls: Controls = { steer: 0, gas: false, drift: false, brake: false, assist: false }
+  controls: Controls = {
+    steer: 0,
+    gas: false,
+    manualGas: readManualGas(),
+    drift: false,
+    brake: false,
+    assist: false,
+  }
   tilt = 0
   keys = new Set<string>()
   mine: number
@@ -60,7 +86,8 @@ export class Session {
     const drift = this.controls.drift || down('ShiftLeft', 'ShiftRight', 'Space')
     return {
       steer: keySteer || this.controls.steer || this.tilt,
-      gas: this.controls.gas || drift || down('ArrowUp', 'KeyW'),
+      gas: this.controls.gas || down('ArrowUp', 'KeyW'),
+      manualGas: this.controls.manualGas,
       brake: this.controls.brake || down('ArrowDown', 'KeyS'),
       drift,
       assist: this.controls.assist,
@@ -139,10 +166,11 @@ export class Session {
     const { track, laps } = this.game
     if (!this.active) return
     const input = this.input
+    const launching = !input.brake && (input.manualGas ? input.gas : input.drift)
     if (!this.running) {
       // Store time remaining at the start of the *current* uninterrupted hold.
       // A release lets an over-eager driver try again before the lights go green.
-      if (!input.gas || input.brake) this.launchHold = 0
+      if (!launching) this.launchHold = 0
       else if (!this.launchHold) this.launchHold = Math.max(0, (this.frame.endsAt ?? now) - now)
       return
     }
@@ -170,7 +198,7 @@ export class Session {
     const d = this.me
     if (d && !this.targets[this.mine].finishedAt) {
       if (this.launchHold) {
-        if (input.gas && !input.brake && !input.assist) launch(d, track, now, this.launchHold)
+        if (launching) launch(d, track, now, this.launchHold)
         this.launchHold = 0
       }
       this.elapsed += dt
