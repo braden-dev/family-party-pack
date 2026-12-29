@@ -33,15 +33,13 @@ function fade(deck: Deck, level: number, seconds: number) {
 }
 
 // Two reusable streaming decks keep long tracks out of the decoded audio heap.
-// Never construct a media element until a TV has unlocked the shared context.
+// Never construct a media element until a gesture has unlocked the shared context.
 class Music {
   enabled = true
-  hosting = false
   private decks: Deck[] = []
   private current?: Deck
 
   play(path: string | null, immediate = false) {
-    if (path) this.hosting = true
     if (!this.enabled) path = null
     if (!path) {
       for (const deck of this.decks) fade(deck, 0, immediate ? 0.025 : 0.6)

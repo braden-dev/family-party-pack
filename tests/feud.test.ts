@@ -4,8 +4,9 @@ import { feudBoards } from '../src/worker/decks/feud.deck'
 import { matchFeud } from '../src/worker/decks/feud.match'
 import { party } from './party'
 
-function match(count = 6) {
+function match(count = 6, content: 'match' | 'mix' = 'match') {
   const p = party(count)
+  if (content === 'mix') p.ok({ type: 'settings', content })
   const spectator = p.join(true)
   p.start('feud')
   const g = p.state('feud')
@@ -22,8 +23,8 @@ function match(count = 6) {
   return { ...p, g, guess, buzz, spectator }
 }
 describe('Holiday Feud', () => {
-  it('keeps 28 ordered boards and every alias reliably resolves to its own slot', () => {
-    expect(feudBoards).toHaveLength(28)
+  it('keeps 50 ordered boards and every alias reliably resolves to its own slot', () => {
+    expect(feudBoards).toHaveLength(50)
     for (const board of feudBoards) {
       expect(board.answers).toHaveLength(6)
       const total = board.answers.reduce((n, a) => n + a.points, 0)
@@ -59,15 +60,15 @@ describe('Holiday Feud', () => {
       expect(matchFeud(board, guess, [0])).toEqual({ kind: 'duplicate', index: 0 })
     }
   })
-  it('deals two holiday and two regular boards and no repeats across seven games', () => {
-    const p = match()
+  it('deals every board once across Mix games before repeating a board', () => {
+    const p = match(6, 'mix')
     const boards = new Set<number>()
-    for (let i = 0; i < 7; i++) {
-      let holidays = 0
+    for (let i = 0; i < Math.ceil(feudBoards.length / 4); i++) {
+      const gameBoards = new Set<number>()
       for (let j = 0; j < 4; j++) {
         const g = p.state('feud')
-        boards.add(g.board)
-        if (feudBoards[g.board].category === 'Holiday') holidays++
+        gameBoards.add(g.board)
+        if (i * 4 + j < feudBoards.length) boards.add(g.board)
         for (const id of [...p.ids, p.spectator, undefined]) {
           const game = p.get('feud', id)
           expect(game.slots).toEqual(Array(6).fill(null))
@@ -77,12 +78,12 @@ describe('Holiday Feud', () => {
         expect(p.get('feud').slots.every(Boolean)).toBe(true)
         p.step()
       }
-      expect(holidays).toBe(2)
+      expect(gameBoards.size).toBe(4)
       expect(p.r.phase).toBe('awards')
       p.ok({ type: 'start' })
       p.next()
     }
-    expect(boards.size).toBe(28)
+    expect(boards.size).toBe(feudBoards.length)
   })
   it('opens buzzers on time for exactly the duelists, ranks two hits and protects steal suggestions', () => {
     const p = match(),

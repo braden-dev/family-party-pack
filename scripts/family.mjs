@@ -141,7 +141,7 @@ try {
     }
   }
   concealed()
-  await tv.getByText('2 Grinches!').waitFor()
+  await tv.getByText('2 Spies!').waitFor()
   await skip()
   await until(() => family.every((g) => g.state.phase === 'clue'))
   for (const [i, g] of family.entries())

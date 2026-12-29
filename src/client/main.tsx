@@ -10,6 +10,7 @@ import { bgm } from './audio/bgm'
 import './style.css'
 import './shell.css'
 import './phone.css'
+import './themes.css'
 
 function Route() {
   const [url, navigate] = useState(() => new URL(location.href))
@@ -23,9 +24,7 @@ function Route() {
   const tv = match?.[1] === 'tv'
   const inRoom = validCode(code)
   useEffect(() => {
-    // The shared home page becomes a TV only after the host gesture.
-    if (inRoom && !tv) bgm.play(null, true)
-    if (!inRoom && bgm.hosting) bgm.play('/audio/lobby.mp3')
+    if (!inRoom || !tv) bgm.play(null, true)
   }, [tv, inRoom])
   return (
     <>

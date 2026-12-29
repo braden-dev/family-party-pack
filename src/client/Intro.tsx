@@ -1,3 +1,4 @@
+import { getTheme } from '../shared/themes'
 import { useEffect } from 'react'
 import { Check, Crown } from 'lucide-react'
 import { games, familyGuide } from '../shared/catalog'
@@ -30,7 +31,8 @@ function ModePicker() {
 }
 export function Intro() {
   const { state, tv, send, me } = useRoom()
-  const game = games[state.selected]
+  const theme = getTheme(state.settings.theme)
+  const game = { ...games[state.selected], ...theme.games[state.selected] }
   const sketch = state.selected === 'sketch'
   const guide = sketch && state.sketchMode === 'family' ? familyGuide : game
   const host = tv ? !state.displayOnly : me?.id === state.host
@@ -55,7 +57,14 @@ export function Intro() {
               'Avoid the five forbidden words or get buzzed.',
               'Giver and guesser score together. Most points wins.',
             ]
-        : guide.steps
+        : guide.steps.map((step) =>
+            step
+              .replaceAll('Grinch', theme.spyName)
+              .replace(
+                'Take your time.',
+                state.settings.pace === 'timed' ? 'Beat the clock.' : 'Take your time.',
+              ),
+          )
   useEffect(() => {
     if (!tv || !host) return
     const key = (event: KeyboardEvent) => {

@@ -1,3 +1,4 @@
+import { getTheme } from '../../../shared/themes'
 import { useMemo, useRef, type CSSProperties } from 'react'
 import {
   bellColors,
@@ -200,7 +201,12 @@ function Concert({ game: g }: { game: ChoirView }) {
         <div className={`music-legend ${result.percent < 55 ? 'cover-ears' : ''}`}>
           {time >= 8000 ? (
             <>
-              <Prop symbol="🎅" /> {comment}
+              <Prop
+                symbol={
+                  state.settings.theme === 'christmas' ? '🎅' : getTheme(state.settings.theme).icon
+                }
+              />{' '}
+              {comment}
             </>
           ) : (
             <>

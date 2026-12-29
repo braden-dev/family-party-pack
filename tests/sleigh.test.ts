@@ -3,8 +3,8 @@ import { dilemmas } from '../src/shared/games/sleigh'
 import { party } from './party'
 
 describe('Sleigh Dilemmas', () => {
-  it('has 32 unique illustrated questions, each with four different answers', () => {
-    expect(new Set(dilemmas.map((d) => d.question)).size).toBe(32)
+  it('has 80 unique illustrated questions, each with four different answers', () => {
+    expect(new Set(dilemmas.map((d) => d.question)).size).toBe(80)
     for (const d of dilemmas) {
       expect(new Set(d.choices.map((c) => c.label)).size).toBe(4)
       expect(d.choices.every((c) => c.icon && c.label)).toBe(true)

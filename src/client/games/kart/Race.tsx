@@ -3,17 +3,20 @@ import { Flag, Timer } from 'lucide-react'
 import { clamp } from '../../../shared/catalog'
 import {
   course,
-  itemNames,
   driverLap,
+  itemNames,
+  tracks,
   type KartItem,
   type KartView,
   type TrackId,
 } from '../../../shared/games/kart'
 import { kartHits, pick } from '../../../shared/quips'
-import { CheerBar } from '../../ui'
+import { getTheme } from '../../../shared/themes'
 import { Character } from '../../art/Characters'
 import { synth } from '../../audio/synth'
 import { useBurst, useClock, useRoom } from '../../room'
+import { CheerBar, Prop } from '../../ui'
+import { cupNames } from './theme'
 import { Assist, Controls, useKeyboard } from './Controls'
 import { cameras, Session, type CameraMode } from './Session'
 import type { Scene3D } from './Scene3D'
@@ -165,11 +168,12 @@ function StartLights({ time }: { time: number }) {
 }
 
 function RenderStage({ session, game, mode }: { session: Session; game: KartView; mode: CameraMode }) {
-  const { send, now } = useRoom()
+  const { send, now, state } = useRoom()
+  const theme = state.settings.theme
   const canvas = useRef<HTMLCanvasElement>(null)
   const tags = useRef<HTMLDivElement>(null)
-  const latest = useRef({ mode, send })
-  latest.current = { mode, send }
+  const latest = useRef({ mode, send, theme })
+  latest.current = { mode, send, theme }
   const [fallback, showFallback] = useState(false)
   const { grid, track } = game
   const initialGrid = useRef(grid).current
@@ -219,7 +223,15 @@ function RenderStage({ session, game, mode }: { session: Session; game: KartView
             ? session.humanLeader
             : session.order[0]
       if (scene) {
-        scene.draw(session.drivers, session.shots, focus, latest.current.mode, time, dt)
+        scene.draw(
+          session.drivers,
+          session.shots,
+          focus,
+          latest.current.mode,
+          latest.current.theme,
+          time,
+          dt,
+        )
         if (!element.dataset.ready) element.dataset.ready = 'true'
       }
       raf = requestAnimationFrame(draw)
@@ -236,7 +248,11 @@ function RenderStage({ session, game, mode }: { session: Session; game: KartView
   }, [track, initialGrid, session, now])
   return (
     <>
-      <canvas className="k-stage" ref={canvas} aria-label="Live 3D race" />
+      <canvas
+        className="k-stage"
+        ref={canvas}
+        aria-label={getTheme(theme).games.kart.title + ' · Live 3D race'}
+      />
       <div className="k-tags" ref={tags} aria-hidden="true">
         {grid.map((p) => (
           <span key={p.id} style={{ '--kart': p.color } as CSSProperties}>
@@ -319,10 +335,26 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
     }
     log.leader = racer.id
   }, [time, tv, session, game, state.phase, state.phaseStartedAt])
+  const theme = getTheme(state.settings.theme)
   const position = session.order.indexOf(session.mine) + 1
   const lastSeconds = clamp(Math.ceil(((session.frame.endsAt ?? time) - time) / 1000), 0, 120)
   return (
     <main className={'k-race ' + (tv ? 'k-tv' : d ? 'k-phone' : 'k-watch')}>
+      {tv && (
+        <header className="tv-brand k-race-title">
+          <Prop symbol={theme.icon} />
+          <h1>
+            {theme.games.kart.title}
+            <small>
+              {tracks[game.track].name} ·{' '}
+              {game.mode === 'cup'
+                ? cupNames[state.settings.theme][game.cup] + ' ' + state.round + '/' + state.rounds
+                : 'Single race'}{' '}
+              · {game.laps} laps
+            </small>
+          </h1>
+        </header>
+      )}
       <RenderStage session={session} game={game} mode={d ? 'Chase' : cameras[camera]} />
       {d ? (
         <>

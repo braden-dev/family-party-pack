@@ -5,8 +5,8 @@ import { deadline, expire } from '../src/worker/engine'
 import { party } from './party'
 
 describe('Grinch Undercover', () => {
-  it('has six full 16-card boards', () => {
-    expect(new Set(boards.map((b) => b.theme)).size).toBe(6)
+  it('has 15 full 16-card boards', () => {
+    expect(new Set(boards.map((b) => b.theme)).size).toBe(15)
     for (const b of boards) expect(new Set(b.cards).size).toBe(16)
   })
   it.each([2, 3, 6, 7, 12])(

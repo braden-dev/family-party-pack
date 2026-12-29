@@ -342,7 +342,15 @@ async function checkGoldSteps(count) {
     }),
   )
   assert.equal(podium.length, count)
-  assert(podium.every((step) => step[0] === 'rgb(255, 209, 102)'))
+  const gold = await tv.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--gold)'
+    document.body.append(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  })
+  assert(podium.every((step) => step[0] === gold))
   for (const step of podium) assert.deepEqual(step, podium[0])
 }
 async function taboo() {

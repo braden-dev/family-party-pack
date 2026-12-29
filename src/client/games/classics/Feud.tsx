@@ -1,7 +1,8 @@
+import { getTheme } from '../../../shared/themes'
 import { useEffect, useState } from 'react'
 import { Check, CornerDownLeft } from 'lucide-react'
 import type { FeudView } from '../../../shared/games/classics'
-import { otherTeam, teamNames } from '../../../shared/teams'
+import { otherTeam } from '../../../shared/teams'
 import { synth } from '../../audio/synth'
 import { useClock, usePhaseDelay, useRoom } from '../../room'
 import { playerById, ScoreStrip } from '../../ui'
@@ -13,7 +14,9 @@ function useCall(g: FeudView) {
   const phase = state.phase
   const who = playerById(state, g.active)?.name
   if (phase === 'feudBoard')
-    return g.winner ? teamNames[g.winner] + ' take ' + g.bank + '!' : 'The full board'
+    return g.winner
+      ? getTheme(state.settings.theme).teams[g.winner].name + ' take ' + g.bank + '!'
+      : 'The full board'
   if (phase === 'control') return who + ', play or pass?'
   if (phase === 'feudSteal') return who + ', steal ' + g.bank + ' points!'
   if (phase === 'faceoff') {
@@ -124,7 +127,9 @@ function FeudBoard({ game: g }: { game: FeudView }) {
             </div>
           )}
           {g.firstStrike && g.control && (
-            <span className="mint">Two more and {teamNames[otherTeam(g.control)]} can steal.</span>
+            <span className="mint">
+              Two more and {getTheme(state.settings.theme).teams[otherTeam(g.control)].name} can steal.
+            </span>
           )}
           {last?.result === 'hit' && (
             <span className="feud-ding" key={last.seq}>

@@ -1,9 +1,14 @@
 import {
+  Color,
+  DirectionalLight,
+  HemisphereLight,
   InstancedMesh,
   Material,
   Mesh,
   PerspectiveCamera,
+  Points,
   Scene,
+  ShaderMaterial,
   Texture,
   Vector3,
   WebGLRenderer,
@@ -18,7 +23,9 @@ import {
   type Racer,
   type TrackId,
 } from '../../../shared/games/kart'
-import { raceEffects } from './Effects'
+import type { ThemeId } from '../../../shared/themes'
+import { midnightStars, raceEffects, seasonalParticles } from './Effects'
+import { atmospheres, themes } from './theme'
 import { buildRoad } from './Road'
 import { scenery } from './Scenery'
 import { Palette, Shapes } from './Shapes'
@@ -26,6 +33,50 @@ import { buildSky } from './Sky'
 import { Sleigh } from './Sleigh'
 
 import type { CameraMode } from './Session'
+
+// Bind just the sky objects, before the course and racers enter the scene.
+// Theme changes never recreate the renderer, reset the camera or move scenery.
+export function roomAtmosphere(scene: Scene, track: TrackId) {
+  const dome = scene.children.find((o) => o instanceof Mesh && o.material instanceof ShaderMaterial)
+  const snow = scene.children.find((o) => o instanceof Points)
+  const ambient = scene.children.find((o) => o instanceof HemisphereLight)
+  const [key, rim] = scene.children.filter((o) => o instanceof DirectionalLight)
+  if (!(dome instanceof Mesh) || !snow || !ambient || !key || !rim) return () => {}
+  const sky = (dome.material as ShaderMaterial).uniforms
+  const original = themes[track]
+  const keyColor = key.color.clone()
+  const rimColor = rim.color.clone()
+  const ambientColor = ambient.color.clone()
+  const particles = seasonalParticles(scene, snow)
+  const stars = original.night ? undefined : midnightStars()
+  if (stars) dome.add(stars)
+  let current: ThemeId | undefined
+  return (theme: ThemeId, dt: number, height: number) => {
+    particles.update(dt, height)
+    if (current === theme) return
+    current = theme
+    particles.change(theme)
+    const tint = atmospheres[theme]
+    // Retain the cooler night courses and the aurora over Starlight.
+    const weight = tint?.night ? 0.985 : original.night ? 0.32 : 0.86
+    sky.zenith.value.set(original.zenith)
+    sky.horizon.value.set(original.horizon)
+    sky.night.value = original.night || tint?.night ? 1 : 0
+    if (stars) stars.visible = theme === 'newyears'
+    const fog = scene.fog?.color
+    fog?.set(original.mist)
+    key.color.copy(keyColor)
+    rim.color.copy(rimColor)
+    ambient.color.copy(ambientColor)
+    if (!tint) return
+    sky.zenith.value.lerp(new Color(tint.zenith), weight)
+    sky.horizon.value.lerp(new Color(tint.horizon), weight)
+    fog?.lerp(new Color(tint.mist), weight)
+    key.color.set(tint.key)
+    rim.color.set(tint.rim)
+    ambient.color.lerp(new Color(tint.rim), tint.night ? 0.49 : 0.12)
+  }
+}
 
 export class Scene3D {
   private world = new Scene()
@@ -42,6 +93,7 @@ export class Scene3D {
   private label = new Vector3()
   private bounds: { w: number; h: number }[] = []
   private cars: Sleigh[]
+  private atmosphere: ReturnType<typeof roomAtmosphere>
   private sky: ReturnType<typeof buildSky>
   private scenery: ReturnType<typeof scenery>
   private cull: ReturnType<Shapes['buildScenery']>
@@ -71,6 +123,7 @@ export class Scene3D {
     this.renderer = new WebGLRenderer({ canvas, context, antialias: true })
     const parts = new Shapes(this.palette)
     this.sky = buildSky(this.world, parts, track)
+    this.atmosphere = roomAtmosphere(this.world, track)
     buildRoad(this.world, parts, track)
     this.scenery = scenery(this.world, parts, this.palette, track)
     this.cull = parts.buildScenery(this.world)
@@ -227,6 +280,7 @@ export class Scene3D {
     shots: Projectile[],
     focus: number,
     mode: CameraMode,
+    theme: ThemeId,
     now: number,
     dt: number,
   ) {
@@ -261,6 +315,7 @@ export class Scene3D {
     const low = this.scale <= 0.76
     this.palette.setDetail(low)
     this.cull(this.camera, low)
+    this.atmosphere(theme, dt, this.canvas.height)
     this.sky(this.camera.position, now * 0.001, dt)
     this.scenery(now * 0.001)
     for (let i = 0; i < drivers.length; i++) {

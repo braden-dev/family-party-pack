@@ -1,4 +1,16 @@
-import { Color, Group, InstancedMesh, Object3D, Vector3, type Scene } from 'three'
+import {
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  Group,
+  InstancedMesh,
+  Object3D,
+  Points,
+  PointsMaterial,
+  ShaderMaterial,
+  Vector3,
+  type Scene,
+} from 'three'
 import {
   course,
   driftLevel,
@@ -11,8 +23,134 @@ import {
   type Projectile,
   type TrackId,
 } from '../../../shared/games/kart'
-import { candy, cream, half, Palette, pi, red, Shapes } from './Shapes'
+import { candy, cream, half, Palette, pi, randomSequence, red, Shapes } from './Shapes'
 import { sparkTints } from './Sleigh'
+import type { ThemeId } from '../../../shared/themes'
+import { atmospheres } from './theme'
+
+// Night courses already have stars attached to the moving sky dome.
+export function midnightStars() {
+  const random = randomSequence(452)
+  const stars = new BufferGeometry()
+  const positions = []
+  for (let i = 0; i < 1500; i++) {
+    const angle = random() * 2 * pi
+    const elevation = random() * 0.9
+    const r = 210 * Math.cos(elevation)
+    positions.push(r * Math.sin(angle), 210 * Math.sin(elevation), r * Math.cos(angle))
+  }
+  stars.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  const points = new Points(
+    stars,
+    new PointsMaterial({
+      size: 1.5,
+      sizeAttenuation: false,
+      transparent: true,
+      opacity: 0.85,
+      fog: false,
+      depthWrite: false,
+    }),
+  )
+  points.renderOrder = -10
+  return points
+}
+
+// Share the sky's world-space flake positions and camera wrapping. Only one
+// particle layer draws at a time. Fade near the lens to keep the road clear.
+export function seasonalParticles(scene: Scene, snow: Points) {
+  const uniforms = {
+    time: { value: 0 },
+    height: { value: 0 },
+    first: { value: new Color() },
+    second: { value: new Color() },
+    fireflies: { value: false },
+    leaves: { value: false },
+    petals: { value: false },
+    fireworks: { value: false },
+  }
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms,
+    vertexShader: `
+      uniform float time, height;
+      uniform bool fireflies, leaves, petals, fireworks;
+      varying float phase, alternate, opacity;
+      void main() {
+        float id = float(gl_VertexID);
+        phase = id * 2.4 + time * (1.3 + mod(id, 4.) * .35);
+        alternate = mod(id, 2.);
+        vec3 p = position;
+        float size = .32;
+        if (fireflies || fireworks) {
+          // Counter the underlying fall, then bob or shoot upwards.
+          p.y += time * (.7 + mod(id, 4.) * .31) + sin(phase) * .35;
+          if (fireworks) p.y += time * (3. + mod(id, 3.));
+          p.y -= 31. * floor((p.y - cameraPosition.y) / 31. + .5);
+          size = fireflies ? .58 : .46;
+        }
+        p.x += sin(phase) * (leaves || petals ? .64 : .2);
+        vec4 view = modelViewMatrix * vec4(p, 1.);
+        float depth = -view.z;
+        opacity = smoothstep(3., 8., depth) * (1. - smoothstep(22., 30., depth));
+        gl_Position = projectionMatrix * view;
+        gl_PointSize = clamp(height * size / max(depth, 1.), 1., height * .032);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 first, second;
+      uniform bool fireflies, leaves, petals, fireworks;
+      varying float phase, alternate, opacity;
+      void main() {
+        vec2 p = gl_PointCoord * 2. - 1.;
+        float s = sin(phase), c = cos(phase);
+        vec2 q = mat2(c, -s, s, c) * p;
+        vec3 color = mix(first, second, alternate);
+        float alpha;
+        if (fireflies || fireworks) {
+          float d = length(p);
+          alpha = (1. - smoothstep(.07, 1., d)) * (.73 + .27 * s);
+          if (fireworks) alpha *= 1. - smoothstep(.08, .42, abs(p.x));
+          color += vec3(.7) * (1. - smoothstep(.09, .31, d));
+        } else if (leaves || petals) {
+          q.x *= 1.6 + .45 * s;
+          float d = length(q);
+          if (leaves) d += .18 * sin(7. * atan(q.y, q.x));
+          else d += .22 * smoothstep(.5, .9, q.y) * (1. - smoothstep(0., .25, abs(q.x)));
+          alpha = 1. - smoothstep(.72, .89, d);
+        } else {
+          // Four-point glints mixed with tumbling foil.
+          float d = alternate < .5 ? length(q) + 3. * abs(q.x*q.y)
+                                  : max(abs(q.x) * 2.7, abs(q.y) * 1.25);
+          alpha = (1. - smoothstep(.72, .97, d)) * (.78 + .22 * c);
+        }
+        gl_FragColor = vec4(color, alpha * opacity);
+        #include <colorspace_fragment>
+      }
+    `,
+  })
+  const particles = new Points(snow.geometry, material)
+  particles.frustumCulled = false
+  scene.add(particles)
+  return {
+    change(theme: ThemeId) {
+      const palette = atmospheres[theme]
+      particles.visible = !!palette
+      snow.visible = !palette
+      if (!palette) return
+      uniforms.first.value.set(palette.particles[0])
+      uniforms.second.value.set(palette.particles[1])
+      uniforms.fireflies.value = theme === 'halloween'
+      uniforms.leaves.value = theme === 'thanksgiving'
+      uniforms.petals.value = theme === 'spring'
+      uniforms.fireworks.value = theme === 'summer'
+    },
+    update(dt: number, height: number) {
+      uniforms.time.value += dt
+      uniforms.height.value = height
+    },
+  }
+}
 
 function present(palette: Palette, tint: string) {
   const b = new Shapes(palette)

@@ -1,4 +1,6 @@
 import { memo, type CSSProperties } from 'react'
+import { getTheme, splitPackTitle, type ThemeId } from '../../shared/themes'
+import { propKey } from '../../shared/props'
 import { Star } from './Characters'
 
 function Fir({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
@@ -26,7 +28,86 @@ function Fir({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
     </g>
   )
 }
-export function Lodge() {
+// Three oversized playing cards under the marquee. The center card follows the preview.
+function ShowCards({ theme }: { theme: ThemeId }) {
+  return (
+    <svg className="lodge show-cards" viewBox="0 0 660 330" aria-hidden="true">
+      <defs>
+        <radialGradient id="footlights">
+          <stop stopColor="var(--gold)" stopOpacity=".28" />
+          <stop offset="1" stopColor="var(--gold)" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="330" cy="177" rx="320" ry="155" fill="url(#footlights)" />
+      <ellipse cx="330" cy="282" rx="195" ry="17" fill="var(--pine)" opacity=".6" />
+      {[-1, 1, 0].map((side) => {
+        const color = side < 0 ? 'var(--red)' : side ? 'var(--mint)' : 'var(--gold)'
+        return (
+          <g
+            key={side}
+            transform={`translate(${330 + side * 114} ${148 + Math.abs(side) * 18}) rotate(${side * 22})`}
+          >
+            <rect
+              x="-82"
+              y="-102"
+              width="164"
+              height="222"
+              rx="22"
+              fill="var(--pine)"
+              stroke="var(--pine)"
+              strokeWidth="8"
+            />
+            <rect
+              x="-82"
+              y="-110"
+              width="164"
+              height="222"
+              rx="22"
+              fill="var(--cream)"
+              stroke="var(--pine)"
+              strokeWidth="6"
+            />
+            <rect x="-70" y="-98" width="140" height="198" rx="13" fill={color} />
+            <rect
+              x="-63"
+              y="-91"
+              width="126"
+              height="184"
+              rx="10"
+              fill="none"
+              stroke="#fff9"
+              strokeWidth="3"
+              strokeDasharray="5 6"
+            />
+            <Star x={-48} y={-74} size={10} color="var(--pine)" />
+            <Star x={48} y={74} size={10} color="var(--pine)" />
+            <circle r="55" fill="var(--cream)" />
+            <image
+              x="-47"
+              y="-47"
+              width="94"
+              height="94"
+              href={`/props/${propKey(side < 0 ? '🏆' : side ? '🎭' : getTheme(theme).icon)}.svg`}
+            />
+          </g>
+        )
+      })}
+      {[
+        [77, 108, 17],
+        [140, 38, 9],
+        [524, 38, 15],
+        [590, 191, 10],
+        [100, 247, 10],
+        [510, 274, 7],
+      ].map(([x, y, size], i) => (
+        <Star key={x} x={x} y={y} size={size} color={i % 2 ? 'var(--mint)' : 'var(--gold)'} />
+      ))}
+    </svg>
+  )
+}
+
+export function Lodge({ theme }: { theme: ThemeId }) {
+  if (theme !== 'christmas') return <ShowCards theme={theme} />
   return (
     <svg className="lodge" viewBox="0 0 660 350" aria-hidden="true">
       <defs>
@@ -110,7 +191,7 @@ export function Lodge() {
   )
 }
 const cream = '#fff8ee'
-const Snowfall = memo(function Snowfall() {
+const Particles = memo(function Particles() {
   return (
     <div className="snowfall" aria-hidden="true">
       {Array.from({ length: 54 }, (_, i) => (
@@ -155,7 +236,22 @@ export const Backdrop = memo(function Backdrop({ home = false }: { home?: boolea
         ))}
         <path d="M0 324Q350 603 990 474T1600 331V600H0" fill="#081f1b" />
       </svg>
-      <Snowfall />
+      <Particles />
+      <svg className="bats" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMin slice">
+        {[
+          [80, 134, 1],
+          [205, 89, 0.56],
+          [1060, 130, 0.85],
+          [1010, 220, 0.52],
+          [1130, 282, 1.2],
+        ].map(([x, y, k]) => (
+          <path
+            key={x}
+            transform={`translate(${x} ${y}) scale(${k}) rotate(${(x % 40) - 20})`}
+            d="M0 18Q-6 3-19 11Q-22-3-38 3Q-36-13-55-19Q-22-24-6-7L-5-15L0-11L6-15L6-7Q22-24 55-19Q36-13 38 3Q22-3 19 11Q6 3 0 18Z"
+          />
+        ))}
+      </svg>
       <div className="fairy">
         <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
           <path
@@ -177,7 +273,7 @@ export const Backdrop = memo(function Backdrop({ home = false }: { home?: boolea
                 {
                   left: t * 100 + '%',
                   top: lightsY(t) * 1.25 + '%',
-                  color: ['#ffcf65', '#ff7270', '#69d8b9', '#fff5b2'][i % 4],
+                  color: `var(--bulb-${i % 4})`,
                   animationDelay: -i * 0.33 + 's',
                   '--tilt': Math.sin(i * 1.2) * 22 + 'deg',
                 } as CSSProperties
@@ -189,14 +285,16 @@ export const Backdrop = memo(function Backdrop({ home = false }: { home?: boolea
     </div>
   )
 })
-export function Wordmark() {
+export function Wordmark({ title }: { title: string }) {
+  const [name, suffix] = splitPackTitle(title)
   return (
-    <div className="mark" aria-label="North Pole Party Pack">
+    <div className="mark" aria-label={title}>
       <div className="mark-top">
-        <b>North</b> Pole<span>✦</span>
+        <b>{name}</b>
+        <span>✦</span>
       </div>
       <div className="ribbon">
-        <span>✦</span> Party Pack <span>✦</span>
+        <span>✦</span> {suffix} <span>✦</span>
       </div>
     </div>
   )

@@ -1,3 +1,4 @@
+import { getTheme } from '../../../shared/themes'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, Gift, Lightbulb } from 'lucide-react'
 import type { WheelView } from '../../../shared/games/classics'
@@ -225,7 +226,11 @@ function WheelTV({ game: g }: { game: WheelView }) {
       <section className="noel-spin">
         <WheelFace game={g} />
         <div className="wheel-ribbon">
-          {g.toss ? 'Toss-Up' : g.double ? 'Double cash!' : 'Wheel of Noel'}
+          {g.toss
+            ? 'Toss-Up'
+            : g.double
+              ? 'Double cash!'
+              : getTheme(state.settings.theme).games.wheel.title}
         </div>
       </section>
       <section className="noel-puzzle">

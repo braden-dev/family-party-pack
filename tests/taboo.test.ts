@@ -4,8 +4,9 @@ import { tabooTurns } from '../src/worker/decks/taboo.logic'
 import { connection } from '../src/worker/engine'
 import { party, tv } from './party'
 
-function start(count = 6) {
+function start(count = 6, content: 'match' | 'mix' = 'match') {
   const p = party(count)
+  if (content === 'mix') p.ok({ type: 'settings', content })
   const spectator = p.join(true)
   p.start('taboo')
   const g = p.state('taboo')
@@ -16,8 +17,8 @@ function start(count = 6) {
   return { ...p, g, role, judge, go, spectator }
 }
 describe('Festive Taboo', () => {
-  it('uses 90 distinct cards, with five unique off-limits words each', () => {
-    expect(new Set(tabooCards.map((c) => c.word)).size).toBe(90)
+  it('uses 118 distinct cards, with five unique off-limits words each', () => {
+    expect(new Set(tabooCards.map((c) => c.word)).size).toBe(118)
     for (const { word, forbidden } of tabooCards)
       expect(new Set([word, ...forbidden].map((w) => w.toLowerCase())).size).toBe(6)
   })
@@ -76,18 +77,18 @@ describe('Festive Taboo', () => {
     expect(p.get('taboo').last?.result).toBe('skip')
   })
   it('advances across a full deck, protecting against premature repeats', () => {
-    const p = start()
+    const p = start(6, 'mix')
     p.go()
     const seen = new Set<string>()
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < tabooCards.length; i++) {
       seen.add(p.get('taboo', p.g.giver).card!.word)
-      if (i === 44) {
+      if (i === Math.floor(tabooCards.length / 2) - 1) {
         p.step()
         p.step()
         p.go()
       } else p.judge(p.g.giver, 'skip')
     }
-    expect(seen.size).toBe(90)
+    expect(seen.size).toBe(tabooCards.length)
   })
   it('keeps even turns and rotates roles in trios and pairs', () => {
     expect([2, 3, 4, 5, 6, 7, 8, 9].map(tabooTurns)).toEqual([4, 6, 4, 6, 6, 8, 8, 8])

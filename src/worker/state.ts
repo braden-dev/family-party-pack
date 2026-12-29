@@ -1,3 +1,5 @@
+import { contentThemes, type RoomSettings, type ThemeId } from '../shared/themes'
+import { answerSeconds } from './decks/trivia.logic'
 import { hasWheelTeams } from '../shared/games/wheel'
 import type { FeudState } from './games/feud'
 import type { WheelState } from './games/wheel'
@@ -26,6 +28,7 @@ export type Game =
   | TabooState
   | TriviaState
 export type Room = {
+  settings: RoomSettings
   code: string
   tvConnected: boolean
   hadTv: boolean
@@ -53,12 +56,14 @@ export type Room = {
   rounds: number
   awards: Award[]
   drawn?: Partial<Record<string, number[]>>
+  dealt?: Record<string, number>
   grace: Record<string, number>
   artNext: number
   lastCheer: Record<string, number>
 }
 export type Change = {
   error?: string
+  watchOnly?: boolean
   burst?: Burst
   art?: { id: string; png: string }
   privateOnly?: boolean
@@ -91,7 +96,39 @@ export function shuffle<T>(items: readonly T[]): T[] {
   }
   return copy
 }
-export function phase(r: Room, name: Phase, now: number, seconds?: number) {
+// Explicit durations (music, race, Taboo play and reveals) always run.
+// Only the input and setup screens below follow the room's pacing.
+export const turnSeconds: Partial<Record<Phase, number>> = {
+  intro: 20,
+  setup: 15,
+  standings: 10,
+  draw: 45,
+  bluff: 35,
+  vote: 25,
+  decision: 9,
+  pick: 30,
+  deal: 12,
+  clue: 45,
+  debate: 75,
+  steal: 15,
+  faceoff: 15,
+  control: 8,
+  survey: 20,
+  feudSteal: 25,
+  tossup: 20,
+  spin: 20,
+  letter: 12,
+  mystery: 8,
+  solve: 30,
+  tabooReady: 20,
+  category: 10,
+  question: answerSeconds,
+  wager: 20,
+}
+export const chillTime = (r: Room, seconds: number | undefined) =>
+  r.settings.pace === 'timed' ? seconds : undefined
+
+export function phase(r: Room, name: Phase, now: number, seconds = chillTime(r, turnSeconds[name])) {
   r.turn++
   r.phase = name
   r.phaseStartedAt = now
@@ -184,6 +221,8 @@ export function plurality<T extends string | number>(votes: T[]) {
   return pluralityResult(votes).winner
 }
 
+export const includeHoliday = (r: Room) => contentThemes(r.settings).includes('christmas')
+
 // Keep a deck per room, including between games. At the end of the deck,
 // carry over just this game's earlier draws so it can't repeat a prompt.
 export function drawIndex(r: Room, game: string, size: number, keep = r.round - 1) {
@@ -196,4 +235,29 @@ export function drawIndex(r: Room, game: string, size: number, keep = r.round - 
   const index = pool[Math.floor(Math.random() * pool.length)] ?? 0
   drawn.push(index)
   return index
+}
+
+// Draw histories persist across games. Count each pool separately within this game
+// so even a one-board pack can play again next game without repeating this game.
+export function drawThemed(r: Room, game: string, tags: readonly ThemeId[], only?: 'general' | 'theme') {
+  const { theme, content } = r.settings
+  const dealt = (r.dealt ??= {})
+  let pool: ThemeId | 'mix' = 'general'
+  if (content === 'mix') pool = 'mix'
+  else if (
+    content === 'match' &&
+    theme !== 'general' &&
+    (only ? only === 'theme' : Math.random() < 0.5)
+  ) {
+    const size = tags.filter((tag) => tag === theme).length
+    if ((dealt[game + ':' + theme] ?? 0) < size) pool = theme
+  }
+  const key = game + ':' + pool
+  const indices = tags.flatMap((tag, i) => (pool === 'mix' || tag === pool ? [i] : []))
+  const count = dealt[key] ?? 0
+  dealt[key] = count + 1
+  // Taboo can outlast its deck. Guard the latest few cards when starting a new cycle.
+  const keep = Math.max(count % indices.length, Math.min(count, 6))
+  // Clients use the original deck indices, not positions in the filtered pool.
+  return indices[drawIndex(r, key, indices.length, keep)]
 }

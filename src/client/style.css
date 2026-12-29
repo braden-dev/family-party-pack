@@ -14,6 +14,10 @@
   src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2');
 }
 :root {
+  --bulb-0: #ffcf65;
+  --bulb-1: #ff7270;
+  --bulb-2: #69d8b9;
+  --bulb-3: #fff5b2;
   --pine: #0b241d;
   --spruce: #12352b;
   --evergreen: #17584a;

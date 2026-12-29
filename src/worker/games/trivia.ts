@@ -5,6 +5,7 @@ import { difficultyRamp, maxWager, settleWager, triviaPoints } from '../decks/tr
 import {
   best,
   drawIndex,
+  includeHoliday,
   finish,
   online,
   phase,
@@ -36,7 +37,14 @@ export type TriviaState = {
 
 const stats = (g: TriviaState, id: string) =>
   (g.stats[id] ??= { correct: 0, best: 0, elapsed: 0, bet: 0 })
-const unplayed = (g: TriviaState) => shuffle(triviaCategories.filter((c) => !g.played.includes(c)))
+const unplayed = (r: Room, g: TriviaState) =>
+  shuffle(
+    triviaCategories.filter(
+      (c) =>
+        !g.played.includes(c) &&
+        c !== (includeHoliday(r) ? 'Pop Culture & Wild Card' : 'Holiday & Winter Lore'),
+    ),
+  )
 const final = (r: Room) => r.round === r.rounds
 
 export function begin(r: Room, now: number) {
@@ -58,7 +66,7 @@ export function begin(r: Room, now: number) {
   vote(r, g, now)
 }
 function vote(r: Room, g: TriviaState, now: number) {
-  g.options = unplayed(g).slice(0, 3)
+  g.options = unplayed(r, g).slice(0, 3)
   g.votes = {}
   g.roster = present(r)
   phase(r, 'category', now)
@@ -136,7 +144,7 @@ export function next(r: Room, g: TriviaState, now: number) {
       if (final(r)) return awards(r, g, now)
       r.round++
       if (final(r)) {
-        g.played.push(unplayed(g)[0])
+        g.played.push(unplayed(r, g)[0])
         g.roster = present(r)
         return phase(r, 'wager', now)
       }

@@ -8,6 +8,3 @@ export function assignTeams(ids: readonly string[], current: Record<string, Team
   for (const id of ids) teams[id] ??= size('red') <= size('green') ? 'red' : 'green'
   return teams
 }
-
-export const teamNames = { red: 'Candy Canes', green: 'Evergreens' } as const
-export const teamSymbols = { red: '🎅', green: '🎄' } as const

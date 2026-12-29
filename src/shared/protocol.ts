@@ -1,3 +1,4 @@
+import type { RoomSettings } from './themes'
 import type { FeudView, WheelView, TabooView, TriviaView } from './games/classics'
 import type { GameId, cheers } from './catalog'
 import type { ChoirView, Ring } from './games/choir'
@@ -75,6 +76,7 @@ export type GameView =
   | TabooView
   | TriviaView
 export type Snapshot = {
+  settings: RoomSettings
   code: string
   tvConnected: boolean
   hadTv: boolean
@@ -104,7 +106,7 @@ export type Burst =
   | { type: 'ring'; ring: Ring; score: number }
 export type ServerMessage =
   | { type: 'state'; state: Snapshot; now: number }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; watchOnly?: boolean }
   | { type: 'pong'; sent: number; now: number }
   | { type: 'art'; id: string; png: string }
   | Burst

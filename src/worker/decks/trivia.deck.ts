@@ -7,6 +7,7 @@ export const triviaCategories = [
   'Food, Drink & Everyday Oddities',
   'Sports & Games',
   'Holiday & Winter Lore',
+  'Pop Culture & Wild Card',
 ] as const
 export type TriviaCategory = (typeof triviaCategories)[number]
 export type TriviaQuestion = {
@@ -162,7 +163,7 @@ export const triviaQuestions: TriviaQuestion[] = [
   {
     category: 'Music Across the Decades',
     difficulty: 'easy',
-    prompt: 'Whose 2024 hit “Espresso” was stuck in everyone’s head all summer?',
+    prompt: 'Whose 2024 hit “Espresso” was stuck in everyone’s head?',
     choices: ['Olivia Rodrigo', 'Sabrina Carpenter', 'Dua Lipa', 'Billie Eilish'],
     answer: 1,
     funFact: 'It won her a Grammy for Best Pop Solo Performance. That’s that.',
@@ -173,7 +174,7 @@ export const triviaQuestions: TriviaQuestion[] = [
     prompt: 'Taylor Swift named which album after the year she was born?',
     choices: ['1987', '1989', '1990', '1991'],
     answer: 1,
-    funFact: 'As a kid she spent holidays on a Christmas tree farm. Naturally, there’s a song about it.',
+    funFact: 'Its first single was “Shake It Off.” Nobody has managed to.',
   },
   {
     category: 'Music Across the Decades',
@@ -591,7 +592,7 @@ export const triviaQuestions: TriviaQuestion[] = [
     prompt: 'Marzipan is made mainly from sugar and which nut?',
     choices: ['Peanuts', 'Almonds', 'Walnuts', 'Cashews'],
     answer: 1,
-    funFact: 'In Germany, people give little marzipan pigs at New Year’s for luck.',
+    funFact: 'In Germany, little marzipan pigs are a symbol of good luck.',
   },
   {
     category: 'Food, Drink & Everyday Oddities',
@@ -623,7 +624,7 @@ export const triviaQuestions: TriviaQuestion[] = [
     prompt: 'Restaurateur Caesar Cardini is credited with inventing Caesar salad in which city?',
     choices: ['Rome', 'Tijuana', 'New York', 'Las Vegas'],
     answer: 1,
-    funFact: 'The usual story: a packed Fourth of July in 1924 and a nearly empty kitchen.',
+    funFact: 'The story goes that in 1924, Cardini had a packed restaurant and a nearly empty kitchen.',
   },
   {
     category: 'Food, Drink & Everyday Oddities',
@@ -855,5 +856,105 @@ export const triviaQuestions: TriviaQuestion[] = [
     choices: ['Coca-Cola', 'Montgomery Ward', 'Hallmark', 'Macy’s'],
     answer: 1,
     funFact: 'Author Robert L. May also considered calling him Rollo or Reginald.',
+  },
+  // ── Pop Culture & Wild Card ──
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'easy',
+    prompt: 'What color is the “black box” on a passenger plane?',
+    choices: ['Black', 'Silver', 'Bright orange', 'Dark green'],
+    answer: 2,
+    funFact: 'It’s painted that way so searchers can spot it. The name was never updated.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'easy',
+    prompt: 'Snap and Crackle share a cereal box with whom?',
+    choices: ['Pop', 'Crunch', 'Fizz', 'Gary'],
+    answer: 0,
+    funFact: 'Snap got there first. He was on the box in 1933, before the other two showed up.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'easy',
+    prompt: 'Which animal with a British accent sells GEICO car insurance?',
+    choices: ['Bulldog', 'Emu', 'Duck', 'Gecko'],
+    answer: 3,
+    funFact: 'Kelsey Grammer voiced him in the original ad. Yes, Frasier.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'easy',
+    prompt: 'What was the original Mr. Potato Head missing when it hit stores in 1952?',
+    choices: ['Eyes', 'The potato', 'A hat', 'A mustache'],
+    answer: 1,
+    funFact:
+      'Families stuck the parts into a real one. The plastic potato arrived in 1964, after complaints about rot.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'medium',
+    prompt: 'Many people swear the classic Monopoly man wears something he doesn’t. What is it?',
+    choices: ['A top hat', 'A bow tie', 'A mustache', 'A monocle'],
+    answer: 3,
+    funFact: 'It’s a famous case of the Mandela effect: lots of people sharing one wrong memory.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'medium',
+    prompt: 'What is the dot over a lowercase “i” called?',
+    choices: ['A tittle', 'A jot', 'A serif', 'A pip'],
+    answer: 0,
+    funFact: 'The lowercase “j” has one too. Go ahead, giggle.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'medium',
+    prompt: 'What do you call a group of flamingos?',
+    choices: ['A tango', 'A blush', 'A flamboyance', 'A pinkening'],
+    answer: 2,
+    funFact: 'They get their pink from pigments in their food. You are what you eat.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'medium',
+    prompt:
+      'Fredric Baur asked for some of his ashes to be buried in the snack container he designed. Which one?',
+    choices: ['A Cracker Jack box', 'A Pringles can', 'A Pez dispenser', 'An Altoids tin'],
+    answer: 1,
+    funFact: 'His children honored the request in 2008. They went with Original flavor.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'medium',
+    prompt: 'What is Scotland’s national animal?',
+    choices: ['The unicorn', 'The red deer', 'The Highland cow', 'The golden eagle'],
+    answer: 0,
+    funFact:
+      'On the royal coat of arms it wears a chain, presumably so it can’t leave and become a rumor.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'spicy',
+    prompt: 'What shape is wombat poop?',
+    choices: ['Stars', 'Spirals', 'Cubes', 'Perfect spheres'],
+    answer: 2,
+    funFact: 'Scientists won a 2019 Ig Nobel Prize for studying how. Their parents are very proud.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'spicy',
+    prompt: 'When Nintendo was founded in 1889, what did it make?',
+    choices: ['Pianos', 'Playing cards', 'Umbrellas', 'Rice cookers'],
+    answer: 1,
+    funFact: 'They were handmade cards called hanafuda, or “flower cards.” Nobody had to blow on them.',
+  },
+  {
+    category: 'Pop Culture & Wild Card',
+    difficulty: 'spicy',
+    prompt: 'What was the first item scanned at a store checkout with a UPC barcode, in 1974?',
+    choices: ['A can of soup', 'A box of cereal', 'A bar of soap', 'A pack of gum'],
+    answer: 3,
+    funFact: 'It was Wrigley’s Juicy Fruit, 67 cents, at a supermarket in Troy, Ohio.',
   },
 ]

@@ -1,3 +1,4 @@
+import { defaultSettings } from '../shared/themes'
 import { tabooTurns } from './decks/taboo.logic'
 import * as feud from './games/feud'
 import * as wheel from './games/wheel'
@@ -13,6 +14,7 @@ import {
   present,
   player,
   seat,
+  turnSeconds,
   type Change,
   type Room,
   type Viewer,
@@ -26,6 +28,7 @@ import * as kart from './games/kart'
 
 export function createRoom(code: string, tvKey: string, now = Date.now()): Room {
   return {
+    settings: { ...defaultSettings },
     code,
     tvKey,
     tvConnected: false,
@@ -81,6 +84,7 @@ function gameView(r: Room, id?: string): GameView | undefined {
 export function buildSnapshotFor(r: Room, viewer: Viewer): Snapshot {
   const me = seat(r, viewer)?.id
   return {
+    settings: r.settings,
     code: r.code,
     tvConnected: r.tvConnected,
     hadTv: r.hadTv,
@@ -115,6 +119,7 @@ export function advance(r: Room, now: number) {
     }
     r.ready = []
     r.round = 1
+    r.dealt = {}
     r.rounds = {
       sketch: Math.min(count, 6),
       stocking: 5,
@@ -277,12 +282,19 @@ function displayName(r: Room, c: { name: string; avatar: number }, id: string) {
     name = `${Array.from(base).slice(0, 15).join('')} ${i}`
   return name
 }
+export const canJoinGame = (r: Room) =>
+  r.settings.allowLateJoin || r.phase === 'lobby' || r.phase === 'awards'
 function join(r: Room, v: Viewer, c: Extract<Command, { type: 'join' }>, now: number): Change {
   if (v.role !== 'player') return fail('Join on your phone.')
   if (seat(r, v)) {
     connection(r, v, true, now)
     return { privateOnly: true }
   }
+  if (!c.isSpectator && !canJoinGame(r))
+    return {
+      error: 'This game is already underway. Watch and cheer, or join at the game shelf.',
+      watchOnly: true,
+    }
   if (r.players.length >= 48) return fail('All seats are full. Ask the host to create a new room.')
   const id = `p${r.nextSeat++}`
   const name = displayName(r, c, id)
@@ -311,6 +323,7 @@ function lobby(r: Room, now: number) {
 // Rooms can wake from SQLite after an update. Keep seats, scores and history,
 // but retire an incompatible live game safely back to the shelf.
 export function restoreRoom(r: Room, now: number) {
+  r.settings = { ...defaultSettings, ...r.settings }
   r.tvConnected ??= false
   r.hadTv ??= !!r.tvKey
   r.grace ??= {}
@@ -339,36 +352,7 @@ export function restoreRoom(r: Room, now: number) {
     r.game.assists ??= []
     for (const entry of Object.values(r.game.entries)) entry.driftCharge ??= 0
   }
-  if (
-    [
-      'intro',
-      'setup',
-      'draw',
-      'bluff',
-      'vote',
-      'pick',
-      'decision',
-      'deal',
-      'clue',
-      'debate',
-      'steal',
-      'faceoff',
-      'control',
-      'survey',
-      'feudSteal',
-      'tossup',
-      'spin',
-      'letter',
-      'mystery',
-      'solve',
-      'tabooReady',
-      'category',
-      'question',
-      'wager',
-      'standings',
-    ].includes(r.phase)
-  )
-    r.phaseEndsAt = null
+  if (r.settings.pace === 'chill' && turnSeconds[r.phase] !== undefined) r.phaseEndsAt = null
   if (r.game?.id === 'grinch') {
     r.game.acknowledged ??= []
     if (r.phase === 'debate') grinch.scheduleDebate(r, r.game, r.pausedAt ?? now)
@@ -476,6 +460,29 @@ export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
     return {}
   }
   if (r.pausedAt !== undefined) return { ignore: true }
+  const admin = v.role === 'tv' || r.host === p?.id
+  if (c.type === 'settings') {
+    if (
+      !admin &&
+      (!r.settings.guestSettings || c.guestSettings !== undefined || c.allowLateJoin !== undefined)
+    )
+      return fail('Only the host can change these settings.')
+    if (r.phase !== 'lobby' && (c.content !== undefined || c.pace !== undefined))
+      return fail('Change pacing and prompts at the game shelf.')
+    r.settings = {
+      theme: c.theme ?? r.settings.theme,
+      content: c.content ?? r.settings.content,
+      pace: c.pace ?? r.settings.pace,
+      guestSettings: c.guestSettings ?? r.settings.guestSettings,
+      allowLateJoin: c.allowLateJoin ?? r.settings.allowLateJoin,
+    }
+    return {}
+  }
+  if (c.type === 'resetStars') {
+    if (!admin) return fail('Only the host can reset party stars.')
+    for (const player of r.players) player.stars = 0
+    return {}
+  }
   if (c.type === 'remove') {
     if (v.role !== 'tv' || r.phase !== 'lobby' || !player(r, c.id))
       return fail('Remove players from the TV crew list at the shelf.')

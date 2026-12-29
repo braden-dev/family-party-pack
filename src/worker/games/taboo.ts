@@ -5,7 +5,7 @@ import { tabooCards } from '../decks/taboo.deck'
 import { judgeCard, type TabooTurn } from '../decks/taboo.logic'
 import {
   best,
-  drawIndex,
+  drawThemed,
   finish,
   online,
   phase,
@@ -27,7 +27,6 @@ export type TabooState = TabooTurn & {
   guesser?: string
   buzzer?: string
   cards: number[]
-  drawn: number
   stats: Record<string, Stats>
 }
 
@@ -55,7 +54,6 @@ export function begin(r: Room, now: number) {
     scores,
     history: [],
     cards: [],
-    drawn: 0,
     giver: '',
   }
   r.game = g
@@ -82,12 +80,9 @@ function prepare(r: Room, g: TabooState, now: number) {
   }
   phase(r, 'tabooReady', now)
 }
+const cardTags = tabooCards.map((c) => c.theme)
 function draw(r: Room, g: TabooState) {
-  // When the entire deck has been seen, start a fresh cycle rather than
-  // keeping 89 excluded indices and repeating the same two cards forever.
-  const keep = Math.max(g.drawn % tabooCards.length, Math.min(g.drawn, 6))
-  g.cards.push(drawIndex(r, 'taboo', tabooCards.length, keep))
-  g.drawn++
+  g.cards.push(drawThemed(r, 'taboo', cardTags))
 }
 function hasPair(r: Room, g: TabooState) {
   const ids = present(r)

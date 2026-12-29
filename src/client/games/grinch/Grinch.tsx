@@ -1,3 +1,4 @@
+import { getTheme } from '../../../shared/themes'
 import { useEffect, useState } from 'react'
 import { Check, Eye, EyeOff, Mic, Send, ShieldQuestion, ZoomIn, Grid2x2 } from 'lucide-react'
 import { boards, type GrinchView } from '../../../shared/games/grinch'
@@ -78,6 +79,7 @@ function Secret({ g, compact = false }: { g: GrinchView; compact?: boolean }) {
   const [open, peek] = useState(false)
   const safeToTap = usePhaseDelay(700)
   const { state } = useRoom()
+  const { spyName } = getTheme(state.settings.theme)
   const bad = g.card?.role === 'grinch'
   const partner = g.card?.role === 'grinch' ? playerById(state, g.card.partner) : undefined
   useEffect(() => {
@@ -103,7 +105,13 @@ function Secret({ g, compact = false }: { g: GrinchView; compact?: boolean }) {
       {open ? (
         <div className={`role-face ${bad ? 'bluffer' : 'nice'} rise`}>
           {!compact && <Prop symbol="🎁" />}
-          <h3>{bad ? 'You’re the Grinch!' : 'You’re on the Nice List!'}</h3>
+          <h3>
+            {bad
+              ? `You’re the ${spyName}!`
+              : state.settings.theme === 'christmas'
+                ? 'You’re on the Nice List!'
+                : 'You’re a detective!'}
+          </h3>
           <span>{partner ? 'Your partner' : bad ? 'Blend in' : 'Secret word'}</span>
           <b>{g.card?.role === 'nice' ? g.card.word : (partner?.name ?? 'Find the word')}</b>
           <small>
@@ -152,6 +160,7 @@ function Notes({ g, ballots = false }: { g: GrinchView; ballots?: boolean }) {
 }
 export function Verdict({ g }: { g: GrinchView }) {
   const { tv, state } = useRoom()
+  const { spyName, spyPlural } = getTheme(state.settings.theme)
   const reveal = usePhaseDelay(1900)
   if (g.guess && !reveal && state.phase === 'verdict')
     return (
@@ -168,10 +177,12 @@ export function Verdict({ g }: { g: GrinchView }) {
     g.culprits?.length === 2
       ? names + ' were in on it!'
       : g.result === 'stolen'
-        ? names + ' stole Christmas!'
-        : names + ' was the Grinch!'
+        ? names + (state.settings.theme === 'christmas' ? ' stole Christmas!' : ' stole the word!')
+        : names + ` was the ${spyName}!`
   const kicker = nice
-    ? pick(grinchCaught, state.turn, thief)
+    ? state.settings.theme === 'christmas'
+      ? pick(grinchCaught, state.turn, thief)
+      : `The ${spyName} was caught!`
     : g.result === 'stolen'
       ? 'Caught… and still robbed you!'
       : g.accused
@@ -193,14 +204,15 @@ export function Verdict({ g }: { g: GrinchView }) {
         )}
       </div>
       <div className="culprits">
-        <span>{g.culprits?.length === 2 ? 'Grinches' : 'Grinch'}</span>
+        <span>{g.culprits?.length === 2 ? spyPlural : spyName}</span>
         {g.culprits?.map((id) => (
           <PlayerTag key={id} id={id} />
         ))}
       </div>
       <h3>
         {nice
-          ? 'Nice List +100 each · Correct accusation +50'
+          ? (state.settings.theme === 'christmas' ? 'Nice List' : 'Detectives') +
+            ' +100 each · Correct accusation +50'
           : g.result === 'stolen'
             ? 'Successful steal +150'
             : 'Great bluff +200'}
@@ -213,6 +225,7 @@ function OnTV({ g }: { g: GrinchView }) {
   const { state } = useRoom()
   const phase = state.phase
   const accused = playerById(state, g.accused)
+  const { spyName, spyPlural } = getTheme(state.settings.theme)
   const reveal = usePhaseDelay(2000)
   const speaking = playerById(state, g.speaker)
   const two = g.roster.length >= 7
@@ -222,7 +235,7 @@ function OnTV({ g }: { g: GrinchView }) {
         <div className="case-heading">
           <Prop symbol={props[g.board]} />
           <h2>{boards[g.board].theme}</h2>
-          <span>{two ? '2 Grinches!' : '1 Grinch'}</span>
+          <span>{two ? `2 ${spyPlural}!` : `1 ${spyName}`}</span>
         </div>
         <Board g={g} />
       </section>
@@ -270,13 +283,13 @@ function OnTV({ g }: { g: GrinchView }) {
         )}
         {phase === 'unmask' && (
           <>
-            <p className="kicker">{g.tied ? 'TIE! Santa flips a coin…' : 'The family accused'}</p>
+            <p className="kicker">{g.tied ? 'TIE! Flipping a coin…' : 'The family accused'}</p>
             <h2>{accused?.name ?? 'Nobody'}</h2>
             <h3 className={reveal ? 'rise' : 'roll-beat'} key={String(reveal)}>
               {!reveal
                 ? 'Drumroll, please…'
                 : g.caught
-                  ? 'Caught a Grinch!'
+                  ? `Caught a ${spyName}!`
                   : accused
                     ? pick(innocent, state.turn, accused.name)
                     : 'The trail went cold!'}
@@ -288,7 +301,7 @@ function OnTV({ g }: { g: GrinchView }) {
           <>
             {accused && !g.clues && <Character index={accused.avatar} />}
             <p className="kicker">Last-chance steal</p>
-            <h2>{accused?.name}, ruin Christmas. You get one try.</h2>
+            <h2>{accused?.name}, you get one try.</h2>
             <p>Tap the secret card on your phone to steal the win.</p>
             {g.clues && <Notes g={g} />}
           </>
@@ -394,6 +407,7 @@ function Debate({ g }: { g: GrinchView }) {
 }
 function OnPhone({ g }: { g: GrinchView }) {
   const { state, send, me } = useRoom()
+  const { spyName, spyPlural } = getTheme(state.settings.theme)
   const reveal = usePhaseDelay(2000)
   if (!g.card && !['steal', 'unmask'].includes(state.phase))
     return (
@@ -408,14 +422,14 @@ function OnPhone({ g }: { g: GrinchView }) {
   if (phase === 'unmask' && !reveal)
     return (
       <Wait title={accused?.name ?? 'No accusation'} symbol="🔍">
-        {g.tied ? 'TIE! Santa flips a coin…' : 'Drumroll, please…'}
+        {g.tied ? 'TIE! Flipping a coin…' : 'Drumroll, please…'}
       </Wait>
     )
   if (phase === 'unmask')
     return (
       <Wait title={accused?.name ?? 'No accusation'} symbol={g.caught ? '🔍' : '🎁'}>
         {g.caught
-          ? 'Caught a Grinch! One last chance to steal.'
+          ? `Caught a ${spyName}! One last chance to steal.`
           : accused
             ? pick(innocent, state.turn, accused.name)
             : 'The trail went cold!'}
@@ -442,7 +456,7 @@ function OnPhone({ g }: { g: GrinchView }) {
     <main className="mystery-phone">
       <p className="kicker">
         {boards[g.board].theme}
-        {g.roster.length >= 7 ? ' · 2 Grinches!' : ''}
+        {g.roster.length >= 7 ? ` · 2 ${spyPlural}!` : ''}
       </p>
       {phase === 'deal' && <h2>Your secret role</h2>}
       <Secret g={g} key={state.turn} compact={phase !== 'deal'} />

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Crown,
   Gamepad2,
@@ -10,10 +10,11 @@ import {
   VolumeX,
   SkipForward,
 } from 'lucide-react'
-import { games } from '../shared/catalog'
+import { getTheme } from '../shared/themes'
+import { RoomSettingsButton } from './SettingsModal'
 import { Awards } from './TVView'
 import { synth } from './audio/synth'
-import { useStageSounds } from './audio/useStageSounds'
+import { setAudio, useRoomAudio } from './audio/device'
 import { Character, GameArt } from './art/Characters'
 import { useBurst, useRoom } from './room'
 import {
@@ -91,7 +92,7 @@ function EditPlayer({ close }: { close: () => void }) {
 }
 function GreenRoom() {
   const { state, me, send } = useRoom()
-  const game = games[state.selected]
+  const game = getTheme(state.settings.theme).games[state.selected]
   const [editing, edit] = useState(false)
   return (
     <main className="green-room rise">
@@ -136,40 +137,19 @@ function GreenRoom() {
 }
 function PhoneSound() {
   const { state } = useRoom()
-  const [muted, setMuted] = useState(synth.muted)
-  const silent = state.tvConnected || state.pausedAt !== undefined
-  useLayoutEffect(() => {
-    synth.routeToTV(silent)
-    return () => synth.routeToTV(false)
-  }, [silent])
-  useStageSounds()
+  const { muted, silent } = useRoomAudio()
   useBurst((event) => {
     if (event.type !== 'ring' || state.game?.id !== 'choir') return
     if (event.ring.grade === 'CLANK!') synth.clank(state.game.instrument)
     else synth.ring(event.ring.pitch, state.game.instrument)
   })
-  useEffect(() => {
-    const unlock = () => void synth.unlock()
-    const click = (e: MouseEvent) => {
-      if ((e.target as Element)?.closest('button')) synth.effect('pop')
-    }
-    window.addEventListener('pointerdown', unlock)
-    window.addEventListener('keydown', unlock)
-    window.addEventListener('click', click)
-    return () => {
-      window.removeEventListener('pointerdown', unlock)
-      window.removeEventListener('keydown', unlock)
-      window.removeEventListener('click', click)
-    }
-  }, [])
   if (silent) return null
   return (
     <button
       className="phone-sound"
       aria-label={muted ? 'Unmute' : 'Mute'}
       onClick={() => {
-        synth.mute(!muted)
-        setMuted(!muted)
+        setAudio({ muted: !muted })
       }}
     >
       {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
@@ -225,6 +205,7 @@ export function PhoneView() {
             </span>
           )}
           <PhoneSound />
+          <RoomSettingsButton />
           {host && !paused && <HostRemote />}
           {state.phaseEndsAt !== null ? (
             <Timer compact />
@@ -235,7 +216,7 @@ export function PhoneView() {
         {!shelf && state.phase !== 'intro' && state.phase !== 'awards' && !kart && (
           <div className="phone-pace">
             <span>
-              {games[state.selected].title} · {state.round}/{state.rounds}
+              {getTheme(state.settings.theme).games[state.selected].title} · {state.round}/{state.rounds}
             </span>
             {state.phaseEndsAt === null && <Timer compact />}
             {host && (

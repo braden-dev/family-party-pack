@@ -149,7 +149,7 @@ try {
   await click(host, 'Submit clue')
   await host.locator('.saved-clue').waitFor()
   const before = await Promise.all(phones.map(role))
-  assert.equal(before.filter((text) => text.includes('Nice List')).length, 2)
+  assert.equal(before.filter((text) => text.includes('detective!')).length, 2)
   await restart()
   await tv.locator('.phase-clue').waitFor()
   await host.locator('.saved-clue').waitFor()

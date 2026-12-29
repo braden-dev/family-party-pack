@@ -67,7 +67,13 @@ function Card({ g, index: i, canPick }: { g: SleighView; index: number; canPick:
       {shown && (
         <div className="choice-ribbon">
           <Check strokeWidth={3.5} />
-          {flipped ? (g.santa ? 'Santa’s guess' : 'The pick!') : 'Your pick'}
+          {flipped
+            ? g.santa
+              ? state.settings.theme === 'christmas'
+                ? 'Santa’s guess'
+                : 'Auto pick'
+              : 'The pick!'
+            : 'Your pick'}
         </div>
       )}
     </>
@@ -94,14 +100,15 @@ export function Sleigh({ game: g }: { game: SleighView }) {
   const { state, tv, me } = useRoom()
   const safeToTap = usePhaseDelay(700)
   const hot = me?.id === g.hotSeat
-  const person = playerById(state, g.hotSeat)?.name ?? 'Santa'
+  const backup = state.settings.theme === 'christmas' ? 'Santa' : 'The house'
+  const person = playerById(state, g.hotSeat)?.name ?? backup
   const phase = state.phase
   const guesses = phase === 'guesses'
   const truth = phase === 'truth'
   const prompt = hot ? 'Hot seat · YOUR real answer' : `What would ${person} pick?`
   const correct = Object.keys(g.guesses ?? {}).filter((id) => g.guesses![id] === g.answer)
   const outcome = g.santa
-    ? 'Santa filled in. The elves demand a recount!'
+    ? `${backup} filled in. Anyone want a recount?`
     : !correct.length
       ? pick(dilemmaNobody, state.turn, person)
       : correct.length === 1
@@ -127,7 +134,7 @@ export function Sleigh({ game: g }: { game: SleighView }) {
               ? 'The family guessed…'
               : truth
                 ? g.santa
-                  ? 'Santa filled in'
+                  ? `${backup} filled in`
                   : `${person} picked…`
                 : prompt}
           </p>
@@ -161,12 +168,12 @@ export function Sleigh({ game: g }: { game: SleighView }) {
             {truth
               ? hot
                 ? g.santa
-                  ? 'Santa chose for you.'
+                  ? `${backup} chose for you.`
                   : `Defend your answer! +${g.bonus}`
                 : g.mine === g.answer
                   ? 'You know them too well. +100'
                   : g.santa
-                    ? 'Santa chose for them.'
+                    ? `${backup} chose for them.`
                     : 'Wrong. And you know them!'
               : guesses
                 ? 'Here comes the reveal…'

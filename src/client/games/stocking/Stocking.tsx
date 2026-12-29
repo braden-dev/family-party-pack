@@ -1,3 +1,4 @@
+import { getTheme } from '../../../shared/themes'
 import { useEffect } from 'react'
 import { LockKeyhole } from 'lucide-react'
 import {
@@ -9,7 +10,6 @@ import {
   cardName,
   isTrap,
   stillIn,
-  trapNames,
   traps,
   type StockingCard,
   type StockingView,
@@ -22,6 +22,9 @@ import { CheerBar, playerById, Prop, StatusCount, Wait } from '../../ui'
 import './stocking.css'
 
 function CardArt({ card }: { card: StockingCard }) {
+  const { state } = useRoom()
+  if (state.settings.theme !== 'christmas' && isTrap(card))
+    return <Prop className="trap-art" symbol={getTheme(state.settings.theme).trapIcons[card]} />
   if (card === 'grinch')
     return (
       <span className="jack-box">
@@ -85,6 +88,7 @@ function CardArt({ card }: { card: StockingCard }) {
   return <Prop symbol={card === 'ribbon' ? '🎀' : gifts[card].icon} />
 }
 function Danger({ game: g, pending }: { game: StockingView; pending: boolean }) {
+  const trapNames = getTheme(useRoom().state.settings.theme).traps
   return (
     <section className="danger-tracker">
       <h3>Danger tracker</h3>
@@ -174,12 +178,14 @@ function Exit({ game: g }: { game: StockingView }) {
 }
 function StockingStage({ game: g }: { game: StockingView }) {
   const { state, now, tv } = useRoom()
+  const trapNames = getTheme(state.settings.theme).traps
   const { card, bust } = g
   const wrap = state.phase === 'wrap'
   const pulling = state.phase === 'pull'
   const popped = usePhaseDelay(popDelay) || !pulling
   const showBust = usePhaseDelay(bustDelay) || !pulling
   const trap = isTrap(card)
+  const title = trap && state.settings.theme !== 'christmas' ? trapNames[card] : cardName(card)
   const inside = Object.keys(g.runners).filter((id) => stillIn(g.runners[id]))
   const loss = Object.entries(g.runners).sort(([, a], [, b]) => (b.lost ?? 0) - (a.lost ?? 0))[0]
   const victim = playerById(state, loss?.[0])?.name
@@ -207,7 +213,7 @@ function StockingStage({ game: g }: { game: StockingView }) {
         {popped && (
           <div className="phone-pull rise" key={g.pull}>
             <CardArt card={card} />
-            <h2>{cardName(card)}</h2>
+            <h2>{title}</h2>
             <b>
               {trap ? (bust ? '2nd!' : '1st') : card === 'ribbon' ? 'Double!' : '+' + g.share + ' each'}
             </b>
@@ -231,7 +237,9 @@ function StockingStage({ game: g }: { game: StockingView }) {
             <div className="burst-prop">{bust ? <CardArt card={bust} /> : <Prop symbol="🏆" />}</div>
             <h2>
               {bust
-                ? pick(busts[bust], state.round * 20 + g.pull, victim)
+                ? state.settings.theme === 'christmas'
+                  ? pick(busts[bust], state.round * 20 + g.pull, victim)
+                  : `${trapNames[bust]} strikes again!`
                 : 'Every gift is in the vault!'}
             </h2>
             <p>
@@ -248,7 +256,7 @@ function StockingStage({ game: g }: { game: StockingView }) {
               {popped && (
                 <div className={`loot-ticket ${trap ? 'danger' : ''}`}>
                   <CardArt card={card} />
-                  <h2>{cardName(card)}</h2>
+                  <h2>{title}</h2>
                   <b>
                     {trap
                       ? (bust ? '⚠ 2nd ' : '⚠ 1st ') + trapNames[card] + '!'
@@ -265,7 +273,7 @@ function StockingStage({ game: g }: { game: StockingView }) {
                 : bust
                   ? 'Wait. Haven’t we seen that before?'
                   : inside.length === 1 && g.activeCount > 1
-                    ? `${alone} is alone in the stocking. ${alone} is fine.`
+                    ? `${alone} is the last one in. ${alone} is fine.`
                     : g.warnings.length >= 2
                       ? 'This is how every bust starts.'
                       : trap
@@ -297,6 +305,7 @@ function StockingStage({ game: g }: { game: StockingView }) {
 
 function StockingPhone({ game: g }: { game: StockingView }) {
   const { state, me, send } = useRoom()
+  const trapNames = getTheme(state.settings.theme).traps
   const armed = usePhaseDelay(700)
   const popped = usePhaseDelay(popDelay)
   const showBust = usePhaseDelay(bustDelay) || state.phase !== 'pull'
@@ -314,7 +323,7 @@ function StockingPhone({ game: g }: { game: StockingView }) {
     )
   if (!runner)
     return (
-      <Wait title="You’re in next round!" symbol="🧦">
+      <Wait title="You’re in next round!" symbol={state.settings.theme === 'christmas' ? '🧦' : '💰'}>
         Watch out for matching traps.
       </Wait>
     )

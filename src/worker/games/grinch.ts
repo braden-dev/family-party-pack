@@ -5,7 +5,7 @@ import {
   present,
   best,
   complete,
-  drawIndex,
+  drawThemed,
   fail,
   finish,
   online,
@@ -38,7 +38,11 @@ export type GrinchState = {
 export function begin(r: Room, now: number, previous?: GrinchState) {
   const roster = r.spoken ? shuffle(present(r)) : present(r)
   if (r.spoken && roster.length > 1 && previous?.roster[0] === roster[0]) roster.push(roster.shift()!)
-  const board = drawIndex(r, 'grinch', boards.length)
+  const board = drawThemed(
+    r,
+    'grinch',
+    boards.map((b) => b.pack),
+  )
   const culprits = shuffle(roster)
     .sort(
       (a, b) =>

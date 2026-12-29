@@ -22,6 +22,26 @@
   right: 1.8vw;
   pointer-events: none;
   gap: 0.6em;
+  justify-content: flex-end;
+}
+/* The race supplies both the room title and the live course details. */
+.broadcast:has(.k-race-title) .tv-header > .tv-brand {
+  display: none;
+}
+.k-race-title {
+  position: absolute;
+  top: 2.2dvh;
+  left: 1.8vw;
+  max-width: 36vw;
+  pointer-events: none;
+}
+.k-race-title h1 {
+  font: inherit;
+  white-space: normal;
+}
+.k-race-title h1 small {
+  letter-spacing: 0.03em;
+  text-wrap: balance;
 }
 .broadcast .tv-brand,
 .broadcast .tv-controls,
@@ -51,7 +71,7 @@
   border-radius: 0.89em;
 }
 .broadcast .tv-brand small {
-  font-size: 0.47em;
+  font-size: 0.44em;
 }
 .broadcast .tv-controls {
   pointer-events: auto;
@@ -415,7 +435,7 @@
     transform: none;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1380px) {
   .broadcast .tv-controls {
     gap: 0.35em;
   }
@@ -433,7 +453,7 @@
     display: none;
   }
 }
-@media (max-width: 860px) {
+@media (max-width: 940px) {
   .broadcast .tv-header {
     flex-wrap: nowrap;
   }

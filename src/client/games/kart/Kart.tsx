@@ -1,10 +1,12 @@
 import { useEffect, type CSSProperties } from 'react'
 import { Crown } from 'lucide-react'
-import { cups, cupTracks, tracks, type KartView } from '../../../shared/games/kart'
+import { cupTracks, tracks, type KartView } from '../../../shared/games/kart'
+import { getTheme } from '../../../shared/themes'
 import { ribbon } from '../../../shared/quips'
 import { Character } from '../../art/Characters'
 import { useRoom } from '../../room'
 import { Confetti, HostControls, Prop } from '../../ui'
+import { cupNames } from './theme'
 import { Race, place } from './Race'
 import { Postcard, Setup } from './Setup'
 import './kart.css'
@@ -33,7 +35,7 @@ function Standings({ game }: { game: KartView }) {
       </div>
       <div className="k-table">
         <p className="kicker">
-          {cups[game.cup]} · Race {state.round} complete
+          {cupNames[state.settings.theme][game.cup]} · Race {state.round} complete
         </p>
         <h1>Cup standings</h1>
         <ol>
@@ -77,11 +79,13 @@ function Awards({ game }: { game: KartView }) {
     <main className="k-ceremony rise">
       <Confetti />
       <p className="kicker">
+        {!tv && <>{getTheme(state.settings.theme).games.kart.title} · </>}
         {overall?.bot ? (
           <>{overall.name} snuck into first. No license. No shame!</>
         ) : (
           <>
-            {cup ? cups[game.cup] : tracks[game.track].name} · {cup ? 'Cup champion' : 'Race winner'}
+            {cup ? cupNames[state.settings.theme][game.cup] : tracks[game.track].name} ·{' '}
+            {cup ? 'Cup champion' : 'Race winner'}
           </>
         )}
       </p>
@@ -89,7 +93,8 @@ function Awards({ game }: { game: KartView }) {
         <Prop symbol="🏆" />
         {winners.length > 1
           ? winners.length + ' drivers tie for first!'
-          : (champion?.name ?? 'Team North Pole') + (overall?.bot ? ' wins the human race!' : ' wins!')}
+          : (champion?.name ?? getTheme(state.settings.theme).games.kart.title) +
+            (overall?.bot ? ' wins the human race!' : ' wins!')}
       </h1>
       <div className="k-platform">
         {podium.map((p) => {

@@ -4,7 +4,7 @@ import type { Player } from '../../shared/protocol'
 import {
   present,
   best,
-  drawIndex,
+  drawThemed,
   fail,
   finish,
   online,
@@ -38,7 +38,11 @@ export function begin(r: Room, now: number, previous?: SleighState) {
       : (shuffle(roster).find((id) => id !== previous?.hotSeat) ?? roster[0] ?? queue[0] ?? '')
   r.game = {
     id: 'sleigh',
-    question: drawIndex(r, 'sleigh', dilemmas.length),
+    question: drawThemed(
+      r,
+      'sleigh',
+      dilemmas.map((d) => d.theme),
+    ),
     roster,
     queue,
     hotSeat,

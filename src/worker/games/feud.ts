@@ -5,7 +5,7 @@ import { feudBoards } from '../decks/feud.deck'
 import { matchFeud } from '../decks/feud.match'
 import {
   best,
-  drawIndex,
+  drawThemed,
   finish,
   phase,
   player,
@@ -15,6 +15,7 @@ import {
   type Change,
   type Room,
 } from '../state'
+import { contentThemes } from '../../shared/themes'
 import { seatTeams, syncTeams } from '../teams'
 
 type Stats = { points: number; top: number; steals: number; strikes: number }
@@ -42,8 +43,7 @@ export type FeudState = {
 }
 
 const missedRank = 6 // Valid zero-based ranks are 0–5. Keep the state JSON-safe.
-const holiday = feudBoards.map((b, i) => (b.category === 'Holiday' ? i : -1)).filter((i) => i >= 0)
-const other = feudBoards.map((_, i) => i).filter((i) => !holiday.includes(i))
+const boardTags = feudBoards.map((b) => b.theme)
 const members = (r: Room, g: FeudState, team: Team) => present(r).filter((id) => g.teams?.[id] === team)
 const alive = (r: Room, g: FeudState) => present(r).filter((id) => (g.misses[id] ?? 0) < 2)
 const stats = (g: FeudState, id: string) =>
@@ -57,7 +57,10 @@ export function begin(r: Room, now: number) {
     teams: present(r).length >= 4 ? seatTeams(r) : undefined,
     scores: { red: 0, green: 0 },
     stats: {},
-    holidays: shuffle([true, true, false, false]),
+    holidays:
+      contentThemes(r.settings).length > 1
+        ? shuffle([true, true, false, false])
+        : [false, false, false, false],
     board: 0,
     revealed: [],
     bank: 0,
@@ -73,9 +76,7 @@ export function begin(r: Room, now: number) {
 
 function board(r: Room, g: FeudState, now: number) {
   const festive = g.holidays[r.round - 1]
-  const deck = festive ? holiday : other
-  const used = g.holidays.slice(0, r.round - 1).filter((h) => h === festive).length
-  g.board = deck[drawIndex(r, festive ? 'feud:holiday' : 'feud', deck.length, used)]
+  g.board = drawThemed(r, 'feud', boardTags, festive ? 'theme' : 'general')
   g.revealed = []
   g.bank = g.strikes = g.attempt = 0
   g.firstStrike = false

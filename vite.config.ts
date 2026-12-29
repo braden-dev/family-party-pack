@@ -5,6 +5,7 @@ import { prompts } from './src/shared/games/sketch.ts'
 import { gifts } from './src/shared/games/stocking.ts'
 import { dilemmas } from './src/shared/games/sleigh.ts'
 import { games, cheers } from './src/shared/catalog.ts'
+import { themes } from './src/shared/themes.ts'
 import { propKey, extraProps } from './src/shared/props.ts'
 
 // Copy just the illustrations used as card props into the asset pack.
@@ -24,6 +25,12 @@ function props(): Plugin {
         ...Object.values(games).flatMap((g) => g.icons),
         ...prompts.flatMap((p) => p.icons ?? []),
         ...Object.values(gifts).map((g) => g.icon),
+        ...Object.values(themes).flatMap((t) => [
+          t.icon,
+          t.teams.red.icon,
+          t.teams.green.icon,
+          ...Object.values(t.trapIcons),
+        ]),
         ...cheers,
         ...extraProps,
       ]

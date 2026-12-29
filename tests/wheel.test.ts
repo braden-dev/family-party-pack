@@ -5,8 +5,9 @@ import { countLetter, layoutPuzzle, maskPuzzle, solved } from '../src/worker/dec
 import { connection, deadline, expire } from '../src/worker/engine'
 import { party, tv } from './party'
 
-function game(count = 3) {
+function game(count = 3, content: 'match' | 'mix' = 'match') {
   const p = party(count)
+  if (content === 'mix') p.ok({ type: 'settings', content })
   p.start('wheel')
   const g = p.state('wheel')
   const seat = () => g.seats[g.turn]
@@ -29,9 +30,9 @@ function game(count = 3) {
 }
 describe('Wheel of Noel', () => {
   it('lays out every puzzle, preserving punctuation and keeping all words intact', () => {
-    expect(puzzles).toHaveLength(50)
+    expect(puzzles).toHaveLength(66)
     expect(tossUps).toHaveLength(12)
-    expect(new Set([...puzzles, ...tossUps].map((p) => p.text)).size).toBe(62)
+    expect(new Set([...puzzles, ...tossUps].map((p) => p.text)).size).toBe(78)
     for (const { text } of [...puzzles, ...tossUps]) {
       const layout = layoutPuzzle(text)
       expect(layout.map((row) => row.text).join(' ')).toBe(text)
@@ -211,7 +212,7 @@ describe('Wheel of Noel', () => {
     expect(p.r.phaseEndsAt! - p.r.phaseStartedAt).toBe(6000)
   })
   it('keeps separate replay decks, and doubles only the third main puzzle', () => {
-    const p = game(),
+    const p = game(3, 'mix'),
       seen = new Set<string>()
     for (let i = 0; i < 3; i++) {
       expect(p.r.phase).toBe('tossup')

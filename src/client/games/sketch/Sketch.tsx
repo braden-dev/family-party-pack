@@ -205,7 +205,7 @@ function Reveal({ game: g }: { game: SketchView }) {
             <h3>
               {who
                 ? '+' + voters.length * 100 + ' for ' + who.name
-                : 'You were outsmarted by an intern elf.'}
+                : 'You were outsmarted by the house.'}
             </h3>
           )
         )}

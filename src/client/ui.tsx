@@ -1,3 +1,4 @@
+import { getTheme } from '../shared/themes'
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { Check, Clock3, Copy, Crown, LayoutGrid, Play, RotateCcw, SkipForward, X } from 'lucide-react'
@@ -94,7 +95,11 @@ export function Timer({ compact = false }: { compact?: boolean }) {
       </span>
     )
   }
-  if (!['song', 'tabooTurn', 'racing', 'countdown'].includes(state.phase)) return null
+  if (
+    state.settings.pace === 'chill' &&
+    !['song', 'tabooTurn', 'racing', 'countdown'].includes(state.phase)
+  )
+    return null
   const left = Math.max(0, end - time)
   return (
     <div className={`timer ${left < 5100 ? 'last' : ''} ${compact ? 'compact' : ''}`}>
@@ -131,15 +136,16 @@ export function StatusCount({
 export function Wait({
   title = 'You’re in!',
   children,
-  symbol = '🎄',
+  symbol,
 }: {
   title?: string
   children?: ReactNode
   symbol?: string
 }) {
+  const theme = getTheme(useRoom().state.settings.theme)
   return (
     <div className="wait rise">
-      <Prop symbol={symbol} />
+      <Prop symbol={symbol ?? theme.icon} />
       <h2>{title}</h2>
       {children && <p>{children}</p>}
     </div>
@@ -229,19 +235,20 @@ function BigQR({ link }: { link: string }) {
 }
 export function Shelf({ remote = false }: { remote?: boolean }) {
   const { state, send } = useRoom()
+  const theme = getTheme(state.settings.theme)
   const min = games[state.selected].min
   const enough = playing(state).length >= min
   return (
     <div className={`shelf ${remote ? 'remote-shelf' : ''}`}>
       {!remote && (
         <div className="shelf-heading">
-          <h1>Game shelf</h1>
+          <h1>{theme.packSubtitle}</h1>
           <span>{playing(state).length} ready to play</span>
         </div>
       )}
       <div className="game-rows">
         {keys.map((id, index) => {
-          const game = games[id]
+          const game = { ...games[id], ...theme.games[id] }
           return (
             <button
               type="button"
@@ -301,7 +308,7 @@ export function Shelf({ remote = false }: { remote?: boolean }) {
             {enough
               ? remote
                 ? `${playing(state).length} ready to play`
-                : games[state.selected].hook
+                : theme.games[state.selected].hook
               : `Needs ${min} player${min === 1 ? '' : 's'}`}
           </span>
         )}
@@ -543,15 +550,18 @@ export function Confetti() {
     </div>
   )
 }
+// The first reaction keeps its original wire value across room upgrades.
+const cheerIcon = (state: Snapshot, emoji: string) =>
+  emoji === '🎄' ? getTheme(state.settings.theme).icon : emoji
 export function CheerBar({ large = false }: { large?: boolean }) {
-  const { send } = useRoom()
+  const { state, send } = useRoom()
   const [current, pick] = useState<string>()
   return (
     <div className={`cheer-bar ${large ? 'big' : ''}`}>
       {cheers.map((emoji) => (
         <button
           key={emoji}
-          aria-label={`Cheer ${emoji}`}
+          aria-label={`Cheer ${cheerIcon(state, emoji)}`}
           className={current === emoji ? 'popped' : ''}
           onClick={() => {
             send({ type: 'cheer', emoji })
@@ -559,7 +569,7 @@ export function CheerBar({ large = false }: { large?: boolean }) {
             setTimeout(() => pick(undefined), 380)
           }}
         >
-          <Prop symbol={emoji} />
+          <Prop symbol={cheerIcon(state, emoji)} />
         </button>
       ))}
     </div>
@@ -572,7 +582,7 @@ export function LiveCheers() {
   useBurst((event) => {
     if (event.type !== 'cheer' || !ref.current) return
     const image = new Image()
-    image.src = '/props/' + propKey(event.emoji) + '.svg'
+    image.src = '/props/' + propKey(cheerIcon(state, event.emoji)) + '.svg'
     const bubble = document.createElement('div')
     const name = document.createElement('span')
     name.textContent = playerById(state, event.id)?.name ?? ''

@@ -1,13 +1,18 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowRight, ChevronLeft, PartyPopper, Smartphone, Tv } from 'lucide-react'
 import { avatars, keys, validCode } from '../shared/catalog'
+import { defaultSettings, getTheme, type RoomSettings, type ThemeId } from '../shared/themes'
+import { SettingsButton } from './SettingsModal'
 import { Character } from './art/Characters'
 import { Lodge, Wordmark } from './art/Backdrop'
-import { go, newSeat, saveTicket, status, ticket } from './room'
+import { go, newSeat, saveTicket, status, ticket, usePageTheme } from './room'
 import { synth } from './audio/synth'
 import { bgm } from './audio/bgm'
 
 export function HomeView({ initial = '' }: { initial?: string }) {
+  const [settings, setSettings] = useState<RoomSettings>({ ...defaultSettings })
+  usePageTheme(settings.theme)
+  const theme = getTheme(settings.theme)
   const [code, setCode] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -19,7 +24,13 @@ export function HomeView({ initial = '' }: { initial?: string }) {
     void synth.unlock()
     if (!phone) bgm.play('/audio/lobby.mp3')
     try {
-      const res = await fetch(phone ? '/api/rooms?mode=phone' : '/api/rooms', {
+      const params = new URLSearchParams({
+        theme: settings.theme,
+        content: settings.content,
+        pace: settings.pace,
+      })
+      if (phone) params.set('mode', 'phone')
+      const res = await fetch('/api/rooms?' + params, {
         method: 'POST',
         signal: AbortSignal.timeout(10000),
       })
@@ -36,6 +47,7 @@ export function HomeView({ initial = '' }: { initial?: string }) {
         go('/play/' + code)
       } else go('/tv/' + code)
     } catch {
+      bgm.play(null, true)
       setMessage('Couldn’t start a party. Check your connection and try again.')
       setBusy(false)
     }
@@ -66,9 +78,16 @@ export function HomeView({ initial = '' }: { initial?: string }) {
   return (
     <main className="home">
       <div className="home-poster">
-        <Wordmark />
-        <p>{keys.length} games for the whole family</p>
-        <Lodge />
+        <Wordmark title={theme.packTitle} />
+        <p>
+          {theme.packSubtitle} · {keys.length} games
+        </p>
+        <SettingsButton
+          home
+          settings={settings}
+          change={(patch) => setSettings((s) => ({ ...s, ...patch }))}
+        />
+        <Lodge theme={settings.theme} />
       </div>
       <section className="ticket home-ticket rise">
         <div className="ticket-corners" />
@@ -183,6 +202,23 @@ export function JoinView({ code, onJoin }: { code: string; onJoin: () => void })
   const [avatar, setAvatar] = useState(0)
   const [name, setName] = useState('')
   const [watch, setWatch] = useState(false)
+  const [theme, setTheme] = useState<ThemeId>()
+  const [locked, setLocked] = useState(false)
+  usePageTheme(theme)
+  useEffect(() => {
+    let live = true
+    void status(code)
+      .then((room) => {
+        if (!live || !room.exists) return
+        setTheme(room.theme)
+        setLocked(!room.canPlay)
+        if (!room.canPlay) setWatch(true)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [code])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   async function join(e: FormEvent) {
@@ -190,8 +226,14 @@ export function JoinView({ code, onJoin }: { code: string; onJoin: () => void })
     void synth.unlock()
     setBusy(true)
     try {
-      if (!(await status(code)).exists) {
+      const room = await status(code)
+      if (!room.exists) {
         setMessage('That room has closed. Check the room code.')
+        return
+      }
+      if (!watch && !room.canPlay) {
+        setLocked(true)
+        setWatch(true)
         return
       }
       saveTicket({ roomCode: code, playerId: newSeat(), name: name.trim(), avatar, isSpectator: watch })
@@ -213,8 +255,9 @@ export function JoinView({ code, onJoin }: { code: string; onJoin: () => void })
         </div>
         <h1>Pick your pal</h1>
         <PlayerFields avatar={avatar} name={name} setAvatar={setAvatar} setName={setName} />
+        {locked && <p>New players can join at the game shelf. You can watch and cheer now.</p>}
         <div className="segmented">
-          <button type="button" aria-pressed={!watch} onClick={() => setWatch(false)}>
+          <button type="button" disabled={locked} aria-pressed={!watch} onClick={() => setWatch(false)}>
             <PartyPopper size={21} /> Play
           </button>
           <button type="button" aria-pressed={watch} onClick={() => setWatch(true)}>

@@ -1,6 +1,7 @@
+import { getTheme } from '../../../shared/themes'
 import { Check, FastForward, Siren, X } from 'lucide-react'
 import type { TabooView } from '../../../shared/games/classics'
-import { teamNames } from '../../../shared/teams'
+import { otherTeam } from '../../../shared/teams'
 import { Character, GameArt } from '../../art/Characters'
 import { useClock, usePhaseDelay, useRoom } from '../../room'
 import { playerById, Prop, ScoreStrip } from '../../ui'
@@ -140,12 +141,17 @@ function TabooTV({ game: g }: { game: TabooView }) {
           <Character index={who?.avatar ?? 0} />
           <h1>{who ? who.name + ', give the clues!' : 'Waiting for a clue-giver…'}</h1>
           {(g.team || g.guesser) && (
-            <p>{g.team ? teamNames[g.team] : playerById(state, g.guesser)?.name}, guess out loud!</p>
+            <p>
+              {g.team
+                ? getTheme(state.settings.theme).teams[g.team].name
+                : playerById(state, g.guesser)?.name}
+              , guess out loud!
+            </p>
           )}
           {(g.team || g.buzzer) && (
             <p className="gold">
               {g.team
-                ? teamNames[g.team === 'red' ? 'green' : 'red']
+                ? getTheme(state.settings.theme).teams[otherTeam(g.team)].name
                 : playerById(state, g.buzzer)?.name}
               , take the buzzer!
             </p>

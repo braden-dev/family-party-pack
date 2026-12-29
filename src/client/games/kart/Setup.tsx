@@ -1,18 +1,18 @@
 import { useId, type CSSProperties } from 'react'
 import { Bot, Check, Flag, Trophy } from 'lucide-react'
 import {
-  cups,
   cupTracks,
   tracks,
   type KartView,
   type Settings,
   type TrackId,
 } from '../../../shared/games/kart'
+import { getTheme } from '../../../shared/themes'
 import { GameArt } from '../../art/Characters'
 import { useRoom } from '../../room'
 import { Prop } from '../../ui'
 import { Assist } from './Controls'
-import { themes } from './theme'
+import { atmospheres, cupNames, themes } from './theme'
 import { trackMap } from './Race'
 
 const icons: Record<TrackId, string> = {
@@ -27,7 +27,9 @@ const icons: Record<TrackId, string> = {
 }
 export function Postcard({ track }: { track: TrackId }) {
   const uid = useId()
+  const { state } = useRoom()
   const theme = themes[track]
+  const sky = atmospheres[state.settings.theme] ?? theme
   const { path } = trackMap(track)
   const space = track === 'starlight'
   return (
@@ -35,12 +37,12 @@ export function Postcard({ track }: { track: TrackId }) {
       <svg viewBox="0 0 340 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <defs>
           <linearGradient id={uid} x1="0" x2="0" y1="0" y2="1">
-            <stop stopColor={theme.zenith} />
-            <stop offset="1" stopColor={theme.horizon} />
+            <stop stopColor={sky.zenith} />
+            <stop offset="1" stopColor={sky.horizon} />
           </linearGradient>
         </defs>
         <path d="M0 0H340V132H0Z" fill={'url(#' + uid + ')'} />
-        <circle cx="272" cy="36" r="19" fill={theme.night ? '#faeffb' : '#fff4ac'} />
+        <circle cx="272" cy="36" r="19" fill={theme.night || sky.night ? '#faeffb' : '#fff4ac'} />
         {Array.from({ length: 32 }, (_, i) => (
           <circle
             key={i}
@@ -90,6 +92,8 @@ export function Postcard({ track }: { track: TrackId }) {
 export function KartOptions({ game, compact = false }: { game: KartView; compact?: boolean }) {
   const { tv, me, send, state } = useRoom()
   const host = tv ? !state.displayOnly : state.host === me?.id
+  const room = getTheme(state.settings.theme)
+  const cups = cupNames[state.settings.theme]
   const gp = game.mode === 'cup'
   const change = (settings: Partial<Settings>) => send({ type: 'kartSetup', ...settings })
   const active = cupTracks(game.cup)
@@ -100,7 +104,7 @@ export function KartOptions({ game, compact = false }: { game: KartView; compact
           <div className="k-title">
             <GameArt game="kart" />
             <div>
-              <p className="kicker">Pit stop</p>
+              <p className="kicker">{room.games.kart.title}</p>
               <h1>Race setup</h1>
             </div>
           </div>
@@ -152,7 +156,7 @@ export function KartOptions({ game, compact = false }: { game: KartView; compact
         </div>
         {!compact && (
           <div className="k-directions">
-            <Prop symbol="🎁" />
+            <Prop symbol={state.settings.theme === 'christmas' ? '🎁' : '🏁'} />
             <p>
               <b>Hold GAS when you see 2!</b>Steer with the joystick or tilt. DRIFT gives you gas too.
               Release it to boost. Kid Assist handles gas and turns.
@@ -161,7 +165,13 @@ export function KartOptions({ game, compact = false }: { game: KartView; compact
         )}
       </div>
       <div className="k-pick">
-        <h2>{gp ? 'Choose your cup' : 'Pick a track'}</h2>
+        <h2>
+          {!gp
+            ? 'Pick a track'
+            : state.settings.theme === 'general'
+              ? 'Grand Prix Cups'
+              : 'Choose your cup'}
+        </h2>
         <div className="k-cups">
           {([0, 1] as const).map((c) => (
             <button
@@ -171,7 +181,7 @@ export function KartOptions({ game, compact = false }: { game: KartView; compact
               aria-pressed={game.cup === c}
               onClick={() => change({ cup: c })}
             >
-              <Prop symbol={c ? '⭐' : '🍭'} />
+              <Prop symbol={c ? '⭐' : state.settings.theme === 'christmas' ? '🍭' : room.icon} />
               <span>
                 {cups[c]}
                 <small>{c ? 'Intermediate to spicy' : 'Beginner friendly'}</small>
@@ -223,7 +233,7 @@ export function Setup({ game }: { game: KartView }) {
   const { tv, me, state, send } = useRoom()
   return (
     <main className="k-setup rise">
-      {!tv && <h2>{state.host === me?.id ? 'Race setup' : 'Get ready to race!'}</h2>}
+      {!tv && <h2>{getTheme(state.settings.theme).games.kart.title}</h2>}
       {!tv && !me?.isSpectator && <Assist />}
       <KartOptions game={game} compact={!tv} />
       {!tv && (

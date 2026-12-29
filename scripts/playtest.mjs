@@ -273,7 +273,7 @@ try {
       if (!deadlines || round !== 1) await click(tv, 'Lock Votes')
       await tv.locator('.phase-unmask').waitFor({ timeout: 38000 })
       await tv.getByText('Drumroll, please…').waitFor()
-      await tv.getByText('Caught a Grinch!').waitFor()
+      await tv.getByText('Caught a Spy!').waitFor()
       if (round === 1) await capture(tv, 'grinch-unmask-tv')
       await skip()
       await thief.locator('.steal-phone').waitFor()

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { Mesh, Raycaster, Vector3 } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+import { Fog, Mesh, Points, Raycaster, Scene, ShaderMaterial, Vector3 } from 'three'
 import {
   angleDelta,
   avoidTraffic,
@@ -33,7 +33,11 @@ import {
   type TrackId,
 } from '../src/shared/games/kart'
 import { sceneryLayout } from '../src/client/games/kart/Scenery'
-import { mountains } from '../src/client/games/kart/Sky'
+import { buildSky, mountains } from '../src/client/games/kart/Sky'
+import { roomAtmosphere } from '../src/client/games/kart/Scene3D'
+import { Palette, Shapes } from '../src/client/games/kart/Shapes'
+import { themes as trackThemes } from '../src/client/games/kart/theme'
+import { themeIds } from '../src/shared/themes'
 import { lakeSnow, snowGeometry, roadSteps } from '../src/client/games/kart/Terrain'
 import { Session } from '../src/client/games/kart/Session'
 import type { Command } from '../src/shared/protocol'
@@ -81,6 +85,60 @@ function startRace(count = 2, options: Partial<Settings> = {}) {
   p.tick()
   return { ...p, g: p.state('kart'), now: p.r.phaseStartedAt }
 }
+
+describe('Kart room themes', () => {
+  it.each(trackIds)(
+    'switches the %s sky in place and restores the original Christmas scene',
+    (track) => {
+      // Only the glow and snow sprites need a canvas. Build the real sky and
+      // scene graph without a browser or GPU.
+      vi.stubGlobal('document', {
+        createElement: () => ({
+          getContext: () => ({
+            createRadialGradient: () => ({ addColorStop() {} }),
+            fillRect() {},
+            beginPath() {},
+            arc() {},
+            fill() {},
+          }),
+        }),
+      })
+      const scene = new Scene()
+      try {
+        buildSky(scene, new Shapes(new Palette()), track)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+      const snow = scene.children.find((o) => o instanceof Points)!
+      const dome = scene.children.find(
+        (o) => o instanceof Mesh && o.material instanceof ShaderMaterial,
+      ) as Mesh
+      const sky = (dome.material as ShaderMaterial).uniforms
+      const original = trackThemes[track]
+      const fog = scene.fog as Fog
+      const distances = [fog.near, fog.far]
+      const update = roomAtmosphere(scene, track)
+      const layers = scene.children.filter((o) => o instanceof Points)
+      expect(layers).toHaveLength(2)
+      expect(layers[1].geometry).toBe(snow.geometry)
+      const colors = new Set<string>()
+      for (const id of [...themeIds, 'christmas'] as const) {
+        update(id, 1 / 60, 720)
+        expect(snow.visible).toBe(id === 'christmas')
+        expect(layers.filter((o) => o.visible)).toHaveLength(1)
+        expect([fog.near, fog.far]).toEqual(distances)
+        colors.add(sky.zenith.value.getHexString())
+        if (id === 'newyears')
+          expect(dome.children.some((o) => o instanceof Points && o.visible)).toBe(true)
+      }
+      expect(colors.size).toBe(themeIds.length)
+      expect('#' + sky.zenith.value.getHexString()).toBe(original.zenith)
+      expect('#' + sky.horizon.value.getHexString()).toBe(original.horizon)
+      expect('#' + scene.fog?.color.getHexString()).toBe(original.mist)
+      expect(scene.children.filter((o) => o instanceof Points)).toHaveLength(2)
+    },
+  )
+})
 
 describe('Sleigh Kart course geometry and local driving', () => {
   it('splits the eight original routes into two complete, disjoint cups', () => {

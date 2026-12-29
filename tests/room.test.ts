@@ -195,15 +195,16 @@ it('updates a name and portrait on the same seat, leaving hosts and other names 
   expect(send(edit, 'p2').error).toBeTruthy()
 })
 it.each([
-  ['sleigh', 32],
-  ['grinch', 6],
+  ['sleigh', 26],
+  ['grinch', 4],
   ['choir', 4],
 ] as const)('rotates %s across replays and keeps its deck private', (game, size) => {
   const { r, start, next, ok, snapshot } = party(4)
   const seen = new Set<number>()
+  const key = game === 'choir' ? game : game + ':general'
   start(game)
   for (let i = 0; i < size; i++) {
-    const index = r.drawn![game]!.at(-1)!
+    const index = r.drawn![key]!.at(-1)!
     expect(index).toBeGreaterThanOrEqual(0)
     expect(index).toBeLessThan(size)
     seen.add(index)

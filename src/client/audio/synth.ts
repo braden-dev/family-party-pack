@@ -28,6 +28,13 @@ export type Effect =
 class Synth {
   private context?: AudioContext
   private output?: GainNode
+  private effects?: GainNode
+  private effectsEnabled = true
+  setEffects(enabled: boolean) {
+    this.effectsEnabled = enabled
+    if (this.effects && this.context)
+      this.effects.gain.setTargetAtTime(enabled ? 1 : 0, this.context.currentTime, 0.015)
+  }
   volume = 0.54
   private silent = false
   private userMuted = false
@@ -47,6 +54,9 @@ class Synth {
       if (!this.context) {
         this.context = new AudioContext({ latencyHint: 'interactive' })
         this.output = this.context.createGain()
+        this.effects = this.context.createGain()
+        this.effects.gain.value = this.effectsEnabled ? 1 : 0
+        this.effects.connect(this.output)
         const compressor = this.context.createDynamicsCompressor()
         compressor.threshold.value = -16
         compressor.ratio.value = 8
@@ -93,7 +103,7 @@ class Synth {
     filter?: number,
   ) {
     const ctx = this.context
-    if (!ctx || !this.output || !this.ready || this.muted) return
+    if (!ctx || !this.effects || !this.effectsEnabled || !this.ready || this.muted) return
     const osc = ctx.createOscillator(),
       gain = ctx.createGain(),
       start = ctx.currentTime + delay
@@ -111,13 +121,13 @@ class Synth {
       formant.Q.value = 4
       osc.connect(formant).connect(gain)
     } else osc.connect(gain)
-    gain.connect(this.output)
+    gain.connect(this.effects)
     osc.start(start)
     osc.stop(start + length + 0.04)
   }
   private noise(length: number, vol: number, frequency: number, delay = 0) {
     const ctx = this.context
-    if (!ctx || !this.output || !this.ready || this.muted) return
+    if (!ctx || !this.effects || !this.effectsEnabled || !this.ready || this.muted) return
     const start = ctx.currentTime + delay
     const b = ctx.createBuffer(1, Math.ceil(length * ctx.sampleRate), ctx.sampleRate)
     const channel = b.getChannelData(0)
@@ -132,7 +142,7 @@ class Synth {
     filter.Q.value = 2
     gain.gain.setValueAtTime(vol, start)
     gain.gain.exponentialRampToValueAtTime(0.001, start + length)
-    source.connect(filter).connect(gain).connect(this.output)
+    source.connect(filter).connect(gain).connect(this.effects)
     source.start(start)
   }
   private bell(f: number, v: number, delay = 0) {

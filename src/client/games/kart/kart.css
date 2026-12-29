@@ -42,7 +42,9 @@
   white-space: nowrap;
 }
 .k-title .kicker {
-  color: #b03240;
+  color: var(--spruce);
+  font-size: min(1vw, 1.8dvh);
+  letter-spacing: 0.07em;
 }
 .k-setting {
   align-items: stretch;
@@ -70,9 +72,9 @@
 .k-choice button[aria-pressed='true'],
 .k-bots[aria-pressed='true'] {
   color: #fff5df;
-  background: linear-gradient(#1d7561, #135246);
-  border-color: #113f36;
-  box-shadow: 0 0.2em #082f26;
+  background: linear-gradient(var(--evergreen), var(--spruce));
+  border-color: var(--spruce);
+  box-shadow: 0 0.2em var(--pine);
 }
 .k-setting > .k-choice button:has(small) {
   flex-direction: column;
@@ -163,12 +165,13 @@
   padding: 0.68em 0.78em;
   font-size: 1.34em;
   text-align: left;
-  background: var(--paper), #183c38;
-  border: 2px solid #79a49b;
+  background: var(--paper), var(--spruce);
+  color: var(--cream);
+  border: 2px solid var(--mint);
   box-shadow: 0 0.23em #061d1c;
 }
 .k-cups button[aria-pressed='true'] {
-  background: var(--paper), linear-gradient(#ffdf80, #ffbe4a);
+  background: var(--paper), linear-gradient(color-mix(in srgb, var(--gold), white 40%), var(--gold));
   border-color: #ffe4b1;
   box-shadow:
     0 0.22em #bc682c,
@@ -250,7 +253,7 @@
 .k-caption > b {
   display: grid;
   place-content: center;
-  background: var(--poster);
+  background: color-mix(in srgb, var(--poster) 62%, #14122e);
   border-radius: 50%;
   color: #fff;
   font: 600 0.88em var(--display);
@@ -390,7 +393,7 @@
 .k-compact .k-caption svg {
   width: 15px;
 }
-.k-compact button:disabled {
+.k-options button:disabled {
   opacity: 1;
   pointer-events: none;
 }

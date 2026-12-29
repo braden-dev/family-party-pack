@@ -10,12 +10,18 @@ const { code } = await result.json()
 assert.match(code, /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/)
 const base = origin + '/api/rooms/' + code
 const status = async () => await (await fetch(base + '/status')).json()
-assert.deepEqual(await status(), { exists: true, playerCount: 0, ownsTV: false })
+assert.deepEqual(await status(), {
+  exists: true,
+  playerCount: 0,
+  ownsTV: false,
+  theme: 'general',
+  canPlay: true,
+})
 console.log('PASS POST /api/rooms and GET status')
 for (const path of ['/', '/tv/' + code, '/play/' + code]) {
   const response = await fetch(origin + path, { headers: { accept: 'text/html' } })
   assert.equal(response.status, 200)
-  assert.match(await response.text(), /<title>North Pole Party Pack<\/title>/)
+  assert.match(await response.text(), /<title>Family Party Pack<\/title>/)
 }
 console.log('PASS SPA HTML at /, /tv/:code and /play/:code')
 const denied = async (headers) =>

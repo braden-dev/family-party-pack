@@ -1,3 +1,4 @@
+import { contentModes, paceModes, themeIds } from '../shared/themes'
 import { z } from 'zod'
 import { avatars, cheers, keys } from '../shared/catalog'
 import { encore, songs } from '../shared/games/choir'
@@ -42,7 +43,17 @@ const png = z
     }
   })
 
+export const settingsPatch = z.object({
+  theme: z.enum(themeIds).optional(),
+  content: z.enum(contentModes).optional(),
+  pace: z.enum(paceModes).optional(),
+  guestSettings: z.boolean().optional(),
+  allowLateJoin: z.boolean().optional(),
+})
+
 const commands = z.discriminatedUnion('type', [
+  settingsPatch.extend({ type: z.literal('settings') }),
+  z.object({ type: z.literal('resetStars') }),
   z.object({
     type: z.literal('join'),
     name: playerName,

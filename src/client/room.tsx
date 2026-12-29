@@ -3,11 +3,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
+import { getTheme, type ThemeId } from '../shared/themes'
 import { recordRing } from '../shared/games/choir'
 import type { Burst, Command, Player, Send, ServerMessage, Snapshot } from '../shared/protocol'
 
@@ -50,9 +52,27 @@ export async function status(code: string) {
     cache: 'no-store',
     signal: AbortSignal.timeout(8000),
   })
-  if (res.status === 404) return { exists: false, ownsTV: false }
+  if (res.status === 404)
+    return { exists: false, ownsTV: false, canDisplay: false, canPlay: false, theme: undefined }
   if (!res.ok) throw Error('Couldn’t check this room.')
-  return (await res.json()) as { exists: boolean; ownsTV: boolean; canDisplay?: boolean }
+  return (await res.json()) as {
+    exists: boolean
+    ownsTV: boolean
+    canDisplay?: boolean
+    canPlay: boolean
+    theme: ThemeId
+  }
+}
+export function usePageTheme(theme?: ThemeId) {
+  useLayoutEffect(() => {
+    if (!theme) return
+    const root = document.documentElement
+    root.dataset.theme = theme
+    document.title = getTheme(theme).packTitle
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--pine').trim())
+  }, [theme])
 }
 function useWakeLock() {
   useEffect(() => {
@@ -125,9 +145,12 @@ export function applyBurst(state: Snapshot, e: Burst): Snapshot {
 export function Party({ code, seat, children }: { code: string; seat?: Ticket; children: ReactNode }) {
   useWakeLock()
   const [state, setState] = useState<Snapshot>()
+  usePageTheme(state?.settings.theme)
   const [connected, setConnected] = useState(false)
   const [canOpenTV, setCanOpenTV] = useState(false)
   const [error, setError] = useState('')
+  const [watchInstead, setWatchInstead] = useState(false)
+  const [spectating, setSpectating] = useState(false)
   const [fatal, setFatal] = useState('')
   const images = useRef(new Map<string, string>()).current
   const listeners = useRef(new Set<(burst: Burst) => void>()).current
@@ -227,7 +250,7 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
               type: 'join',
               avatar: seat.avatar,
               name: seat.name,
-              isSpectator: seat.isSpectator,
+              isSpectator: spectating || seat.isSpectator,
             }),
           )
         ping()
@@ -281,6 +304,7 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
             else {
               stopped = true
               cleanup()
+              setWatchInstead(!!seat && !seat.isSpectator && !spectating && data.watchOnly === true)
               setFatal(data.message)
             }
             break
@@ -329,7 +353,7 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
       window.removeEventListener('pageshow', wake)
       document.removeEventListener('visibilitychange', wake)
     }
-  }, [code, seat, images, listeners])
+  }, [code, seat, images, listeners, spectating])
   const value = useMemo(
     () =>
       state && {
@@ -350,7 +374,19 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
       <main className="center-page">
         <div className="loading">
           <span className="loading-star">✦</span>
-          <h2>{fatal || error || 'Warming up the lodge…'}</h2>
+          <h2>{fatal || error || 'Getting the party ready…'}</h2>
+          {watchInstead && seat && (
+            <button
+              className="gold-btn"
+              onClick={() => {
+                setFatal('')
+                setWatchInstead(false)
+                setSpectating(true)
+              }}
+            >
+              Watch &amp; cheer
+            </button>
+          )}
           <button className="soft-btn" onClick={() => go('/')}>
             Back home
           </button>

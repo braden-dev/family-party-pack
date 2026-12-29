@@ -22,11 +22,11 @@ function quiz(count = 3) {
   return { ...p, spec, g, vote, answer, wager }
 }
 describe('Grand Trivia Night', () => {
-  it('has 102 distinct four-choice questions, complete buckets and balanced letters', () => {
-    expect(triviaCategories).toHaveLength(8)
-    expect(new Set(triviaQuestions.map((q) => q.prompt)).size).toBe(102)
+  it('has 114 distinct four-choice questions, complete buckets and balanced letters', () => {
+    expect(triviaCategories).toHaveLength(9)
+    expect(new Set(triviaQuestions.map((q) => q.prompt)).size).toBe(114)
     expect([0, 1, 2, 3].map((i) => triviaQuestions.filter((q) => q.answer === i).length)).toEqual([
-      25, 26, 26, 25,
+      28, 29, 29, 28,
     ])
     for (const category of triviaCategories)
       for (const diff of ['easy', 'medium', 'spicy'])

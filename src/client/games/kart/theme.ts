@@ -1,4 +1,81 @@
-import type { TrackId } from '../../../shared/games/kart'
+import { cups, type TrackId } from '../../../shared/games/kart'
+import type { ThemeId } from '../../../shared/themes'
+
+// The race order and IDs stay the same across room themes. Keep the original
+// course collections in the standard Grand Prix and the Christmas edition.
+export const cupNames: Record<ThemeId, readonly [string, string]> = {
+  general: cups,
+  christmas: cups,
+  newyears: ['Champagne Cup', 'Midnight Cup'],
+  halloween: ['Pumpkin Cup', 'Phantom Cup'],
+  thanksgiving: ['Maple Cup', 'Harvest Cup'],
+  spring: ['Blossom Cup', 'Meadow Cup'],
+  summer: ['Sunshine Cup', 'Boardwalk Cup'],
+}
+
+type Atmosphere = {
+  zenith: string
+  horizon: string
+  mist: string
+  key: string
+  rim: string
+  night?: boolean
+  particles: readonly [string, string]
+}
+
+export const atmospheres: Record<ThemeId, Atmosphere | null> = {
+  christmas: null, // Use the original sky, lights and snowfall of each course.
+  general: {
+    zenith: '#2389ef',
+    horizon: '#ffdc91',
+    mist: '#ffe6be',
+    key: '#fff0c9',
+    rim: '#bae7ff',
+    particles: ['#ffba10', '#fff8b6'],
+  },
+  newyears: {
+    zenith: '#060c38',
+    horizon: '#282971',
+    mist: '#45528e',
+    night: true,
+    key: '#ffcf81',
+    rim: '#aaccff',
+    particles: ['#ffd467', '#eef6ff'],
+  },
+  halloween: {
+    zenith: '#230e44',
+    horizon: '#a23e72',
+    mist: '#784284',
+    night: true,
+    key: '#ffad68',
+    rim: '#b38aff',
+    particles: ['#ff8326', '#adff4a'],
+  },
+  thanksgiving: {
+    zenith: '#bc5260',
+    horizon: '#ffcb63',
+    mist: '#ffba77',
+    key: '#ffcc83',
+    rim: '#ff996c',
+    particles: ['#de3d19', '#ffb618'],
+  },
+  spring: {
+    zenith: '#65cafa',
+    horizon: '#ffdacb',
+    mist: '#ffe5e5',
+    key: '#fff1dc',
+    rim: '#ffb8dd',
+    particles: ['#ff80b5', '#fffdf7'],
+  },
+  summer: {
+    zenith: '#1467df',
+    horizon: '#ff9a76',
+    mist: '#ffc59e',
+    key: '#ffe1a4',
+    rim: '#57edff',
+    particles: ['#ff454d', '#fff18a'],
+  },
+}
 
 type Theme = {
   zenith: string

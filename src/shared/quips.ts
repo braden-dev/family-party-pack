@@ -43,24 +43,24 @@ export const trainwrecks = [
 ]
 export const crowd = {
   banned: [
-    'Santa is covering his ears!',
-    'The reindeer have asked to be let outside.',
+    'The conductor is covering both ears!',
+    'The neighbors have asked to be let outside.',
     'A goose has filed a noise complaint.',
-    'Somewhere, a snowman melted on purpose.',
+    'Somewhere, a piano just locked itself.',
     'This counts as weather.',
   ],
   rough: [
     'The neighbors just turned their lights off.',
     'Grandma is smiling with only her mouth.',
-    'The elves are pretending to get a phone call.',
+    'The judges are pretending to get a phone call.',
   ],
   okay: [
     'Legally, this is music.',
-    'Three elves nodded. One of them meant it.',
+    'Three people nodded. One of them meant it.',
     'The tree is leaning away, but politely.',
   ],
-  good: ['Wait. Are we… good?', 'Santa uncovered ONE ear.', 'An elf is crying. The nice kind.'],
-  perfect: ['Nobody breathe.', 'Who ARE you people?', 'Santa just texted his mom about this.'],
+  good: ['Wait. Are we… good?', 'The conductor uncovered ONE ear.', 'A judge is crying. The nice kind.'],
+  perfect: ['Nobody breathe.', 'Who ARE you people?', 'The conductor just texted his mom about this.'],
 } as const
 export const crowdTier = (percent: number): keyof typeof crowd =>
   percent < 35
@@ -122,7 +122,7 @@ export const grinchCaught = [
 ]
 export const innocent = [
   'INNOCENT! Everyone apologize to {n}.',
-  'INNOCENT! {n} will bring this up every Christmas.',
+  'INNOCENT! {n} will bring this up at every family dinner.',
   'WRONG! {n} is just like that.',
 ]
 export const kartHits = {

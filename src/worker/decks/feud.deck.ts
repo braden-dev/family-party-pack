@@ -1,5 +1,12 @@
+import type { ThemeId } from '../../shared/themes'
+
 export type FeudAnswer = { label: string; points: number; aliases: string[] }
-export type FeudBoard = { prompt: string; category: string; answers: FeudAnswer[] }
+export type FeudBoard = {
+  prompt: string
+  category: string
+  theme: ThemeId
+  answers: FeudAnswer[]
+}
 
 // Ranked high to low. Keep this file worker-side: the answers are the game.
 export const feudBoards: FeudBoard[] = [
@@ -7,6 +14,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name a gift people pretend to love on Christmas morning.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Socks',
@@ -40,6 +48,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something that goes wrong at Christmas dinner.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Burnt turkey',
@@ -128,6 +137,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something you’d find in the bottom of a Christmas stocking.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Candy',
@@ -165,6 +175,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name a reason Santa might skip your house.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'You were naughty',
@@ -243,6 +254,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something Santa’s elves complain about in the break room.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Long hours',
@@ -317,6 +329,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something people do with a gift they secretly hate.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Regift it',
@@ -403,6 +416,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something in December that takes way longer than it should.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Wrapping gifts',
@@ -478,6 +492,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something that stays up way too long after New Year’s.',
     category: 'Holiday',
+    theme: 'newyears',
     answers: [
       {
         label: 'Christmas tree',
@@ -515,6 +530,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name a Christmas movie families watch every single year.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Home Alone',
@@ -555,6 +571,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something a snowman is terrified of.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'The sun',
@@ -608,6 +625,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something you see in every family holiday photo.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Closed eyes',
@@ -667,6 +685,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name a gift that screams “I stopped at a gas station on the way.”',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Gift card',
@@ -723,6 +742,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something Santa does on December 26th.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Sleeps',
@@ -802,6 +822,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something Grandma sneaks at the holiday party.',
     category: 'Holiday',
+    theme: 'christmas',
     answers: [
       {
         label: 'Cookies',
@@ -872,6 +893,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something you never want to hear your pilot say.',
     category: 'Everyday Life',
+    theme: 'general',
     answers: [
       {
         label: '“We’re going down”',
@@ -956,6 +978,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something hiding in everybody’s junk drawer.',
     category: 'Everyday Life',
+    theme: 'general',
     answers: [
       {
         label: 'Batteries',
@@ -1010,6 +1033,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name a place Dad can fall asleep in under a minute.',
     category: 'Everyday Life',
+    theme: 'general',
     answers: [
       {
         label: 'His recliner',
@@ -1062,6 +1086,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name a food that’s impossible to eat gracefully on a first date.',
     category: 'Food & Drink',
+    theme: 'general',
     answers: [
       {
         label: 'Spaghetti',
@@ -1094,6 +1119,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something people nod along to but don’t actually understand.',
     category: 'Everyday Life',
+    theme: 'general',
     answers: [
       {
         label: 'Taxes',
@@ -1143,6 +1169,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something people do when they hear a strange noise at night.',
     category: 'Everyday Life',
+    theme: 'general',
     answers: [
       {
         label: 'Go investigate',
@@ -1227,6 +1254,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something that quits working right when you need it most.',
     category: 'Everyday Life',
+    theme: 'general',
     answers: [
       {
         label: 'Phone',
@@ -1247,6 +1275,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something you’d find in Grandma’s purse.',
     category: 'Family',
+    theme: 'general',
     answers: [
       {
         label: 'Hard candy',
@@ -1310,6 +1339,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something people “accidentally” take home from a hotel.',
     category: 'Travel',
+    theme: 'general',
     answers: [
       { label: 'Towels', points: 35, aliases: ['towel', 'bath towel', 'washcloth', 'hand towel'] },
       {
@@ -1343,6 +1373,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name a game that can destroy a family.',
     category: 'Family',
+    theme: 'general',
     answers: [
       { label: 'Monopoly', points: 43, aliases: ['monopoli', 'monoply', 'monopoly deal'] },
       { label: 'Uno', points: 21, aliases: ['uno cards', 'draw four'] },
@@ -1385,6 +1416,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something a teenager swears will “only take five minutes.”',
     category: 'Family',
+    theme: 'general',
     answers: [
       {
         label: 'Showering',
@@ -1459,6 +1491,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name a chore everyone in the house pretends not to notice.',
     category: 'Family',
+    theme: 'general',
     answers: [
       {
         label: 'Dirty dishes',
@@ -1539,6 +1572,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name something you hear from the back seat on every road trip.',
     category: 'Travel',
+    theme: 'general',
     answers: [
       {
         label: '“Are we there yet?”',
@@ -1612,6 +1646,7 @@ export const feudBoards: FeudBoard[] = [
   {
     prompt: 'Name the first thing people do after winning the lottery.',
     category: 'Everyday Life',
+    theme: 'general',
     answers: [
       {
         label: 'Quit their job',
@@ -1679,6 +1714,1180 @@ export const feudBoards: FeudBoard[] = [
           'lamborghini',
           'go shopping',
           'shopping',
+        ],
+      },
+    ],
+  },
+  // ── Theme packs ──
+  {
+    prompt: 'Name something people lie about on a first date.',
+    category: 'Everyday Life',
+    theme: 'general',
+    answers: [
+      { label: 'Their age', points: 29, aliases: ['age', 'how old they are', 'years old', 'birthday'] },
+      {
+        label: 'Their job',
+        points: 23,
+        aliases: ['job', 'work', 'career', 'occupation', 'what they do', 'what they do for a living'],
+      },
+      {
+        label: 'Money',
+        points: 17,
+        aliases: ['salary', 'income', 'how much they make', 'being rich', 'finances', 'wealth', 'debt'],
+      },
+      {
+        label: 'Their ex',
+        points: 13,
+        aliases: [
+          'ex',
+          'exes',
+          'their exes',
+          'past relationships',
+          'dating history',
+          'being single',
+          'being married',
+        ],
+      },
+      {
+        label: 'Their height',
+        points: 9,
+        aliases: ['height', 'how tall they are', 'being tall', 'weight'],
+      },
+      {
+        label: 'Loving the outdoors',
+        points: 5,
+        aliases: [
+          'hiking',
+          'outdoors',
+          'hobbies',
+          'interests',
+          'liking hiking',
+          'liking sports',
+          'working out',
+        ],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something you do in a panic right before company shows up.',
+    category: 'Everyday Life',
+    theme: 'general',
+    answers: [
+      {
+        label: 'Clean',
+        points: 36,
+        aliases: [
+          'cleaning',
+          'clean the house',
+          'vacuum',
+          'tidy up',
+          'pick up',
+          'dust',
+          'mop',
+          'sweep',
+          'clean the bathroom',
+        ],
+      },
+      {
+        label: 'Hide the mess',
+        points: 22,
+        aliases: [
+          'hide stuff',
+          'hide everything',
+          'shove it in a closet',
+          'stuff everything in the closet',
+          'closet',
+          'close the bedroom door',
+        ],
+      },
+      {
+        label: 'Get dressed',
+        points: 15,
+        aliases: [
+          'change clothes',
+          'put on pants',
+          'shower',
+          'take a shower',
+          'get ready',
+          'put on a bra',
+          'brush my hair',
+        ],
+      },
+      {
+        label: 'Light a candle',
+        points: 10,
+        aliases: [
+          'candle',
+          'spray air freshener',
+          'air freshener',
+          'febreze',
+          'make it smell good',
+          'open a window',
+        ],
+      },
+      {
+        label: 'Put out snacks',
+        points: 8,
+        aliases: ['snacks', 'cook', 'make food', 'food', 'get drinks ready', 'order pizza'],
+      },
+      {
+        label: 'Yell at the kids',
+        points: 5,
+        aliases: ['yell', 'yell at everyone', 'yell at my family', 'argue', 'fight', 'scream'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something people hide from their spouse.',
+    category: 'Family',
+    theme: 'general',
+    answers: [
+      {
+        label: 'Shopping',
+        points: 31,
+        aliases: [
+          'shopping bags',
+          'amazon packages',
+          'packages',
+          'purchases',
+          'new shoes',
+          'receipts',
+          'what they bought',
+          'new clothes',
+        ],
+      },
+      {
+        label: 'Snacks',
+        points: 22,
+        aliases: ['candy', 'chocolate', 'junk food', 'food', 'cookies', 'ice cream', 'fast food'],
+      },
+      {
+        label: 'Money',
+        points: 16,
+        aliases: [
+          'cash',
+          'credit card bill',
+          'bank account',
+          'debt',
+          'secret account',
+          'gambling',
+          'bills',
+          'how much they spent',
+        ],
+      },
+      {
+        label: 'Their phone',
+        points: 12,
+        aliases: [
+          'phone',
+          'texts',
+          'text messages',
+          'messages',
+          'browser history',
+          'social media',
+          'password',
+        ],
+      },
+      {
+        label: 'A surprise gift',
+        points: 9,
+        aliases: [
+          'gift',
+          'gifts',
+          'presents',
+          'surprise',
+          'surprise party',
+          'birthday present',
+          'anniversary gift',
+        ],
+      },
+      {
+        label: 'A dent in the car',
+        points: 5,
+        aliases: [
+          'dent',
+          'car dent',
+          'scratch on the car',
+          'speeding ticket',
+          'car accident',
+          'parking ticket',
+        ],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something your neighbor does that drives you up the wall.',
+    category: 'Everyday Life',
+    theme: 'general',
+    answers: [
+      {
+        label: 'Plays loud music',
+        points: 30,
+        aliases: [
+          'loud music',
+          'music',
+          'noise',
+          'loud parties',
+          'parties',
+          'being loud',
+          'noisy',
+          'band practice',
+          'loud',
+        ],
+      },
+      {
+        label: 'Mows too early',
+        points: 21,
+        aliases: [
+          'mowing',
+          'mowing the lawn',
+          'lawn mower',
+          'leaf blower',
+          'yard work',
+          'early mowing',
+          'power tools',
+        ],
+      },
+      {
+        label: 'Lets the dog bark',
+        points: 17,
+        aliases: ['barking dog', 'dog', 'dogs', 'barking', 'dog barking', 'dog poop'],
+      },
+      {
+        label: 'Takes your parking',
+        points: 13,
+        aliases: [
+          'parking',
+          'parks in my spot',
+          'parking spot',
+          'blocks the driveway',
+          'blocking my driveway',
+        ],
+      },
+      {
+        label: 'Snoops',
+        points: 9,
+        aliases: [
+          'nosy',
+          'being nosy',
+          'spying',
+          'staring',
+          'gossip',
+          'watching me',
+          'talks too much',
+          'snooping',
+        ],
+      },
+      {
+        label: 'Ignores the weeds',
+        points: 6,
+        aliases: [
+          'weeds',
+          'messy yard',
+          'yard',
+          'junk in the yard',
+          'long grass',
+          'tall grass',
+          'trash',
+        ],
+      },
+    ],
+  },
+  {
+    prompt: 'Name a reason people fake being sick.',
+    category: 'Everyday Life',
+    theme: 'general',
+    answers: [
+      {
+        label: 'To skip work',
+        points: 34,
+        aliases: ['work', 'job', 'get out of work', 'day off', 'miss work', 'boss', 'meeting'],
+      },
+      {
+        label: 'To skip school',
+        points: 23,
+        aliases: ['school', 'test', 'homework', 'exam', 'class', 'miss school'],
+      },
+      {
+        label: 'To dodge a party',
+        points: 15,
+        aliases: [
+          'party',
+          'wedding',
+          'social event',
+          'baby shower',
+          'cancel plans',
+          'plans',
+          'going out',
+          'event',
+        ],
+      },
+      {
+        label: 'To avoid family',
+        points: 11,
+        aliases: ['family', 'in laws', 'family dinner', 'family reunion', 'mother in law', 'relatives'],
+      },
+      {
+        label: 'To sleep in',
+        points: 8,
+        aliases: ['sleep', 'stay in bed', 'rest', 'tired', 'nap', 'stay home', 'be lazy'],
+      },
+      {
+        label: 'To watch the game',
+        points: 5,
+        aliases: ['game', 'watch tv', 'the big game', 'video games', 'football', 'sports', 'concert'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something people do to avoid talking to someone they know.',
+    category: 'Everyday Life',
+    theme: 'general',
+    answers: [
+      {
+        label: 'Stare at their phone',
+        points: 37,
+        aliases: [
+          'phone',
+          'text',
+          'texting',
+          'look at phone',
+          'check phone',
+          'fake phone call',
+          'phone call',
+        ],
+      },
+      {
+        label: 'Walk the other way',
+        points: 23,
+        aliases: [
+          'turn around',
+          'walk away',
+          'cross the street',
+          'run',
+          'run away',
+          'leave',
+          'change aisles',
+        ],
+      },
+      {
+        label: 'Hide',
+        points: 15,
+        aliases: ['duck', 'hiding', 'hide behind something', 'hide in the bathroom', 'duck down'],
+      },
+      {
+        label: 'Avoid eye contact',
+        points: 11,
+        aliases: [
+          'look away',
+          'look down',
+          'no eye contact',
+          'pretend not to see them',
+          'act like you dont see them',
+          'ignore them',
+        ],
+      },
+      {
+        label: 'Act busy',
+        points: 7,
+        aliases: [
+          'busy',
+          'look busy',
+          'pretend to work',
+          'say theyre in a hurry',
+          'in a hurry',
+          'read',
+          'pretend to shop',
+        ],
+      },
+      {
+        label: 'Wear headphones',
+        points: 4,
+        aliases: [
+          'headphones',
+          'sunglasses',
+          'earbuds',
+          'airpods',
+          'put on headphones',
+          'listen to music',
+          'hat',
+        ],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something Dad refuses to throw away.',
+    category: 'Family',
+    theme: 'general',
+    answers: [
+      {
+        label: 'Old T-shirts',
+        points: 31,
+        aliases: [
+          'shirt',
+          'shirts',
+          't shirt',
+          'clothes',
+          'old clothes',
+          'underwear',
+          'jeans',
+          'holey shirt',
+        ],
+      },
+      {
+        label: 'Broken tools',
+        points: 21,
+        aliases: ['tools', 'old tools', 'screws', 'nails', 'hammer', 'hardware', 'spare parts'],
+      },
+      {
+        label: 'Mystery cables',
+        points: 16,
+        aliases: [
+          'cables',
+          'cords',
+          'wires',
+          'chargers',
+          'old cords',
+          'electronics',
+          'old electronics',
+          'old phones',
+        ],
+      },
+      {
+        label: 'Gross old sneakers',
+        points: 13,
+        aliases: ['shoes', 'sneakers', 'old shoes', 'slippers', 'boots', 'yard shoes'],
+      },
+      {
+        label: 'Empty boxes',
+        points: 9,
+        aliases: ['boxes', 'box', 'cardboard boxes', 'old boxes', 'cardboard', 'original box'],
+      },
+      {
+        label: 'His recliner',
+        points: 6,
+        aliases: ['recliner', 'chair', 'old chair', 'armchair', 'couch', 'old couch'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something people do while pretending to listen.',
+    category: 'Everyday Life',
+    theme: 'general',
+    answers: [
+      { label: 'Nod', points: 34, aliases: ['nodding', 'nod their head', 'smile and nod', 'head nod'] },
+      {
+        label: 'Say “uh-huh”',
+        points: 24,
+        aliases: ['uh huh', 'mm hmm', 'say yes', 'yeah', 'say wow', 'ok', 'okay', 'mhm', 'yes dear'],
+      },
+      {
+        label: 'Check their phone',
+        points: 17,
+        aliases: ['phone', 'look at phone', 'scroll', 'text', 'texting', 'tiktok', 'scrolling'],
+      },
+      {
+        label: 'Daydream',
+        points: 11,
+        aliases: [
+          'zone out',
+          'think about food',
+          'space out',
+          'think',
+          'think about something else',
+          'make a grocery list',
+        ],
+      },
+      {
+        label: 'Make eye contact',
+        points: 6,
+        aliases: ['eye contact', 'stare', 'look at them', 'look interested'],
+      },
+      {
+        label: 'Watch TV',
+        points: 4,
+        aliases: ['tv', 'watch the game', 'read', 'play games', 'watch sports'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something you’d hate to find in your hotel bed.',
+    category: 'Travel',
+    theme: 'general',
+    answers: [
+      {
+        label: 'Bedbugs',
+        points: 37,
+        aliases: ['bed bugs', 'bugs', 'roaches', 'insects', 'cockroach', 'bug', 'ants', 'roach'],
+      },
+      {
+        label: 'Someone’s hair',
+        points: 22,
+        aliases: ['hair', 'hairs', 'a hair', 'someone elses hair', 'toenail', 'toenails'],
+      },
+      {
+        label: 'Another person',
+        points: 15,
+        aliases: ['person', 'someone', 'stranger', 'a man', 'body', 'dead body', 'another guest'],
+      },
+      {
+        label: 'A stain',
+        points: 11,
+        aliases: ['stains', 'mystery stain', 'blood', 'wet spot', 'pee', 'poop'],
+      },
+      {
+        label: 'A snake',
+        points: 7,
+        aliases: ['snake', 'spider', 'rat', 'mouse', 'scorpion', 'animal', 'mice'],
+      },
+      {
+        label: 'Dirty socks',
+        points: 4,
+        aliases: ['sock', 'underwear', 'used towel', 'dirty underwear', 'used tissue', 'band aid'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something drivers do at a red light.',
+    category: 'Travel',
+    theme: 'general',
+    answers: [
+      {
+        label: 'Check their phone',
+        points: 36,
+        aliases: ['phone', 'text', 'texting', 'look at phone', 'scroll', 'texts'],
+      },
+      {
+        label: 'Pick their nose',
+        points: 21,
+        aliases: ['pick nose', 'nose', 'nose picking', 'picking their nose', 'boogers'],
+      },
+      {
+        label: 'Change the music',
+        points: 15,
+        aliases: [
+          'radio',
+          'change the radio',
+          'music',
+          'change the song',
+          'spotify',
+          'change the station',
+        ],
+      },
+      {
+        label: 'Fix their hair',
+        points: 12,
+        aliases: [
+          'hair',
+          'makeup',
+          'put on makeup',
+          'lipstick',
+          'mirror',
+          'check the mirror',
+          'do their makeup',
+        ],
+      },
+      {
+        label: 'Sing',
+        points: 8,
+        aliases: ['singing', 'dance', 'sing along', 'dancing', 'drum on the steering wheel'],
+      },
+      {
+        label: 'Eat',
+        points: 4,
+        aliases: ['eating', 'snack', 'drink coffee', 'drink', 'fries', 'coffee'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name a New Year’s resolution that’s dead by February.',
+    category: 'New Year’s',
+    theme: 'newyears',
+    answers: [
+      {
+        label: 'Working out',
+        points: 33,
+        aliases: ['exercise', 'gym', 'go to the gym', 'work out', 'exercising', 'running', 'workout'],
+      },
+      {
+        label: 'Dieting',
+        points: 26,
+        aliases: [
+          'diet',
+          'eat healthy',
+          'eating healthy',
+          'lose weight',
+          'losing weight',
+          'eating better',
+          'no sugar',
+        ],
+      },
+      {
+        label: 'Saving money',
+        points: 15,
+        aliases: ['save money', 'budget', 'spend less', 'budgeting', 'save', 'saving'],
+      },
+      {
+        label: 'Quitting smoking',
+        points: 10,
+        aliases: ['quit smoking', 'smoking', 'vaping', 'stop smoking', 'quit vaping'],
+      },
+      {
+        label: 'Drinking less',
+        points: 7,
+        aliases: [
+          'dry january',
+          'quit drinking',
+          'no alcohol',
+          'stop drinking',
+          'no soda',
+          'drink less',
+        ],
+      },
+      {
+        label: 'Getting organized',
+        points: 5,
+        aliases: [
+          'organize',
+          'get organized',
+          'declutter',
+          'cleaning',
+          'clean more',
+          'reading more',
+          'read more',
+        ],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something people do right at midnight on New Year’s Eve.',
+    category: 'New Year’s',
+    theme: 'newyears',
+    answers: [
+      {
+        label: 'Kiss',
+        points: 36,
+        aliases: ['kiss someone', 'kissing', 'smooch', 'make out', 'kiss their spouse', 'hug'],
+      },
+      {
+        label: 'Yell “Happy New Year!”',
+        points: 22,
+        aliases: [
+          'happy new year',
+          'yell',
+          'scream',
+          'shout',
+          'cheer',
+          'say happy new year',
+          'count down',
+          'countdown',
+        ],
+      },
+      {
+        label: 'Toast',
+        points: 16,
+        aliases: [
+          'drink champagne',
+          'champagne',
+          'drink',
+          'clink glasses',
+          'make a toast',
+          'pop champagne',
+        ],
+      },
+      {
+        label: 'Set off fireworks',
+        points: 11,
+        aliases: ['fireworks', 'watch fireworks', 'light fireworks', 'firecrackers', 'sparklers'],
+      },
+      {
+        label: 'Sleep',
+        points: 7,
+        aliases: ['sleeping', 'go to bed', 'snore', 'already asleep', 'bed', 'go to sleep'],
+      },
+      {
+        label: 'Text everyone',
+        points: 4,
+        aliases: ['text', 'call family', 'call mom', 'phone', 'take a selfie', 'post a photo'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name the worst thing to get in your trick-or-treat bag.',
+    category: 'Halloween',
+    theme: 'halloween',
+    answers: [
+      {
+        label: 'Toothbrush',
+        points: 27,
+        aliases: ['tooth brush', 'toothpaste', 'dental floss', 'floss'],
+      },
+      { label: 'Raisins', points: 23, aliases: ['raisin', 'box of raisins', 'dried fruit', 'prunes'] },
+      {
+        label: 'Fruit',
+        points: 17,
+        aliases: ['apple', 'banana', 'orange', 'healthy snack', 'vegetables', 'carrots'],
+      },
+      {
+        label: 'Candy corn',
+        points: 13,
+        aliases: ['candycorn', 'black licorice', 'licorice', 'tootsie rolls', 'bad candy'],
+      },
+      {
+        label: 'Pennies',
+        points: 9,
+        aliases: ['penny', 'change', 'coins', 'loose change', 'nickel', 'money'],
+      },
+      {
+        label: 'Nothing',
+        points: 6,
+        aliases: ['empty bag', 'rock', 'rocks', 'air', 'trash', 'empty wrapper'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something that would ruin a ghost’s night.',
+    category: 'Halloween',
+    theme: 'halloween',
+    answers: [
+      {
+        label: 'Ghostbusters',
+        points: 31,
+        aliases: [
+          'ghost busters',
+          'ghost hunters',
+          'exorcist',
+          'exorcism',
+          'priest',
+          'paranormal investigators',
+        ],
+      },
+      {
+        label: 'Nobody’s home',
+        points: 22,
+        aliases: ['no one home', 'empty house', 'no people', 'nobody there', 'no one is there'],
+      },
+      {
+        label: 'Nobody’s scared',
+        points: 18,
+        aliases: [
+          'no one is scared',
+          'not scaring anyone',
+          'not scary',
+          'people laughing',
+          'brave people',
+          'laughing',
+        ],
+      },
+      {
+        label: 'Daylight',
+        points: 12,
+        aliases: ['sunrise', 'sun', 'morning', 'light', 'lights', 'lights on'],
+      },
+      {
+        label: 'A vacuum',
+        points: 8,
+        aliases: ['vacuum', 'vacuum cleaner', 'wind', 'fan', 'leaf blower'],
+      },
+      {
+        label: 'Laundry day',
+        points: 5,
+        aliases: ['laundry', 'washing machine', 'bleach', 'stain', 'dirty sheet', 'washer'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something people do when a movie gets scary.',
+    category: 'Halloween',
+    theme: 'halloween',
+    answers: [
+      {
+        label: 'Cover their eyes',
+        points: 35,
+        aliases: [
+          'close their eyes',
+          'eyes',
+          'hide their eyes',
+          'look away',
+          'cover eyes',
+          'close eyes',
+          'peek through fingers',
+        ],
+      },
+      { label: 'Scream', points: 23, aliases: ['yell', 'screaming', 'shriek', 'gasp', 'jump'] },
+      {
+        label: 'Grab someone',
+        points: 16,
+        aliases: [
+          'hold hands',
+          'grab your date',
+          'hug someone',
+          'grab an arm',
+          'cuddle',
+          'hold someone',
+        ],
+      },
+      {
+        label: 'Hide in a blanket',
+        points: 11,
+        aliases: [
+          'blanket',
+          'under the covers',
+          'hide',
+          'pillow',
+          'hide behind a pillow',
+          'under a blanket',
+        ],
+      },
+      {
+        label: 'Leave the room',
+        points: 7,
+        aliases: ['leave', 'bathroom', 'get a snack', 'go to the bathroom', 'get popcorn', 'walk out'],
+      },
+      {
+        label: 'Talk to the screen',
+        points: 4,
+        aliases: ['talk to the tv', 'talk to the characters', 'warn them', 'dont go in there', 'laugh'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name a costume you see at every Halloween party.',
+    category: 'Halloween',
+    theme: 'halloween',
+    answers: [
+      { label: 'Witch', points: 29, aliases: ['witches', 'wicked witch', 'witch hat'] },
+      { label: 'Vampire', points: 21, aliases: ['dracula', 'vampires', 'count dracula'] },
+      { label: 'Ghost', points: 17, aliases: ['sheet ghost', 'ghosts', 'bedsheet', 'bedsheet ghost'] },
+      { label: 'Cat', points: 14, aliases: ['black cat', 'cat ears', 'kitty', 'cats'] },
+      {
+        label: 'Superhero',
+        points: 10,
+        aliases: ['superman', 'batman', 'spiderman', 'super hero', 'wonder woman'],
+      },
+      {
+        label: 'Skeleton',
+        points: 5,
+        aliases: ['zombie', 'mummy', 'skeletons', 'monster', 'frankenstein'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something people do right after Thanksgiving dinner.',
+    category: 'Thanksgiving',
+    theme: 'thanksgiving',
+    answers: [
+      {
+        label: 'Nap',
+        points: 34,
+        aliases: ['sleep', 'take a nap', 'fall asleep', 'pass out', 'lie down', 'napping'],
+      },
+      {
+        label: 'Watch football',
+        points: 22,
+        aliases: ['football', 'watch the game', 'watch tv', 'tv', 'the game'],
+      },
+      {
+        label: 'Eat dessert',
+        points: 15,
+        aliases: ['pie', 'dessert', 'eat pie', 'pumpkin pie', 'eat more', 'more food'],
+      },
+      {
+        label: 'Loosen their pants',
+        points: 12,
+        aliases: ['unbutton pants', 'undo belt', 'loosen belt', 'belt', 'pants', 'sweatpants'],
+      },
+      {
+        label: 'Wash dishes',
+        points: 8,
+        aliases: ['dishes', 'clean up', 'do the dishes', 'clean the kitchen', 'cleaning'],
+      },
+      {
+        label: 'Go shopping',
+        points: 5,
+        aliases: ['shopping', 'black friday', 'shop', 'sales', 'black friday shopping'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something you’d hear at the kids’ table.',
+    category: 'Thanksgiving',
+    theme: 'thanksgiving',
+    answers: [
+      {
+        label: '“I don’t like this!”',
+        points: 28,
+        aliases: [
+          'dont like it',
+          'yuck',
+          'gross',
+          'ew',
+          'eww',
+          'hate this',
+          'not eating that',
+          'this is gross',
+        ],
+      },
+      {
+        label: '“Stop touching me!”',
+        points: 21,
+        aliases: [
+          'hes touching me',
+          'shes touching me',
+          'stop it',
+          'he hit me',
+          'mom',
+          'mommy',
+          'tattling',
+          'fighting',
+        ],
+      },
+      {
+        label: '“Can I be excused?”',
+        points: 17,
+        aliases: [
+          'may i be excused',
+          'can i go play',
+          'are we done',
+          'im done',
+          'can we go',
+          'im bored',
+        ],
+      },
+      {
+        label: '“Is it pie time yet?”',
+        points: 13,
+        aliases: [
+          'dessert',
+          'wheres the pie',
+          'pie',
+          'i want pie',
+          'whens dessert',
+          'can i have dessert',
+        ],
+      },
+      {
+        label: 'Fart jokes',
+        points: 10,
+        aliases: [
+          'farting',
+          'burping',
+          'burp',
+          'fart',
+          'knock knock jokes',
+          'jokes',
+          'giggling',
+          'laughing',
+        ],
+      },
+      {
+        label: 'A spilled drink',
+        points: 7,
+        aliases: ['spill', 'spilled milk', 'uh oh', 'crash', 'oops', 'crying'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something you find while spring cleaning.',
+    category: 'Spring',
+    theme: 'spring',
+    answers: [
+      {
+        label: 'Dust bunnies',
+        points: 29,
+        aliases: ['dust', 'dirt', 'dust bunny', 'cobwebs', 'spider webs', 'spiders'],
+      },
+      {
+        label: 'Loose change',
+        points: 21,
+        aliases: ['money', 'coins', 'change', 'pennies', 'cash', 'quarters'],
+      },
+      {
+        label: 'Missing socks',
+        points: 17,
+        aliases: ['socks', 'sock', 'lost sock', 'clothes', 'old clothes'],
+      },
+      {
+        label: 'Fossilized food',
+        points: 13,
+        aliases: ['food', 'old food', 'expired food', 'crumbs', 'moldy food', 'old candy', 'snacks'],
+      },
+      { label: 'Lost toys', points: 9, aliases: ['toys', 'legos', 'toy', 'dog toys', 'lego'] },
+      {
+        label: 'Old photos',
+        points: 6,
+        aliases: ['photos', 'pictures', 'photo album', 'love letters', 'old letters', 'yearbook'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name a reason the Easter Bunny would call in sick.',
+    category: 'Spring',
+    theme: 'spring',
+    answers: [
+      {
+        label: 'Sore feet',
+        points: 26,
+        aliases: [
+          'feet',
+          'tired feet',
+          'hurt foot',
+          'foot',
+          'sore paws',
+          'broken leg',
+          'broken foot',
+          'leg',
+        ],
+      },
+      {
+        label: 'Too much chocolate',
+        points: 23,
+        aliases: [
+          'chocolate',
+          'stomachache',
+          'candy',
+          'ate too much candy',
+          'belly ache',
+          'sugar crash',
+          'stomach ache',
+        ],
+      },
+      {
+        label: 'Allergies',
+        points: 18,
+        aliases: ['hay fever', 'pollen', 'sneezing', 'allergy', 'spring allergies'],
+      },
+      {
+        label: 'Exhaustion',
+        points: 13,
+        aliases: [
+          'tired',
+          'exhausted',
+          'overworked',
+          'burnout',
+          'too much work',
+          'needs sleep',
+          'long hours',
+        ],
+      },
+      {
+        label: 'Chased by a dog',
+        points: 10,
+        aliases: ['dog', 'dogs', 'fox', 'hunter', 'coyote', 'chased by a fox'],
+      },
+      {
+        label: 'Baby bunnies',
+        points: 6,
+        aliases: ['babies', 'kids', 'new baby', 'family', 'too many kids', 'having babies'],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something that ruins a day at the beach.',
+    category: 'Summer',
+    theme: 'summer',
+    answers: [
+      {
+        label: 'Rain',
+        points: 28,
+        aliases: [
+          'storm',
+          'bad weather',
+          'thunderstorm',
+          'clouds',
+          'weather',
+          'lightning',
+          'cold weather',
+        ],
+      },
+      {
+        label: 'Sunburn',
+        points: 23,
+        aliases: ['burn', 'getting burned', 'sun burn', 'sunburned', 'no sunscreen', 'forgot sunscreen'],
+      },
+      {
+        label: 'Sand in your shorts',
+        points: 17,
+        aliases: ['sand', 'sand in food', 'sand everywhere', 'sand in swimsuit', 'windy', 'wind'],
+      },
+      {
+        label: 'Sharks',
+        points: 13,
+        aliases: ['shark', 'jellyfish', 'jelly fish', 'shark attack', 'jellyfish sting', 'crab'],
+      },
+      { label: 'Seagulls', points: 9, aliases: ['seagull', 'birds', 'sea gulls', 'bird poop', 'gulls'] },
+      {
+        label: 'Crowds',
+        points: 6,
+        aliases: [
+          'crowded',
+          'people',
+          'too many people',
+          'no parking',
+          'parking',
+          'loud music',
+          'traffic',
+        ],
+      },
+    ],
+  },
+  {
+    prompt: 'Name something that happens at every backyard barbecue.',
+    category: 'Summer',
+    theme: 'summer',
+    answers: [
+      {
+        label: 'Burgers get burnt',
+        points: 30,
+        aliases: [
+          'burnt burgers',
+          'burnt food',
+          'burned burgers',
+          'burnt hot dogs',
+          'food burns',
+          'overcooked meat',
+          'burnt meat',
+        ],
+      },
+      {
+        label: 'Bugs show up',
+        points: 22,
+        aliases: ['bugs', 'flies', 'mosquitoes', 'ants', 'mosquito bites', 'bees', 'wasps'],
+      },
+      {
+        label: 'It rains',
+        points: 15,
+        aliases: ['rain', 'storm', 'bad weather', 'weather', 'thunderstorm'],
+      },
+      {
+        label: 'Too much beer',
+        points: 12,
+        aliases: [
+          'beer',
+          'drinking',
+          'drunk uncle',
+          'someone gets drunk',
+          'drinks',
+          'someone drinks too much',
+        ],
+      },
+      {
+        label: 'The dog steals food',
+        points: 10,
+        aliases: ['dog steals a hot dog', 'dog', 'dog eats food', 'dog eats a burger', 'pets'],
+      },
+      {
+        label: 'You run out of buns',
+        points: 6,
+        aliases: [
+          'no buns',
+          'run out of buns',
+          'out of buns',
+          'forgot the buns',
+          'run out of ice',
+          'no ice',
+          'out of propane',
+          'run out of food',
         ],
       },
     ],

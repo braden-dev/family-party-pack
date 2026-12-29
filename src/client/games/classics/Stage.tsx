@@ -1,5 +1,6 @@
+import { getTheme } from '../../../shared/themes'
 import { useEffect, type ReactNode } from 'react'
-import { teamNames, teamSymbols, type Team } from '../../../shared/teams'
+import type { Team } from '../../../shared/teams'
 import { Character } from '../../art/Characters'
 import { useRoom } from '../../room'
 import { playerById, Prop } from '../../ui'
@@ -9,14 +10,15 @@ export const dollars = (amount: number) => '$' + amount.toLocaleString('en-US')
 export const signed = (points: number) => (points > 0 ? '+' : '') + points.toLocaleString('en-US')
 
 export function TeamBadge({ team }: { team: Team }) {
+  const badge = getTheme(useRoom().state.settings.theme).teams[team]
   return (
     <span
       role="img"
       className={'team-badge team-' + team}
-      aria-label={'Team ' + team + ' · ' + teamNames[team]}
+      aria-label={'Team ' + team + ' · ' + badge.name}
     >
-      <Prop symbol={teamSymbols[team]} />
-      {teamNames[team]}
+      <Prop symbol={badge.icon} />
+      {badge.name}
     </span>
   )
 }
@@ -33,16 +35,17 @@ export function TeamScore({
   active?: boolean
 }) {
   const { state } = useRoom()
+  const badge = getTheme(state.settings.theme).teams[team]
   const members = state.players.filter((p) => teams[p.id] === team)
   return (
     <div
       role="group"
       className={'team-score team-' + team + (active ? ' in-play' : '')}
-      aria-label={'Team ' + team + ' · ' + teamNames[team]}
+      aria-label={'Team ' + team + ' · ' + badge.name}
     >
       <span>
-        <Prop symbol={teamSymbols[team]} />
-        {teamNames[team]}
+        <Prop symbol={badge.icon} />
+        {badge.name}
       </span>
       <div className="team-roster">
         {members.slice(0, 6).map((p) => (

@@ -10,7 +10,7 @@ import type { Command, Player } from '../../shared/protocol'
 import {
   artEntry,
   best,
-  drawIndex,
+  drawThemed,
   fail,
   finish,
   online,
@@ -22,6 +22,7 @@ import {
   type Change,
   type Room,
 } from '../state'
+import { contentThemes } from '../../shared/themes'
 
 type Option = { picture: Picture; author?: string; real?: boolean }
 export type SketchState = {
@@ -38,6 +39,7 @@ export type SketchState = {
   likes: string[]
   stats: Record<string, { matches: number; fooled: number; correct: number; hearts: number }>
 }
+const promptTags = prompts.map((p) => p.theme)
 const artist = (r: Room, g: SketchState) => g.show[r.round - 1]
 const stopWords = new Set(
   'a an the to in into on of at by for and or with from is it its his her their your my'.split(' '),
@@ -95,7 +97,7 @@ export function begin(r: Room, now: number) {
   r.game = {
     id: 'sketch',
     roster,
-    prompts: Object.fromEntries(roster.map((id, i) => [id, drawIndex(r, 'sketch', prompts.length, i)])),
+    prompts: Object.fromEntries(roster.map((id) => [id, drawThemed(r, 'sketch', promptTags)])),
     drawings: {},
     drafts: {},
     show: [],
@@ -132,9 +134,15 @@ function choices(r: Room, g: SketchState) {
   }
   g.textDrafts = {}
   for (const [author, title] of Object.entries(g.bluffs)) options.push({ author, picture: { title } })
+  const allowed = contentThemes(r.settings)
   const dealt = new Set(Object.values(g.prompts))
   const alternatives = shuffle(
-    prompts.filter((p, i) => !dealt.has(i) && !options.some((o) => tooClose(p.title, o.picture.title))),
+    prompts.filter(
+      (p, i) =>
+        allowed.includes(promptTags[i]) &&
+        !dealt.has(i) &&
+        !options.some((o) => tooClose(p.title, o.picture.title)),
+    ),
   )
   const sameSubject = (p: Picture) => p.icons?.[0] === real.icons?.[0]
   if (r.sketchMode === 'family') {

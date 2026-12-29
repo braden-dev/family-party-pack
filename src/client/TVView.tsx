@@ -1,17 +1,16 @@
 import { hasWheelTeams } from '../shared/games/wheel'
-import { teamNames } from '../shared/teams'
-import { useEffect, useState } from 'react'
+import { getTheme, splitPackTitle } from '../shared/themes'
+import { RoomSettingsButton } from './SettingsModal'
+import { useState } from 'react'
 import { VolumeX, Volume2, Volume1, Music2, Video } from 'lucide-react'
 import { cups, tracks } from '../shared/games/kart'
 import { cameras } from './games/kart/Session'
-import { bgm, soundtrack } from './audio/bgm'
-import { games } from '../shared/catalog'
+import { setAudio, useRoomAudio } from './audio/device'
 import { ribbon } from '../shared/quips'
-import { useStageSounds } from './audio/useStageSounds'
 import { Character, GameArt } from './art/Characters'
 import { synth } from './audio/synth'
 import { useRoom } from './room'
-import { Confetti, Crew, HostControls, Invite, LiveCheers, PlayerTag, Shelf, Timer } from './ui'
+import { Confetti, Crew, HostControls, Invite, LiveCheers, PlayerTag, Prop, Shelf, Timer } from './ui'
 import { GameScreen } from './games'
 import { Intro } from './Intro'
 import { Gallery } from './games/sketch/Gallery'
@@ -19,36 +18,7 @@ import { banned, harmony, rating } from '../shared/games/choir'
 
 function Sound() {
   const { state } = useRoom()
-  const [volume, setVolume] = useState(synth.volume)
-  const [muted, setMuted] = useState(synth.muted)
-  const [music, setMusic] = useState(bgm.enabled)
-  const [ready, setReady] = useState(synth.ready)
-  const path = soundtrack(state)
-  useEffect(() => {
-    bgm.enabled = music
-    if (ready || !music || path === null) bgm.play(path, path === null)
-  }, [path, music, ready])
-  const time = useStageSounds()
-  useEffect(() => {
-    const play = () => {
-      void synth.unlock().then(() => setReady(synth.ready))
-      bgm.play(path, path === null)
-    }
-    const click = (e: MouseEvent) => {
-      if ((e.target as Element)?.closest('button')) synth.effect('pop')
-    }
-    window.addEventListener('pointerdown', play)
-    window.addEventListener('keydown', play)
-    window.addEventListener('click', click)
-    return () => {
-      window.removeEventListener('pointerdown', play)
-      window.removeEventListener('keydown', play)
-      window.removeEventListener('click', click)
-    }
-  }, [path])
-  useEffect(() => {
-    if (ready !== synth.ready) setReady(synth.ready)
-  }, [ready, time])
+  const { volume, muted, music, ready } = useRoomAudio()
   return (
     <div className="sound">
       {!ready && !muted && (
@@ -61,7 +31,7 @@ function Sound() {
         aria-label={state.phase === 'lobby' ? 'Lobby music' : 'Background music'}
         aria-pressed={music}
         title={music ? 'Turn off music' : 'Turn on music'}
-        onClick={() => setMusic(!music)}
+        onClick={() => setAudio({ music: !music })}
       >
         <Music2 size={21} />
       </button>
@@ -69,8 +39,7 @@ function Sound() {
         className="sound-toggle"
         aria-label={muted ? 'Unmute' : 'Mute'}
         onClick={() => {
-          synth.mute(!muted)
-          setMuted(!muted)
+          setAudio({ muted: !muted })
           if (muted) void synth.unlock()
         }}
       >
@@ -85,10 +54,7 @@ function Sound() {
         value={muted ? 0 : volume}
         onChange={(e) => {
           const value = Number(e.target.value)
-          setMuted(false)
-          synth.mute(false)
-          synth.setVolume(value)
-          setVolume(value)
+          setAudio({ volume: value, muted: false })
         }}
       />
     </div>
@@ -110,6 +76,7 @@ function Lobby() {
 }
 export function Awards() {
   const { state } = useRoom()
+  const theme = getTheme(state.settings.theme)
   const players = state.podium
     .map((id) => state.players.find((p) => p.id === id)!)
     .sort((a, b) => b.score - a.score)
@@ -120,7 +87,7 @@ export function Awards() {
     winningTeam && teamGame
       ? teamGame.scores.red === teamGame.scores.green
         ? 'Both teams tie!'
-        : teamNames[winningTeam] + ' win!'
+        : theme.teams[winningTeam].name + ' win!'
       : undefined
   const wheelWinners =
     state.game?.id === 'wheel' && hasWheelTeams(state.game.seats)
@@ -135,7 +102,8 @@ export function Awards() {
       sketch: 'The Louvre Said No',
       stocking: 'Greed Worked! (For One Person)',
       sleigh: 'So THAT’S Who You People Are',
-      grinch: 'Trust Is Gone. Merry Christmas!',
+      grinch:
+        state.settings.theme === 'christmas' ? 'Trust Is Gone. Merry Christmas!' : 'Who can you trust?',
       choir:
         choir && harmony(choir.performed, choir.possible) >= 55
           ? 'They Let You Finish!'
@@ -154,7 +122,7 @@ export function Awards() {
   return (
     <main className={`awards rise finale-${state.selected}`}>
       {(!choir || !banned(choir)) && <Confetti />}
-      <p className="kicker">{games[state.selected].title}</p>
+      <p className="kicker">{theme.games[state.selected].title}</p>
       <h1>{headline}</h1>
       {state.game?.id === 'choir' && (
         <h3 className="gold">
@@ -200,6 +168,8 @@ export function Awards() {
 }
 export function TVView() {
   const { state } = useRoom()
+  const theme = getTheme(state.settings.theme)
+  const [name, suffix] = splitPackTitle(theme.packTitle)
   const lobby = state.phase === 'lobby'
   const [camera, setCamera] = useState(0)
   const kart = state.game?.id === 'kart' ? state.game : undefined
@@ -212,8 +182,8 @@ export function TVView() {
         <div className="tv-brand">
           {lobby ? (
             <>
-              <img src="/stocking.svg" alt="" />
-              North Pole <b>Party Pack</b>
+              <Prop symbol={theme.icon} />
+              {name} <b>{suffix}</b>
             </>
           ) : racing ? (
             <>
@@ -232,7 +202,7 @@ export function TVView() {
             <>
               <GameArt game={state.selected} />
               <span>
-                {games[state.selected].title}
+                {theme.games[state.selected].title}
                 {state.round > 0 && state.phase !== 'awards' && (
                   <small>
                     {state.selected === 'sketch'
@@ -263,6 +233,7 @@ export function TVView() {
           )}
           {!lobby && state.phase !== 'awards' && !state.displayOnly && <HostControls />}
           <Sound />
+          <RoomSettingsButton />
           {!lobby && <Invite small />}
         </div>
       </header>

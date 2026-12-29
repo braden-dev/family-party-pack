@@ -1,11 +1,13 @@
 import type { WheelView } from '../../shared/games/classics'
-import { isVowel, letters, restAngle, vowelCost, wedges } from '../../shared/games/wheel'
+import { hasWheelTeams, isVowel, letters, restAngle, vowelCost, wedges } from '../../shared/games/wheel'
 import type { Command, Player } from '../../shared/protocol'
+import { getTheme } from '../../shared/themes'
 import { puzzles, tossUps } from '../decks/wheel.deck'
 import { countLetter, layoutPuzzle, lettersLeft, maskPuzzle, solved } from '../decks/wheel.logic'
 import {
   best,
-  drawIndex,
+  drawThemed,
+  chillTime,
   finish,
   online,
   phase,
@@ -55,7 +57,7 @@ export function begin(r: Room, now: number) {
   const teams = ids.length >= 5
   const seats = ids.slice(0, teams ? 3 : ids.length).map((id, i) => ({
     id: teams ? 'team' + i : id,
-    name: teams ? ['Sleigh Bells', 'Snow Angels', 'Gumdrops'][i] : player(r, id)!.name,
+    name: teams ? getTheme(r.settings.theme).wheelTeams[i] : player(r, id)!.name,
     members: teams ? ids.filter((_, j) => j % 3 === i) : [id],
     cash: 0,
     total: 0,
@@ -80,7 +82,11 @@ export function begin(r: Room, now: number) {
 }
 function tossup(r: Room, g: WheelState, now: number) {
   g.toss = true
-  g.puzzle = drawIndex(r, 'wheel:toss', tossUps.length)
+  g.puzzle = drawThemed(
+    r,
+    'wheel:toss',
+    tossUps.map((p) => p.theme),
+  )
   g.order = shuffle([...puzzle(g).text].map((l, i) => (letters(l) ? i : -1)).filter((i) => i >= 0))
   g.lockedOut = []
   g.called = []
@@ -93,7 +99,7 @@ function resumeToss(r: Room, g: WheelState, now: number) {
   g.active = undefined
   if (!available(r, g).length) return resolved(r, g, now)
   g.revealAt = now + 1100
-  phase(r, 'tossup', now)
+  phase(r, 'tossup', now, chillTime(r, (g.order.length - g.exposed) * 1.1))
 }
 // Ticking the mask never changes the input turn. A buzz in flight is still valid
 // when the next letter arrives. Pausing freezes the reveal schedule.
@@ -132,7 +138,11 @@ function startPuzzle(r: Room, g: WheelState, now: number) {
   const starter = g.winner
   g.winner = undefined
   g.lockedOut = []
-  g.puzzle = drawIndex(r, 'wheel', puzzles.length)
+  g.puzzle = drawThemed(
+    r,
+    'wheel',
+    puzzles.map((p) => p.theme),
+  )
   g.idle = 0
   choose(r, g, now, starter)
 }
@@ -318,7 +328,9 @@ export function view(r: Room, g: WheelState, id?: string): WheelView {
     category,
     rows: layoutPuzzle(masked),
     called,
-    seats,
+    seats: hasWheelTeams(seats)
+      ? seats.map((seat, i) => ({ ...seat, name: getTheme(r.settings.theme).wheelTeams[i] }))
+      : seats,
     turn,
     active,
     spin,

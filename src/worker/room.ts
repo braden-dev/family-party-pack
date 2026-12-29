@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Snapshot, ServerMessage } from '../shared/protocol'
-import { parseMessage } from './commands'
+import { parseMessage, settingsPatch } from './commands'
 import { allowPacket, type Budget } from './rate'
 import * as kart from './games/kart'
 import {
@@ -8,6 +8,7 @@ import {
   buildSnapshotFor,
   connection,
   createRoom,
+  canJoinGame,
   deadline,
   expire,
   restoreRoom,
@@ -182,6 +183,8 @@ export class GameRoom extends DurableObject<Env> {
         url.pathname.slice(6),
         url.searchParams.get('mode') === 'phone' ? '' : crypto.randomUUID(),
       )
+      const initial = settingsPatch.safeParse(Object.fromEntries(url.searchParams))
+      if (initial.success) Object.assign(this.room.settings, initial.data)
       await this.save()
       return new Response(this.room.tvKey)
     }
@@ -192,6 +195,8 @@ export class GameRoom extends DurableObject<Env> {
       return Response.json(
         {
           exists: true,
+          theme: r.settings.theme,
+          canPlay: canJoinGame(r),
           playerCount: r.players.filter((p) => p.connected && !p.isSpectator).length,
           ownsTV,
           ...(!r.tvKey && { canDisplay: true }),
@@ -252,7 +257,8 @@ export class GameRoom extends DurableObject<Env> {
       return
     }
     const change = act(r, v, msg.command, now)
-    if (change.error) return send(ws, { type: 'error', message: change.error })
+    if (change.error)
+      return send(ws, { type: 'error', message: change.error, watchOnly: change.watchOnly })
     if (change.ignore) return
     if (change.removed) {
       for (const socket of this.sockets()) {

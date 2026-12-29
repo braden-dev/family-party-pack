@@ -1,3 +1,5 @@
+import { useRoom } from '../room'
+import { propKey } from '../../shared/props'
 import { avatars } from '../../shared/catalog'
 import type { GameId } from '../../shared/catalog'
 import type { ReactNode } from 'react'
@@ -212,7 +214,19 @@ export function Character({ index, className = '' }: { index: number; className?
           ))}
         </>
       )}
-      {[0, 1].includes(index) && <SantaHat />}
+      {index === 1 && <SantaHat />}
+      {index === 0 && (
+        <>
+          <g className="holiday-hat">
+            <SantaHat />
+          </g>
+          <g className="party-hat" transform="rotate(-11 70 48)">
+            <path d="M39 44L68 5L99 44Q70 51 39 44Z" fill="var(--red)" />
+            <path d="M51 28L79 20L86 30L43 40Z" fill="var(--gold)" stroke="none" />
+            <circle cx="68" cy="8" r="7" fill="var(--gold)" />
+          </g>
+        </>
+      )}
       {index === 4 && (
         <>
           <path d="M22 46L64 4 119 46Z" fill={mint} />
@@ -272,6 +286,7 @@ function RibbonGift({ x, y, color }: { x: number; y: number; color: string }) {
   )
 }
 export function GameArt({ game, className = '' }: { game: GameId; className?: string }) {
+  const { state } = useRoom()
   let art: ReactNode
   switch (game) {
     case 'feud':
@@ -394,9 +409,19 @@ export function GameArt({ game, className = '' }: { game: GameId; className?: st
           <path stroke="none" fill={ink} d="M33 13h17v17H33ZM67 13h17v17H67ZM50 30h17v17H50Z" />
           <path d="M46 70Q43 39 72 38Q101 36 100 73" fill="#1e5b66" />
           <path d="M51 77Q51 46 73 59Q90 45 95 76" fill={cream} stroke="none" />
-          <path d="M42 49Q56 9 85 21L111 44 80 48" fill={red} />
-          <circle cx="108" cy="45" r="8" fill={cream} />
-          <rect x="43" y="40" width="57" height="12" rx="6" fill={cream} />
+          {state.settings.theme === 'christmas' ? (
+            <>
+              <path d="M42 49Q56 9 85 21L111 44 80 48" fill={red} />
+              <circle cx="108" cy="45" r="8" fill={cream} />
+              <rect x="43" y="40" width="57" height="12" rx="6" fill={cream} />
+            </>
+          ) : (
+            <>
+              <path d="M42 50Q44 20 72 20Q98 20 101 50Z" fill="var(--red)" />
+              <path d="M66 22H78L81 45H63Z" fill="var(--gold)" stroke="none" />
+              <rect x="58" y="43" width="53" height="9" rx="4" fill="var(--gold)" />
+            </>
+          )}
           <path d="M69 65v3M87 63v3" strokeWidth="6" />
           <path d="M71 72h14l-6 7Z" fill={gold} strokeWidth="2" />
           <path d="M26 64Q43 63 48 80H86Q97 63 120 77L128 97 113 111H40Q20 108 26 64" fill={red} />
@@ -425,10 +450,16 @@ export function GameArt({ game, className = '' }: { game: GameId; className?: st
                 <path d={`M9 ${y}h13`} stroke="#76553b" strokeWidth="6" />
               </g>
             ))}
-            <path d="M65 40L45 68H54L38 92H90L76 68H85Z" fill={mint} stroke="#166a59" />
-            <path d="M63 94v10" strokeWidth="9" stroke="#ad6641" />
-            <Star x={65} y={38} size={13} />
-            <path d="M53 71l21 8M67 59l8 3" stroke={cream} strokeWidth="3" />
+            {state.settings.theme === 'christmas' ? (
+              <>
+                <path d="M65 40L45 68H54L38 92H90L76 68H85Z" fill={mint} stroke="#166a59" />
+                <path d="M63 94v10" strokeWidth="9" stroke="#ad6641" />
+                <Star x={65} y={38} size={13} />
+                <path d="M53 71l21 8M67 59l8 3" stroke={cream} strokeWidth="3" />
+              </>
+            ) : (
+              <Star x={64} y={67} size={28} color="var(--gold)" />
+            )}
             <circle cx="81" cy="25" r="4" fill={red} stroke="none" />
           </g>
           <g transform="rotate(23 106 69)">
@@ -444,6 +475,10 @@ export function GameArt({ game, className = '' }: { game: GameId; className?: st
       )
       break
     case 'stocking':
+      if (state.settings.theme !== 'christmas') {
+        art = <image width="140" height="140" href={`/props/${propKey('💰')}.svg`} />
+        break
+      }
       art = (
         <g transform="rotate(9 70 70)">
           <path d="M107 38Q125 2 132 17Q138 30 111 47" fill="none" stroke={red} strokeWidth="9" />
@@ -501,6 +536,23 @@ export function GameArt({ game, className = '' }: { game: GameId; className?: st
       )
       break
     case 'sleigh':
+      if (state.settings.theme !== 'christmas') {
+        art = (
+          <g transform="rotate(-6 70 70)">
+            <rect x="29" y="21" width="82" height="73" rx="20" fill={red} />
+            <path d="M32 104v21h13v-21m50 0v21h13v-21" fill={gold} />
+            <rect x="16" y="76" width="108" height="33" rx="11" fill={red} />
+            <path d="M11 89V64Q11 48 28 53L37 89ZM129 89V64Q129 48 112 53L103 89Z" fill={gold} />
+            <path
+              d="M58 45Q63 30 78 36T75 54L70 58M70 69v1"
+              stroke={cream}
+              strokeWidth="8"
+              fill="none"
+            />
+          </g>
+        )
+        break
+      }
       art = (
         <g transform="rotate(-9 70 70)">
           <path d="M35 90v23m56-23v23m-76 0h94q20-2 16-21" stroke={ink} strokeWidth="13" fill="none" />

@@ -34,13 +34,14 @@ describe('Sketch & Bluff', () => {
     expect(p.get('sketch').mode).toBe('bluff')
   })
   it('keeps the deck and every other assignment private and cycles without repeats across replays', () => {
-    expect(prompts).toHaveLength(72)
+    expect(prompts).toHaveLength(144)
     expect(prompts.filter((p) => p.title.startsWith('Uncle '))).toHaveLength(8)
     expect(new Set(prompts.map((p) => p.title)).size).toBe(prompts.length)
     expect(prompts.every((p) => p.icons?.length === 2 && p.title.length <= 42)).toBe(true)
     const p = party(7)
+    p.ok({ type: 'settings', content: 'mix' })
     const seen: string[] = []
-    for (let i = 0; i < 11; i++) {
+    while (seen.length < prompts.length) {
       p.start('sketch')
       const titles = p.ids.map((id) => p.get('sketch', id).prompt!.title)
       expect(new Set(titles).size).toBe(7)
