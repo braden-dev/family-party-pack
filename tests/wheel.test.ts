@@ -54,13 +54,16 @@ describe('Wheel of Noel', () => {
         .join(' ')
     expect(display()).not.toMatch(/[A-Z]/)
     const first = deadline(r)
-    expect(first).toBe(1900)
+    expect(first).toBe(2100)
     expire(r, first)
     expect(display().match(/[A-Z]/g)).toHaveLength(1)
     const [a, b] = p.seat().members
     p.ok({ type: 'buzz' }, a, first)
     expect(g.active).toBe(a)
-    expect(deadline(r)).toBe(first + 20000)
+    expect(deadline(r)).toBe(Infinity)
+    expect(r.phaseEndsAt).toBeNull()
+    expect(expire(r, first + 600000)).toBe(false)
+    expect(display().match(/[A-Z]/g)).toHaveLength(1)
     expect(p.ok({ type: 'buzz' }, b, first + 1).ignore).toBe(true)
     p.solve('no')
     expect(g.lockedOut).toEqual([p.seat().id])
@@ -101,11 +104,11 @@ describe('Wheel of Noel', () => {
   it('gives every tied team gold without awarding players who joined after seating', () => {
     const p = game(10)
     const late = p.join(true)
-    while (p.r.phase !== 'awards') p.tick()
+    while (p.r.phase !== 'awards') p.step()
     expect(new Set(p.r.podium)).toEqual(new Set(p.ids))
     for (const player of p.r.players) expect(player.stars).toBe(player.id === late ? 0 : 2)
   })
-  it('freezes pending letters and the four-minute speed-up across a TV pause', () => {
+  it('freezes pending letters across a TV pause', () => {
     const p = game()
     const end = deadline(p.r)
     connection(p.r, tv, false, end - 100)
@@ -113,10 +116,7 @@ describe('Wheel of Noel', () => {
     connection(p.r, tv, true, end + 900)
     expect(deadline(p.r)).toBe(end + 1000)
     p.first()
-    const speed = p.g.speedAt
-    connection(p.r, tv, false, 20000)
-    connection(p.r, tv, true, 80000)
-    expect(p.g.speedAt).toBe(speed + 60000)
+    expect(deadline(p.r)).toBe(Infinity)
   })
   it('requires a legal active call, pays per consonant, charges once per vowel and banks only the solver', () => {
     const p = game(),
@@ -189,19 +189,26 @@ describe('Wheel of Noel', () => {
     expect(g.last?.result).toBe('bankrupt')
     expect(p.seat()).not.toBe(loser)
   })
-  it('uses free vowels and an eight-second solve clock during speed-up', () => {
-    const p = game(),
-      { g } = p
+  it('leaves turns, consonants, mystery and solutions open indefinitely', () => {
+    const p = game()
     p.first()
-    while (!g.speedUp) p.tick()
-    expect(p.r.phase).toBe('letter')
-    const vowel = [...p.answer()].find(isVowel)!
-    p.call(vowel)
-    expect(p.seat().cash).toBe(0)
-    expect(p.r.phase).toBe('solve')
-    expect(p.r.phaseEndsAt! - p.r.phaseStartedAt).toBe(8000)
-    p.solve()
+    p.g.puzzle = 0
+    const wait = () => {
+      expect(p.r.phaseEndsAt).toBeNull()
+      expect(expire(p.r, p.r.phaseStartedAt + 600000)).toBe(false)
+    }
+    wait()
+    p.spin(10)
+    wait()
+    p.call('T')
+    expect(p.r.phase).toBe('mystery')
+    wait()
+    p.ok({ type: 'mystery', open: false }, p.g.active)
+    p.ok({ type: 'solving' }, p.g.active)
+    wait()
+    p.ok({ type: 'solve', text: p.answer() }, p.g.active, p.r.phaseStartedAt + 601000)
     expect(p.r.phase).toBe('solved')
+    expect(p.r.phaseEndsAt! - p.r.phaseStartedAt).toBe(6000)
   })
   it('keeps separate replay decks, and doubles only the third main puzzle', () => {
     const p = game(),
@@ -228,29 +235,12 @@ describe('Wheel of Noel', () => {
         const g = p.state('wheel')
         if (p.r.phase === 'tossup') seen.add(tossUps[g.puzzle].text)
         if (p.r.phase === 'spin') seen.add(puzzles[g.puzzle].text)
-        p.tick()
+        p.step()
       }
     }
     expect(seen.size).toBe(24)
   })
 
-  it('rings the four-minute bell on time even during a pending solve or a spin', () => {
-    for (const type of ['solving', 'spin'] as const) {
-      const p = game()
-      p.first()
-      const bell = p.g.speedAt
-      while (p.r.phaseEndsAt! < bell) p.tick()
-      const id = p.g.active
-      p.ok({ type }, id, bell - 800)
-      expect(p.r.phase).toBe(type === 'spin' ? 'spinning' : 'solve')
-      expect(deadline(p.r)).toBe(bell)
-      expect(expire(p.r, bell)).toBe(true)
-      expect(p.r.phase).toBe('letter')
-      expect(p.g.speedUp).toBe(true)
-      expect(p.g.active).toBe(id)
-      expect(p.r.phaseEndsAt).toBe(bell + 10000)
-    }
-  })
   it('hands a dropped spinner to their team only after the full Wi-Fi grace period', () => {
     const p = game(6)
     p.first()

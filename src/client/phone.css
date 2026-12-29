@@ -1,0 +1,563 @@
+/* Phone-first entry and shared shell */
+.home-ticket .create-phone {
+  margin: 11px 0 0;
+  gap: 0.7em;
+}
+.create-phone small {
+  display: block;
+  font: 850 0.95rem var(--body);
+}
+.home-ticket .tv-host {
+  color: #155543;
+  min-height: 44px;
+  font-size: 1.22rem;
+}
+.home-ticket .divider {
+  margin: 1rem 0 0.65rem;
+}
+.home-ticket h1 {
+  font-size: clamp(1.65rem, 5vw, 2rem);
+}
+.phone:not(.driving) {
+  gap: 10px;
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+.phone-top {
+  gap: 5px;
+}
+.phone-sound {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #062820b5;
+  border: 1px solid #8ad6bd66;
+}
+.phone .remote-toggle {
+  min-height: 44px;
+  padding: 0.55em 0.72em;
+  font-size: 0.94rem;
+}
+.open-tv {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+}
+.phone-pace {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: center;
+  font: 550 0.92rem/1.1 var(--display);
+  color: #d5eee2;
+}
+.phone-pace button {
+  flex: none;
+  color: var(--gold);
+  padding: 0 0.75rem;
+  font-size: 0.94rem;
+  min-height: 44px;
+}
+.pace-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  white-space: nowrap;
+  padding: 0.48em 0.75em;
+  font: 800 0.88rem/1.2 var(--body);
+  color: #c2fbe5;
+  background: #0d3d32;
+  border: 1px solid #78bda46b;
+  border-radius: 2em;
+}
+@media (max-width: 380px) {
+  .phone .remote-toggle {
+    font-size: 0.84rem;
+    gap: 0.28em;
+    padding: 0.5em;
+  }
+  .phone .remote-toggle svg:last-child {
+    display: none;
+  }
+  .phone-top .my-score {
+    font-size: 1rem;
+  }
+  .phone-top .character {
+    width: 30px;
+  }
+  .phone .phone-pace {
+    font-size: 0.83rem;
+  }
+  .pace-pill {
+    font-size: 0.8rem;
+  }
+}
+.phone .green-room {
+  justify-content: flex-start;
+  gap: 14px;
+}
+.phone .green-room > :is(.crew, .phone-invite, .shelf) {
+  width: 100%;
+}
+.phone .invite-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  justify-items: center;
+  padding: 14px 18px;
+  column-gap: 8px;
+  height: auto;
+}
+.phone-invite .room-code {
+  font-size: clamp(2rem, 10vw, 3.2rem);
+  margin: 0;
+}
+.phone-invite .qr-button {
+  grid-area: 1/2/4/3;
+  width: clamp(86px, 26vw, 124px);
+  max-height: none;
+  max-width: none;
+  margin: 0;
+}
+.phone-invite :is(.scan-text, .invite-host) {
+  display: none;
+}
+.phone-invite .copy-link {
+  margin: 0;
+  min-height: 40px;
+  padding: 0.4em 0.66em;
+  font-size: 0.91rem;
+}
+.phone-invite input {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.phone .crew-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  min-height: 0;
+  overflow: visible;
+}
+.phone .crew-list button {
+  max-width: none;
+  opacity: 1;
+  cursor: default;
+}
+.phone .crew-list .character {
+  width: 52px;
+}
+.phone .night-stars {
+  right: calc(50% - 38px);
+}
+.phone .green-room .game-rows {
+  grid-auto-rows: clamp(54px, 7dvh, 68px);
+  gap: 12px 11px;
+}
+.phone .green-room .shelf {
+  gap: 14px;
+}
+.phone .green-room .shelf-foot {
+  padding: 0;
+  gap: 7px;
+}
+.phone .green-room .start {
+  width: 100%;
+  min-height: 54px;
+}
+.phone .my-seat .character {
+  width: 52px;
+}
+.phone .my-seat h1 {
+  font-size: 1.35rem;
+}
+.phone .my-seat .kicker {
+  font-size: 0.8rem;
+}
+.phone .awards h1 {
+  font-size: 2rem;
+}
+.phone .podium-row,
+.phone .finale-sketch .podium-row {
+  flex-direction: column;
+  height: auto;
+  max-height: none;
+  gap: 1rem;
+}
+.phone .gallery {
+  height: auto;
+  max-width: 100%;
+  width: 100%;
+}
+.phone .gallery-grid,
+.phone .gallery-grid:has(figure:nth-child(4):last-child) {
+  max-width: 100%;
+  width: 100%;
+  overflow: visible;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.phone .gallery-grid figure {
+  width: 100%;
+}
+.phone .gallery .ghost {
+  white-space: nowrap;
+}
+.phone .feud-cabinet {
+  overflow: clip;
+}
+.phone .podium {
+  flex-wrap: wrap;
+  max-width: 100%;
+  width: 100%;
+  row-gap: 1em;
+}
+.phone .podium-step {
+  width: 33.33%;
+  font-size: 0.82rem;
+}
+.phone .podium-step .character {
+  width: 62%;
+}
+.phone .podium-step.place-0 .character {
+  width: 76%;
+}
+.phone .podium-step > div {
+  width: 100%;
+  padding: 0.54em 0.25em;
+  min-height: 65px;
+  height: auto;
+}
+.phone .podium-step.place-1 > div {
+  min-height: 80px;
+}
+.phone .podium-step.place-0 > div {
+  min-height: 95px;
+}
+.phone .podium-step b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+.phone .award-ribbons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.phone .awards .award-ribbons > div {
+  padding: 0.7em 0.3em;
+  border-radius: 15px;
+  background: #082922aa;
+  max-width: none;
+  height: 100%;
+  align-content: center;
+  font-size: 0.84rem;
+}
+.phone .award-ribbons .ribbon-joke {
+  font-size: 0.78rem;
+}
+.phone .award-ribbons .player-tag {
+  max-width: 100%;
+}
+.phone .award-ribbons .character {
+  width: 30px;
+}
+
+/* The wheel shares its clock, wedges and board with the TV. */
+.phone .wheel-phone {
+  gap: 14px;
+}
+.wheel-phone .noel-wheel {
+  width: min(25dvh, 58vw, 260px);
+  padding-top: 0.7em;
+}
+.wheel-phone.spinning .noel-wheel {
+  width: min(36dvh, 80vw, 320px);
+}
+.wheel-phone:is(.tossup, .letter, .spin, .solve) .noel-wheel {
+  width: min(19dvh, 46vw, 200px);
+}
+.wheel-phone .wheel-seats {
+  font-size: clamp(11px, 3.15vw, 15px);
+  gap: 6px;
+  padding-top: 1.55em;
+}
+.wheel-phone .wheel-seats > div {
+  padding: 0.95em 0.22em 0.4em;
+  gap: 1px;
+}
+.wheel-phone .wheel-members .character {
+  width: 2.6em;
+}
+.wheel-phone .wheel-members {
+  top: -1.95em;
+}
+.wheel-phone .wheel-keyboard button {
+  min-height: clamp(44px, 6.8dvh, 64px);
+}
+.wheel-phone:is(.spin, .solve, .tossup, .mystery) :is(.gold-btn, .white-btn, .pine-btn) {
+  min-height: 52px;
+  padding: 0.38em;
+}
+.phone .classic-buzzer {
+  width: min(22dvh, 51vw, 205px);
+  padding: 3%;
+}
+.phone .classic-buzzer > span {
+  font-size: clamp(1.68rem, 8vw, 2.4rem);
+}
+.phone .classic-buzzer .prop {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+/* Survey, team play and trivia */
+.phone .feud-tv {
+  font-size: 1rem;
+  gap: 10px;
+}
+.phone .feud-tv h1 {
+  font-size: clamp(1.2rem, 5.25vw, 1.65rem);
+}
+.phone :is(.feud-tally, .taboo-scores) {
+  width: 100%;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.phone .feud-bank {
+  min-width: 0;
+  font-size: 0.79rem;
+}
+.phone .team-score {
+  min-width: 0;
+  flex: 1;
+  gap: 4px;
+  font-size: clamp(0.74rem, 3.3vw, 1rem);
+  padding: 0.5em;
+  border-radius: 0.9em;
+}
+.phone .team-score strong {
+  min-width: auto;
+}
+.phone .team-roster {
+  display: none;
+}
+.phone .feud-cabinet {
+  font-size: 0.67rem;
+  width: 100%;
+  padding: 0.55em 0.75em;
+}
+.phone .feud-slots {
+  grid-auto-flow: row;
+  grid-template-columns: 1fr;
+  grid-template-rows: repeat(6, 1fr);
+}
+.phone .feud-slot {
+  height: clamp(34px, 4dvh, 44px);
+}
+.phone .feud-tile {
+  font-size: 1rem;
+}
+.phone .feud-tile strong {
+  flex: none;
+}
+.phone .feud-call,
+.phone .feud-duel {
+  gap: 0.55em;
+  min-height: 0;
+  font-size: 0.83rem;
+  flex-wrap: wrap;
+}
+.phone .feud-tv .star-player {
+  font-size: 1rem;
+  flex-direction: row;
+}
+.phone .feud-tv .star-player .character {
+  width: 2em;
+}
+.phone .feud-duel b {
+  font-size: 1.46em;
+}
+.phone .feud-ding {
+  display: none;
+}
+.phone .last-miss {
+  font-weight: 900;
+  color: #ffb6a7;
+  overflow-wrap: anywhere;
+}
+.phone .feud-phone {
+  gap: 10px;
+}
+.phone .feud-phone :is(.gold-btn, .white-btn) {
+  min-height: 55px;
+  padding: 0.44em;
+  font-size: 1.28rem;
+}
+.phone .taboo-phone {
+  gap: 12px;
+}
+.phone .taboo-clock {
+  width: min(56vw, 25dvh);
+  font-size: 0.85rem;
+}
+.phone-tally {
+  font-weight: 850;
+  color: var(--gold);
+}
+.phone .trivia-fact {
+  font-size: 1rem;
+  margin-bottom: 0.66em;
+}
+.phone .answer-stats {
+  width: 94%;
+}
+.phone .trivia-picks {
+  display: none;
+}
+.phone .trivia-phone.answer .trivia-option {
+  min-height: 125px;
+}
+.phone .trivia-option b {
+  min-width: 0;
+}
+
+/* Shared picture, ballot and vault details */
+.phone .phone-cards .choice:has(.predictors) {
+  height: auto;
+  min-height: 165px;
+  padding-bottom: 25px;
+}
+.phone .predictors b {
+  font-size: 0.78rem;
+}
+.phone .predictors .character {
+  width: 26px;
+}
+.phone .phone-ballots {
+  text-align: center;
+  display: grid;
+  gap: 10px;
+}
+.phone .phone-ballots .case-notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: none;
+  font-size: 1rem;
+}
+.phone .phone-ballots .case-line .character {
+  width: 32px;
+}
+.phone .phone-ballots .case-line :is(p, b) {
+  font-size: 0.9rem;
+}
+.phone .mystery-phone .word-board:not(.enlarged) .word-tiles {
+  grid-auto-rows: minmax(65px, auto);
+}
+.phone .mystery-phone {
+  justify-content: flex-start;
+  gap: 12px;
+}
+.phone .mystery-phone .privacy-card:not(.peek-small) {
+  min-height: 200px;
+  height: auto;
+}
+.phone .stock-pocket {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+}
+.phone .danger-tracker {
+  max-width: none;
+}
+.phone .danger-tracker h3 {
+  font-size: 0.8rem;
+}
+.phone .danger-tracker > div {
+  gap: 4px;
+}
+.phone .danger-tracker > div > div {
+  font-size: clamp(0.76rem, 3.35vw, 1rem);
+  gap: 0.15em;
+}
+.phone .danger-tracker :is(.trap-art, .jack-box) {
+  width: 2.2em;
+  height: 2.2em;
+}
+.phone .stock-phone {
+  gap: 10px;
+}
+.phone .stock-phone h1 {
+  font-size: 2.4rem;
+}
+.phone .stock-phone .risk-sign {
+  padding: 6px;
+}
+.phone .risk-sign b {
+  font-size: 1rem;
+}
+.phone .phone-pull {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 55px;
+  color: var(--gold);
+}
+.phone .phone-pull > :first-child {
+  font-size: 48px;
+}
+.phone .run-choices {
+  gap: 16px;
+}
+.phone .run-choices button {
+  min-height: 70px;
+  font-size: 1.38rem;
+}
+.phone .vault-board {
+  font-size: 0.86rem;
+  padding: 0.6em;
+}
+.phone .vault-board > div > div {
+  font-size: 1.15em;
+}
+.phone .vault-board small {
+  font-size: 0.67em;
+}
+
+.phone .phone-ballots .case-line,
+.phone .mystery-phone .case-line {
+  background: #fff1d2;
+}
+.phone .mystery-phone .case-line p {
+  font-size: 1rem;
+}
+.phone .mystery-phone .case-line .character {
+  width: 36px;
+}
+.phone .feud-answer {
+  gap: 8px;
+}
+.phone .feud-answer input {
+  padding-block: 0.5em;
+}
+.phone .feud-phone > .team-badge {
+  font-size: 0.85rem;
+}
+.phone .feud-phone > .kicker {
+  font-size: 0.86rem;
+}
+.phone .stock-pocket .in-hand {
+  display: flex;
+  gap: 0.6em;
+  align-items: center;
+}
+.phone .stock-pocket .in-hand h1 {
+  font-size: 1.75rem;
+}
+.phone .stock-pocket .in-hand p {
+  font-size: 1rem;
+}
+.phone .phone-ballots p {
+  white-space: pre-wrap;
+}

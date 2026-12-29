@@ -103,6 +103,29 @@ function History({ game: g }: { game: TabooView }) {
     </section>
   )
 }
+function TeamScores({ game: g }: { game: TabooView }) {
+  const { state } = useRoom()
+  const who = playerById(state, g.giver)
+  return (
+    <div className="taboo-scores">
+      {g.teams ? (
+        (['red', 'green'] as const).map((team) => (
+          <TeamScore
+            key={team}
+            team={team}
+            teams={g.teams!}
+            scores={g.scores}
+            active={team === g.team}
+          />
+        ))
+      ) : g.cooperative ? (
+        <h2 className="gold">{who?.score} / 15 words</h2>
+      ) : (
+        <ScoreStrip />
+      )}
+    </div>
+  )
+}
 function TabooTV({ game: g }: { game: TabooView }) {
   const { state } = useRoom()
   const ready = state.phase === 'tabooReady',
@@ -111,23 +134,7 @@ function TabooTV({ game: g }: { game: TabooView }) {
   const turnScore = g.history.reduce((n, h) => n + resultValues[h.result], 0)
   return (
     <main className={'classic-tv taboo-tv ' + state.phase}>
-      <div className="taboo-scores">
-        {g.teams ? (
-          (['red', 'green'] as const).map((team) => (
-            <TeamScore
-              key={team}
-              team={team}
-              teams={g.teams!}
-              scores={g.scores}
-              active={team === g.team}
-            />
-          ))
-        ) : g.cooperative ? (
-          <h2 className="gold">{who?.score} / 15 words</h2>
-        ) : (
-          <ScoreStrip />
-        )}
-      </div>
+      <TeamScores game={g} />
       {ready ? (
         <div className="taboo-roll rise">
           <Character index={who?.avatar ?? 0} />
@@ -192,6 +199,12 @@ function TabooPhone({ game: g }: { game: TabooView }) {
       team={team}
       className={'taboo-phone ' + (g.role ?? 'looking')}
     >
+      <TeamScores game={g} />
+      {!ready && (
+        <div className="phone-tally">
+          ✓ {g.tally.got} correct · {g.tally.skip} skipped · {g.tally.buzz} buzzed
+        </div>
+      )}
       {recap ? (
         <>
           <p className="kicker">Time’s up!</p>
@@ -258,13 +271,14 @@ function TabooPhone({ game: g }: { game: TabooView }) {
         </>
       ) : (
         <>
+          {!ready && <Countdown />}
           <StarPlayer id={g.giver} />
           <h1>
             {buzzer
               ? 'You’ve got the buzzer!'
               : g.role === 'guesser'
                 ? 'Shout your guesses!'
-                : 'Watch the TV'}
+                : 'Listen for the guesses'}
           </h1>
           {buzzer ? (
             <p>Buzz if {person?.name} says the target or any forbidden word.</p>

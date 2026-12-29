@@ -43,11 +43,11 @@ assert.equal(
 )
 console.log('PASS TV ownership and same-origin checks')
 const sockets = []
-const join = (playerId) => {
+const join = (playerId, room = base) => {
   const endpoint =
-    base.replace(/^http/, 'ws') + '/ws?role=' + (playerId ? 'player&playerId=' + playerId : 'tv')
+    room.replace(/^http/, 'ws') + '/ws?role=' + (playerId ? 'player&playerId=' + playerId : 'tv')
   const socket = new WebSocket(endpoint, {
-    headers: { Origin: origin, ...(playerId ? {} : { Cookie: cookie }) },
+    headers: { Origin: origin, ...(playerId || room !== base ? {} : { Cookie: cookie }) },
   })
   sockets.push(socket)
   let state
@@ -143,6 +143,49 @@ try {
   returned.send({ type: 'lobby' })
   await back
   console.log('PASS disconnect, silent seat restoration, score and return to shelf')
+
+  const mobile = await fetch(origin + '/api/rooms?mode=phone', {
+    method: 'POST',
+    headers: { Origin: origin },
+  })
+  assert.equal(mobile.status, 200)
+  assert.equal(mobile.headers.get('set-cookie'), null)
+  const mobileRoom = origin + '/api/rooms/' + (await mobile.json()).code
+  const info = await (await fetch(mobileRoom + '/status')).json()
+  assert(info.canDisplay && !info.ownsTV)
+  const host = join(randomUUID(), mobileRoom)
+  const ready = host.until('lobby')
+  host.socket.on('open', () => host.send({ type: 'join', name: 'Max', avatar: 1, isSpectator: false }))
+  await ready
+  assert.equal(host.state().me, host.state().host)
+  assert.equal(host.state().hadTv, false)
+  const picked = host.wait((d) => d.state?.selected === 'trivia', 'host pick')
+  host.send({ type: 'select', game: 'trivia' })
+  await picked
+  const guide = host.until('intro')
+  host.send({ type: 'start' })
+  await guide
+  const voting = host.until('category')
+  host.send({ type: 'next' })
+  await voting
+  assert.equal(host.state().phaseEndsAt, null)
+  assert.equal(host.state().pausedAt, undefined)
+  const attached = host.wait((d) => d.state?.tvConnected, 'TV attachment')
+  const display = join(undefined, mobileRoom)
+  await Promise.all([display.until('category'), attached])
+  assert.equal(display.state().displayOnly, true)
+  assert.equal(host.state().hadTv, true)
+  const paused = host.wait((d) => d.state?.pausedAt, 'TV loss')
+  await closed(display.socket)
+  await paused
+  const resumed = host.wait((d) => d.state && !d.state.hadTv && !d.state.pausedAt, 'phone resume')
+  host.send({ type: 'phoneOnly' })
+  await resumed
+  assert.equal(host.state().tvConnected, false)
+  assert.equal(host.state().phase, 'category')
+  console.log(
+    'PASS phone host, read-only TV attachment without cookie, disconnect and phone-only resume',
+  )
 } finally {
   await Promise.all(sockets.filter((s) => s.readyState === WebSocket.OPEN).map(closed))
 }

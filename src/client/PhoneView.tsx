@@ -1,17 +1,38 @@
-import { useEffect, useState } from 'react'
-import { Crown, Gamepad2, ChevronDown, Pencil, Check } from 'lucide-react'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import {
+  Crown,
+  Gamepad2,
+  ChevronDown,
+  Pencil,
+  Check,
+  Tv,
+  Volume2,
+  VolumeX,
+  SkipForward,
+} from 'lucide-react'
 import { games } from '../shared/catalog'
-import { banned } from '../shared/games/choir'
-import { ribbon } from '../shared/quips'
+import { Awards } from './TVView'
+import { synth } from './audio/synth'
+import { useStageSounds } from './audio/useStageSounds'
 import { Character, GameArt } from './art/Characters'
-import { useRoom } from './room'
-import { CheerBar, Confetti, Dialog, HostControls, PlayerTag, Prop, Timer, Wait } from './ui'
+import { useBurst, useRoom } from './room'
+import {
+  advanceLabel,
+  CheerBar,
+  Crew,
+  Dialog,
+  HostControls,
+  Invite,
+  LiveCheers,
+  Shelf,
+  Timer,
+} from './ui'
 import { PlayerFields } from './HomeView'
 import { Intro } from './Intro'
 import { GameScreen } from './games'
 
 function HostRemote() {
-  const { state } = useRoom()
+  const { state, canOpenTV } = useRoom()
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (state.phase === 'intro') setOpen(false)
@@ -25,6 +46,16 @@ function HostRemote() {
       </button>
       {open && (
         <Dialog title="Host Remote" onClose={() => setOpen(false)}>
+          {canOpenTV ? (
+            <>
+              <p>Open this link on a shared screen. You’ll keep control on your phone.</p>
+              <a href={'/tv/' + state.code} target="_blank" rel="noopener" className="soft-btn open-tv">
+                <Tv /> Open TV View
+              </a>
+            </>
+          ) : (
+            <p>To reconnect the TV, use the browser that created this room.</p>
+          )}
           <HostControls
             remote
             onAction={() => {
@@ -64,6 +95,20 @@ function GreenRoom() {
   const [editing, edit] = useState(false)
   return (
     <main className="green-room rise">
+      <div className="ticket phone-invite">
+        <Invite />
+      </div>
+      <Crew players={state.players} />
+      {state.host === me!.id ? (
+        <Shelf remote />
+      ) : (
+        <article className={`selected-game row-${state.selected}`}>
+          <GameArt game={state.selected} />
+          <span>HOST’S PICK</span>
+          <h2>{game.title}</h2>
+          <p>{game.hook}</p>
+        </article>
+      )}
       <button className="my-seat" aria-label="Edit my player" onClick={() => edit(true)}>
         <Character index={me!.avatar} />
         <div>
@@ -74,17 +119,6 @@ function GreenRoom() {
         <Pencil size={20} />
       </button>
       {editing && <EditPlayer close={() => edit(false)} />}
-      <article className={`selected-game row-${state.selected}`}>
-        <GameArt game={state.selected} />
-        <span>ON THE SHELF</span>
-        <h2>{game.title}</h2>
-        <p>{game.hook}</p>
-      </article>
-      <p>
-        {state.host === me!.id
-          ? 'Use Host Remote to pick a game and start.'
-          : 'Watch the TV for the start!'}
-      </p>
       <button
         className="soft-btn switch-mode"
         onClick={() => send({ type: 'spectate', watch: !me!.isSpectator })}
@@ -100,54 +134,52 @@ function GreenRoom() {
     </main>
   )
 }
-function PhoneEnd() {
-  const { state, me } = useRoom()
-  const award = state.awards.find((a) => a.id === me?.id)
-  const ban = state.game?.id === 'choir' && banned(state.game)
-  const badge = award
-    ? ribbon(award.title)[0]
-    : me?.isSpectator
-      ? 'Cheer Captain'
-      : {
-          sketch: 'Banned From Pictionary',
-          stocking: 'Broke But Happy',
-          choir: 'Technically Present',
-          sleigh: 'Wrong, But Confident',
-          grinch: 'Suspicious For No Reason',
-          kart: 'Took the Scenic Route',
-          feud: 'In Good Company',
-          wheel: 'On a Roll',
-          taboo: 'Watch Your Words',
-          trivia: 'Full of Surprises',
-        }[state.selected]
+function PhoneSound() {
+  const { state } = useRoom()
+  const [muted, setMuted] = useState(synth.muted)
+  const silent = state.tvConnected || state.pausedAt !== undefined
+  useLayoutEffect(() => {
+    synth.routeToTV(silent)
+    return () => synth.routeToTV(false)
+  }, [silent])
+  useStageSounds()
+  useBurst((event) => {
+    if (event.type !== 'ring' || state.game?.id !== 'choir') return
+    if (event.ring.grade === 'CLANK!') synth.clank(state.game.instrument)
+    else synth.ring(event.ring.pitch, state.game.instrument)
+  })
+  useEffect(() => {
+    const unlock = () => void synth.unlock()
+    const click = (e: MouseEvent) => {
+      if ((e.target as Element)?.closest('button')) synth.effect('pop')
+    }
+    window.addEventListener('pointerdown', unlock)
+    window.addEventListener('keydown', unlock)
+    window.addEventListener('click', click)
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+      window.removeEventListener('click', click)
+    }
+  }, [])
+  if (silent) return null
   return (
-    <main className="phone-finale rise">
-      {!ban && <Confetti />}
-      <Prop symbol={ban ? '💫' : '🏆'} />
-      <p className="kicker">{badge}</p>
-      <h1>
-        {me?.isSpectator
-          ? 'Great cheering!'
-          : state.selected === 'wheel'
-            ? '$' + me!.score.toLocaleString('en-US')
-            : `${me?.score} ${me?.score === 1 ? 'point' : 'points'}!`}
-      </h1>
-      <h3>{games[state.selected].title}</h3>
-      {award && <p>{ribbon(award.title)[1]}</p>}
-      <p className="gold">★ {me?.stars} party stars tonight</p>
-      {state.game?.id === 'grinch' && <h3 className="gold">Secret word · {state.game.secret}</h3>}
-      <div className="mini-winners">
-        {state.podium.map((id) => (
-          <PlayerTag key={id} id={id} points />
-        ))}
-      </div>
-      <p>Stay here for the next game.</p>
-    </main>
+    <button
+      className="phone-sound"
+      aria-label={muted ? 'Unmute' : 'Mute'}
+      onClick={() => {
+        synth.mute(!muted)
+        setMuted(!muted)
+      }}
+    >
+      {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+    </button>
   )
 }
 export function PhoneView() {
-  const { state, me } = useRoom()
+  const { state, me, send } = useRoom()
   if (!me) return null
+  const host = state.host === me.id
   const paused = state.pausedAt !== undefined
   const shelf = state.phase === 'lobby'
   const kart = state.game?.id === 'kart'
@@ -170,6 +202,11 @@ export function PhoneView() {
       {paused && (
         <Dialog title="TV reconnecting…">
           <p role="status">Game paused. We’ll pick up right here when the TV is back.</p>
+          {host && (
+            <button className="gold-btn" onClick={() => send({ type: 'phoneOnly' })}>
+              Continue on Phones
+            </button>
+          )}
         </Dialog>
       )}
       <div
@@ -187,25 +224,42 @@ export function PhoneView() {
               {me.score}
             </span>
           )}
-          {state.host === me.id && !paused && <HostRemote />}
-          {!shelf ? <Timer compact /> : <span className="online-dot" aria-label="Connected" />}
+          <PhoneSound />
+          {host && !paused && <HostRemote />}
+          {state.phaseEndsAt !== null ? (
+            <Timer compact />
+          ) : (
+            shelf && <span className="online-dot" aria-label="Connected" />
+          )}
         </header>
+        {!shelf && state.phase !== 'intro' && state.phase !== 'awards' && !kart && (
+          <div className="phone-pace">
+            <span>
+              {games[state.selected].title} · {state.round}/{state.rounds}
+            </span>
+            {state.phaseEndsAt === null && <Timer compact />}
+            {host && (
+              <button className="soft-btn" onClick={() => send({ type: 'next' })}>
+                <SkipForward size={16} />
+                {advanceLabel(state)}
+              </button>
+            )}
+          </div>
+        )}
         {shelf ? (
           <GreenRoom />
         ) : state.phase === 'awards' && !kart ? (
-          <PhoneEnd />
+          <Awards />
         ) : state.phase === 'intro' ? (
           <Intro />
-        ) : me.isSpectator && state.phase !== 'verdict' && state.phase !== 'steal' && !kart ? (
-          <Wait title="Cheer squad" symbol="🎉">
-            Send a little love to the big screen!
-          </Wait>
         ) : race && paused ? null : (
           <GameScreen />
         )}
+        {state.phase === 'awards' && host && <HostControls />}
+        {!race && <LiveCheers />}
         {passive && !race && (
           <footer className="phone-reactions">
-            {shelf && <p>Send a cheer to the TV</p>}
+            {shelf && <p>Send a cheer</p>}
             <CheerBar large={me.isSpectator && !shelf} />
           </footer>
         )}

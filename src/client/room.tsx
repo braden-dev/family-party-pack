@@ -52,7 +52,7 @@ export async function status(code: string) {
   })
   if (res.status === 404) return { exists: false, ownsTV: false }
   if (!res.ok) throw Error('Couldn’t check this room.')
-  return (await res.json()) as { exists: boolean; ownsTV: boolean }
+  return (await res.json()) as { exists: boolean; ownsTV: boolean; canDisplay?: boolean }
 }
 function useWakeLock() {
   useEffect(() => {
@@ -87,6 +87,7 @@ type RoomContext = {
   state: Snapshot
   me?: Player
   connected: boolean
+  canOpenTV: boolean
   send: Send
   images: Map<string, string>
   tv: boolean
@@ -125,6 +126,7 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
   useWakeLock()
   const [state, setState] = useState<Snapshot>()
   const [connected, setConnected] = useState(false)
+  const [canOpenTV, setCanOpenTV] = useState(false)
   const [error, setError] = useState('')
   const [fatal, setFatal] = useState('')
   const images = useRef(new Map<string, string>()).current
@@ -144,7 +146,7 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
   )
   const send = useCallback(
     (command: Command) => {
-      if (pausedAt !== undefined) return
+      if (pausedAt !== undefined && command.type !== 'phoneOnly') return
       const ws = socket.current
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ ...command, turn: state?.turn }))
       else setError('Reconnecting… try that again in a moment.')
@@ -191,10 +193,11 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
           const room = await status(code)
           if (stopped || current) return
           if (!room.exists) {
-            setFatal('This party has ended. Check the code on the TV.')
+            setFatal('This party has ended. Check the room code.')
             return
           }
-          if (!seat && !room.ownsTV) {
+          setCanOpenTV(!!room.canDisplay || room.ownsTV)
+          if (!seat && !room.ownsTV && !room.canDisplay) {
             setFatal('This TV belongs to another device. Join by phone or start a new party.')
             return
           }
@@ -333,13 +336,14 @@ export function Party({ code, seat, children }: { code: string; seat?: Ticket; c
         state,
         me: state.players.find((p) => p.id === state.me),
         connected,
+        canOpenTV,
         send,
         images,
         tv: !seat,
         now,
         listen,
       },
-    [state, connected, send, images, seat, now, listen],
+    [state, connected, canOpenTV, send, images, seat, now, listen],
   )
   if (fatal || !value)
     return (
@@ -384,18 +388,4 @@ export function usePhaseDelay(delay: number) {
     return () => clearTimeout(timer)
   }, [phaseStartedAt, turn, delay, now, pausedAt])
   return elapsed === turn
-}
-
-export function useBeforeDeadline(save: () => void, enabled = true) {
-  const {
-    now,
-    state: { phaseEndsAt, turn, pausedAt },
-  } = useRoom()
-  const latest = useRef(save)
-  latest.current = save
-  useEffect(() => {
-    if (!enabled || !phaseEndsAt || pausedAt !== undefined) return
-    const timeout = window.setTimeout(() => latest.current(), Math.max(0, phaseEndsAt - now() - 1050))
-    return () => clearTimeout(timeout)
-  }, [phaseEndsAt, turn, pausedAt, enabled, now])
 }

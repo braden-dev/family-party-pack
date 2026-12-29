@@ -1,6 +1,6 @@
 import type { WheelView } from '../../shared/games/classics'
-import { isVowel, letters, vowelCost, wedges } from '../../shared/games/wheel'
-import type { Command, Phase, Player } from '../../shared/protocol'
+import { isVowel, letters, restAngle, vowelCost, wedges } from '../../shared/games/wheel'
+import type { Command, Player } from '../../shared/protocol'
 import { puzzles, tossUps } from '../decks/wheel.deck'
 import { countLetter, layoutPuzzle, lettersLeft, maskPuzzle, solved } from '../decks/wheel.logic'
 import {
@@ -32,8 +32,6 @@ export type WheelState = {
   lockedOut: string[]
   called: string[]
   spin?: WheelView['spin']
-  speedAt: number
-  speedUp: boolean
   idle: number
   winner?: string
   payout?: number
@@ -74,8 +72,6 @@ export function begin(r: Room, now: number) {
     exposed: 0,
     lockedOut: [],
     called: [],
-    speedAt: 0,
-    speedUp: false,
     idle: 0,
   }
   r.game = g
@@ -90,28 +86,27 @@ function tossup(r: Room, g: WheelState, now: number) {
   g.called = []
   g.exposed = 0
   g.last = g.winner = g.payout = g.spin = undefined
-  g.speedUp = false
   for (const seat of g.seats) seat.cash = 0
   resumeToss(r, g, now)
 }
 function resumeToss(r: Room, g: WheelState, now: number) {
   g.active = undefined
   if (!available(r, g).length) return resolved(r, g, now)
-  g.revealAt = now + 900
-  phase(r, 'tossup', now, (g.order.length - g.exposed) * 0.9)
+  g.revealAt = now + 1100
+  phase(r, 'tossup', now)
 }
 // Ticking the mask never changes the input turn. A buzz in flight is still valid
 // when the next letter arrives. Pausing freezes the reveal schedule.
 export function reveal(r: Room, g: WheelState, now: number) {
   if (r.phase !== 'tossup' || !g.revealAt || now < g.revealAt) return
-  const count = 1 + Math.floor((now - g.revealAt) / 900)
+  const count = 1 + Math.floor((now - g.revealAt) / 1100)
   g.exposed += count
-  g.revealAt += count * 900
+  g.revealAt += count * 1100
   if (g.exposed >= g.order.length) resolved(r, g, now)
 }
 export function resume(g: WheelState, delay: number) {
   if (g.revealAt) g.revealAt += delay
-  if (g.speedAt) g.speedAt += delay
+  if (g.spin) g.spin.at += delay
 }
 function resolved(r: Room, g: WheelState, now: number, by?: string) {
   g.active = undefined
@@ -128,7 +123,7 @@ function resolved(r: Room, g: WheelState, now: number, by?: string) {
     g.lockedOut = []
     g.turn = shuffle(available(r, g))[0] ?? 0
   }
-  phase(r, 'solved', now, g.toss ? 4 : 7)
+  phase(r, 'solved', now, 6)
 }
 function startPuzzle(r: Room, g: WheelState, now: number) {
   g.toss = false
@@ -138,7 +133,6 @@ function startPuzzle(r: Room, g: WheelState, now: number) {
   g.winner = undefined
   g.lockedOut = []
   g.puzzle = drawIndex(r, 'wheel', puzzles.length)
-  g.speedAt = now + 240000
   g.idle = 0
   choose(r, g, now, starter)
 }
@@ -152,20 +146,14 @@ function choose(r: Room, g: WheelState, now: number, starter?: string) {
   g.spinners[g.turn] = index + 1
   options(r, g, now)
 }
-// A long solve or a late spin must not push the four-minute bell back.
-function timed(r: Room, g: WheelState, name: Phase, now: number, seconds: number) {
-  phase(r, name, now, g.speedUp ? seconds : Math.min(seconds, (g.speedAt - now) / 1000))
-}
 function options(r: Room, g: WheelState, now: number) {
   const left = possible(g)
   if (!left.consonants && !left.vowels) return resolved(r, g, now, g.active)
-  if (now >= g.speedAt) g.speedUp = true
-  if (g.speedUp) phase(r, 'letter', now, 10)
-  else timed(r, g, 'spin', now, 20)
+  phase(r, 'spin', now)
 }
-function pass(r: Room, g: WheelState, now: number, timeout = false) {
-  // End an abandoned speed round after each seat has had a last chance.
-  if (timeout && g.speedUp && ++g.idle >= g.seats.length) return resolved(r, g, now)
+function pass(r: Room, g: WheelState, now: number, skipped = false) {
+  // A full circuit of host skips reveals an abandoned puzzle.
+  if (skipped && ++g.idle >= available(r, g).length) return resolved(r, g, now)
   g.turn = (g.turn + 1) % g.seats.length
   choose(r, g, now)
 }
@@ -182,51 +170,43 @@ function wheelStops(r: Room, g: WheelState, now: number) {
     g.last = { result: 'lose' }
     return pass(r, g, now)
   }
-  timed(r, g, 'letter', now, 12)
+  phase(r, 'letter', now)
 }
 function letter(r: Room, g: WheelState, now: number, l: string) {
   const vowel = isVowel(l)
   const seat = current(g)
   const wedge = g.spin && wedges[g.spin.wedge]
-  if (!g.speedUp && vowel) {
+  if (vowel) {
     seat.cash -= vowelCost
     stats(g, g.active!).vowels++
   }
   g.called.push(l)
   const hits = countLetter(puzzle(g).text, l)
   if (!hits) {
-    const free = !vowel && !g.speedUp && wedge?.kind === 'free'
+    const free = !vowel && wedge?.kind === 'free'
     g.last = { letter: l, hits, result: free ? 'free' : 'miss' }
     if (free) return options(r, g, now)
     return pass(r, g, now)
   }
   g.last = { letter: l, hits, result: 'hit' }
-  if (!vowel) seat.cash += hits * (g.speedUp ? 500 : wedge!.value) * value(r)
-  if (!g.speedUp && !vowel && wedge?.kind === 'mystery') {
+  if (!vowel) seat.cash += hits * wedge!.value * value(r)
+  if (!vowel && wedge?.kind === 'mystery') {
     const left = possible(g)
-    if (left.consonants || left.vowels) return timed(r, g, 'mystery', now, 8)
-  }
-  if (g.speedUp) {
-    const left = possible(g)
-    if (!left.consonants && !left.vowels) return resolved(r, g, now, g.active)
-    return phase(r, 'solve', now, 8)
+    if (left.consonants || left.vowels) return phase(r, 'mystery', now)
   }
   options(r, g, now)
 }
-function miss(r: Room, g: WheelState, now: number, timeout = false) {
+function miss(r: Room, g: WheelState, now: number) {
+  g.idle = 0
   g.last = { result: 'wrong' }
   if (g.toss) {
     g.lockedOut.push(current(g).id)
     return resumeToss(r, g, now)
   }
-  pass(r, g, now, timeout)
+  pass(r, g, now)
 }
 
 export function next(r: Room, g: WheelState, now: number) {
-  if (!g.toss && !g.speedUp && r.phase !== 'solved' && now >= g.speedAt) {
-    g.last = undefined
-    return options(r, g, now)
-  }
   switch (r.phase) {
     case 'tossup':
       return g.active ? miss(r, g, now) : resolved(r, g, now)
@@ -272,7 +252,7 @@ function choices(g: WheelState) {
 }
 
 export function play(r: Room, g: WheelState, p: Player, c: Command, now: number): Change {
-  if (now >= r.phaseEndsAt!) return { ignore: true }
+  if (r.phaseEndsAt !== null && now >= r.phaseEndsAt) return { ignore: true }
   if (
     r.phase === 'tossup' &&
     c.type === 'buzz' &&
@@ -284,23 +264,26 @@ export function play(r: Room, g: WheelState, p: Player, c: Command, now: number)
     g.active = p.id
     g.turn = seatFor(g, p.id)
     g.revealAt = undefined
-    phase(r, 'tossup', now, 20)
+    phase(r, 'tossup', now)
     return {}
   }
   if (g.active !== p.id) return { ignore: true }
   if (r.phase === 'spin' && c.type === 'spin' && choices(g).spin) {
+    g.idle = 0
     g.spin = {
+      at: now,
+      from: g.spin ? restAngle(g.spin.wedge, g.spin.spins, g.spin.drift) % 360 : 0,
       wedge: Math.floor(Math.random() * wedges.length),
       spins: 4 + Math.floor(Math.random() * 3),
       drift: 0.8 * Math.random() - 0.4,
     }
     g.last = undefined
-    timed(r, g, 'spinning', now, 4)
+    phase(r, 'spinning', now, 4)
   } else if (
     c.type === 'letter' &&
     !g.called.includes(c.letter) &&
     ((r.phase === 'spin' && choices(g).vowel && isVowel(c.letter)) ||
-      (r.phase === 'letter' && (g.speedUp || !isVowel(c.letter))))
+      (r.phase === 'letter' && !isVowel(c.letter)))
   ) {
     g.idle = 0
     letter(r, g, now, c.letter)
@@ -313,7 +296,7 @@ export function play(r: Room, g: WheelState, p: Player, c: Command, now: number)
       }
       options(r, g, now)
     }
-  } else if (c.type === 'solving' && r.phase === 'spin') timed(r, g, 'solve', now, 30)
+  } else if (c.type === 'solving' && r.phase === 'spin') phase(r, 'solve', now)
   else if (c.type === 'solve' && (r.phase === 'solve' || r.phase === 'tossup')) {
     if (solved(puzzle(g).text, c.text)) resolved(r, g, now, p.id)
     else miss(r, g, now)
@@ -322,7 +305,7 @@ export function play(r: Room, g: WheelState, p: Player, c: Command, now: number)
 }
 export function view(r: Room, g: WheelState, id?: string): WheelView {
   const { category, text } = puzzle(g)
-  const { called, seats, turn, active, spin, lockedOut, toss, speedUp, winner, payout, last } = g
+  const { called, seats, turn, active, spin, lockedOut, toss, winner, payout, last } = g
   const exposed = new Set(g.order.slice(0, g.exposed))
   const masked =
     r.phase === 'solved' || r.phase === 'awards'
@@ -341,7 +324,6 @@ export function view(r: Room, g: WheelState, id?: string): WheelView {
     spin,
     lockedOut,
     toss,
-    speedUp,
     winner,
     payout,
     last,

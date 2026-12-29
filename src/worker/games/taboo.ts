@@ -80,7 +80,7 @@ function prepare(r: Room, g: TabooState, now: number) {
     if (ids.length === 3) g.buzzer = ids[(i + 2) % ids.length]
     g.team = 'red'
   }
-  phase(r, 'tabooReady', now, 20)
+  phase(r, 'tabooReady', now)
 }
 function draw(r: Room, g: TabooState) {
   // When the entire deck has been seen, start a fresh cycle rather than
@@ -127,7 +127,7 @@ export function rosterChanged(r: Room, g: TabooState, now: number) {
   else if (r.phase === 'tabooTurn') next(r, g, now)
 }
 export function play(r: Room, g: TabooState, p: Player, c: Command, now: number): Change {
-  if (now >= r.phaseEndsAt!) return { ignore: true }
+  if (r.phaseEndsAt !== null && now >= r.phaseEndsAt) return { ignore: true }
   const role = roleFor(g, p.id)
   if (r.phase === 'tabooReady' && role === 'giver' && c.type === 'tabooGo') {
     start(r, g, now)
@@ -182,6 +182,11 @@ export function view(r: Room, g: TabooState, id?: string): TabooView {
     shownAt: live ? shownAt : undefined,
     card: live && (role === 'giver' || role === 'buzzer') ? tabooCards[g.cards.at(-1)!] : undefined,
     history: live ? history.slice(-6) : history,
+    tally: {
+      got: history.filter((h) => h.result === 'got').length,
+      skip: history.filter((h) => h.result === 'skip').length,
+      buzz: history.filter((h) => h.result === 'buzz').length,
+    },
     last: history.at(-1),
     recap: r.phase === 'tabooRecap' ? history : undefined,
   }

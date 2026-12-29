@@ -32,10 +32,9 @@ export type WheelView = {
   seats: { id: string; name: string; members: string[]; cash: number; total: number }[]
   turn: number // index into seats
   active?: string
-  spin?: { wedge: number; spins: number; drift: number }
+  spin?: { at: number; from: number; wedge: number; spins: number; drift: number }
   options?: { spin: boolean; vowel: boolean; solve: boolean } // active phone only
   toss: boolean
-  speedUp: boolean
   winner?: string
   payout?: number
   last?: {
@@ -57,6 +56,7 @@ export type TabooView = {
   buzzer?: string
   cooperative?: boolean
   shownAt?: number
+  tally: Record<'got' | 'skip' | 'buzz', number>
   history: { word: string; result: 'got' | 'skip' | 'buzz'; by: string; seq: number }[]
   role?: 'giver' | 'guesser' | 'buzzer'
   last?: { word: string; result: 'got' | 'skip' | 'buzz'; by: string }

@@ -8,8 +8,9 @@ export const tv: Viewer = { role: 'tv' }
 export const phone = (id: string): Viewer => ({ role: 'player', playerId: 'private-token-' + id })
 export const viewer = (id?: string) => (id ? phone(id) : tv)
 
-export function party(count: number) {
-  const r = createRoom('YUMS', 'private-tv-key', 1000)
+export function party(count: number, withTV = true) {
+  const r = createRoom('YUMS', withTV ? 'private-tv-key' : '', 1000)
+  if (withTV) connection(r, tv, true, 1000)
   let now = 1000
   const send = (c: Command, id?: string, at = now) => act(r, viewer(id), c, at)
   const ok = (c: Command, id?: string, at = now) => {
@@ -34,7 +35,7 @@ export function party(count: number) {
     return r.game as Extract<Game, { id: T }>
   }
   const tick = () => {
-    if (!r.phaseEndsAt) throw Error('No deadline in ' + r.phase)
+    if (!Number.isFinite(deadline(r))) throw Error('No deadline in ' + r.phase)
     const turn = r.turn
     // Alarms for Wi-Fi grace and discussion can precede the phase timer.
     while (r.turn === turn) {
@@ -53,6 +54,12 @@ export function party(count: number) {
     ok({ type: 'next' })
   }
   const next = () => ok({ type: 'next' })
+  // Simulate host progression for untimed input screens, alarms for animations.
+  const step = () => {
+    if (r.phaseEndsAt === null && !(r.phase === 'debate' && r.game?.id === 'grinch' && r.game.lockAt))
+      next()
+    else tick()
+  }
   const grace = () => {
     const until = Math.min(...Object.values(r.grace))
     expect(until - now).toBeGreaterThan(0)
@@ -63,5 +70,5 @@ export function party(count: number) {
   }
   const connect = (id: string, online: boolean) => connection(r, phone(id), online, now)
   const score = (id: string) => r.players.find((p) => p.id === id)!.score
-  return { r, ids, grace, send, ok, join, snapshot, get, state, tick, start, next, connect, score }
+  return { r, ids, grace, send, ok, join, snapshot, get, state, tick, step, start, next, connect, score }
 }

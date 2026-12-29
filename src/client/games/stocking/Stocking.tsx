@@ -172,8 +172,8 @@ function Exit({ game: g }: { game: StockingView }) {
     </div>
   ) : null
 }
-function StockingTV({ game: g }: { game: StockingView }) {
-  const { state, now } = useRoom()
+function StockingStage({ game: g }: { game: StockingView }) {
+  const { state, now, tv } = useRoom()
   const { card, bust } = g
   const wrap = state.phase === 'wrap'
   const pulling = state.phase === 'pull'
@@ -200,6 +200,24 @@ function StockingTV({ game: g }: { game: StockingView }) {
     )
     return () => window.clearTimeout(timer)
   }, [pulling, wrap, exiting, trap, bust, now, state.phaseStartedAt])
+  if (!tv)
+    return (
+      <main className="stock-pocket">
+        <Danger game={g} pending={!popped} />
+        {popped && (
+          <div className="phone-pull rise" key={g.pull}>
+            <CardArt card={card} />
+            <h2>{cardName(card)}</h2>
+            <b>
+              {trap ? (bust ? '2nd!' : '1st') : card === 'ribbon' ? 'Double!' : '+' + g.share + ' each'}
+            </b>
+          </div>
+        )}
+        <StockingPhone game={g} />
+        <Exit game={g} />
+        <Board game={g} pending={!popped || (!!bust && !showBust)} />
+      </main>
+    )
   const outcome = wrap || (!!bust && showBust)
   return (
     <main className={`stock-stage ${bust && outcome ? 'busted' : ''}`}>
@@ -285,14 +303,14 @@ function StockingPhone({ game: g }: { game: StockingView }) {
   const runner = g.runners[me!.id]
   if (g.idle)
     return (
-      <main className="stock-phone">
+      <section className="stock-phone">
         <h2>Your stash is safe!</h2>
         <p>Missed two picks? Tap back in for the next round.</p>
         <button className="gold-btn" onClick={() => send({ type: 'stockingReady' })}>
           I’m back!
         </button>
         <CheerBar />
-      </main>
+      </section>
     )
   if (!runner)
     return (
@@ -303,24 +321,15 @@ function StockingPhone({ game: g }: { game: StockingView }) {
   // Keep the phones from announcing a bust before the TV stocking opens.
   if (state.phase === 'pull' && !popped && runner.banked === undefined)
     return (
-      <main className="stock-phone shaking">
+      <section className="stock-phone shaking">
         <GameArt game="stocking" />
         <h2>Pull {g.pull}…</h2>
-      </main>
+      </section>
     )
-  if (g.bust && !showBust && runner.lost !== undefined)
-    return (
-      <main className="stock-phone">
-        <div className="phone-pull rise">
-          <CardArt card={g.bust} />
-          <h2>{cardName(g.bust)}</h2>
-          <b>⚠ 2nd {trapNames[g.bust]}!</b>
-        </div>
-      </main>
-    )
+  if (g.bust && !showBust && runner.lost !== undefined) return <h2>Is that a match?</h2>
   const out = !stillIn(runner)
   return (
-    <main className="stock-phone">
+    <section className="stock-phone">
       <div className="vault-label">
         <LockKeyhole size={18} />
         Vault {me!.score} pts · Round {state.round}/{state.rounds}
@@ -340,9 +349,7 @@ function StockingPhone({ game: g }: { game: StockingView }) {
           </h2>
           {runner.bonus && <p>Sneaky Exit! +{runner.bonus}</p>}
           <p>
-            {g.bust && showBust
-              ? 'Watch the TV for the results.'
-              : 'Safe! Now encourage terrible decisions.'}
+            {g.bust && showBust ? 'Check the vault below.' : 'Safe! Now encourage terrible decisions.'}
           </p>
           <CheerBar />
         </>
@@ -384,21 +391,16 @@ function StockingPhone({ game: g }: { game: StockingView }) {
                 </button>
               ))}
             </div>
-          ) : (
-            <div className="phone-pull rise">
-              <CardArt card={g.card} />
-              <h2>{cardName(g.card)}</h2>
-            </div>
-          )}
+          ) : null}
           <div className="phone-floor">
             <Prop symbol="🪙" /> {g.floor} on the floor
             {g.activeCount >= 2 && <> · Bank alone for +{loneBonus(runner.roundStash, g.activeCount)}</>}
           </div>
         </>
       )}
-    </main>
+    </section>
   )
 }
 export function Stocking({ game }: { game: StockingView }) {
-  return useRoom().tv ? <StockingTV game={game} /> : <StockingPhone game={game} />
+  return <StockingStage game={game} />
 }

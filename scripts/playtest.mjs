@@ -81,7 +81,7 @@ const tv = await newClient(1440, 810)
 try {
   await tv.goto(origin)
   await capture(tv, '01-home')
-  await click(tv, 'Host on TV')
+  await click(tv, 'Host on a TV Screen')
   await tv.waitForURL('**/tv/*')
   await tv.locator('.room-code').waitFor()
   const code = await tv.locator('.room-code').textContent()
@@ -248,10 +248,10 @@ try {
           await p
             .locator('#clue')
             .fill(['A sparkling mystery', 'Dazzling', 'Frosty morning', 'Fancy'][i])
-          if (!deadlines || round !== 1 || i !== 0) await click(p, 'Submit clue')
+          await click(p, 'Submit clue')
         }),
       )
-      await tv.locator('.phase-debate').waitFor({ timeout: deadlines ? 49000 : 7500 })
+      await tv.locator('.phase-debate').waitFor({ timeout: 7500 })
       if (round === 1) {
         await tv.locator('.case-notes').getByText('A sparkling mystery').waitFor()
         const suspect = guest.locator('.suspects button').first()
@@ -269,8 +269,8 @@ try {
         phones.map((p, i) => click(p, 'Accuse ' + family[i === bad ? (i + 1) % 4 : bad])),
       )
       await tv.locator('.detective-note .count').getByText('4 / 4').waitFor()
-      await tv.getByRole('button', { name: '+30s' }).waitFor()
-      if (!deadlines || round !== 1) await click(tv, 'Skip')
+      await tv.getByRole('button', { name: 'Lock Votes' }).waitFor()
+      if (!deadlines || round !== 1) await click(tv, 'Lock Votes')
       await tv.locator('.phase-unmask').waitFor({ timeout: 38000 })
       await tv.getByText('Drumroll, please…').waitFor()
       await tv.getByText('Caught a Grinch!').waitFor()
@@ -284,8 +284,8 @@ try {
       await click(thief, word)
       for (const p of [tv, ...phones])
         await p.locator('.case-notes').getByText('A sparkling mystery').waitFor()
-      await thief.getByRole('dialog').locator('.timer').waitFor()
-      if (!deadlines || round !== 1) await click(thief, 'Steal this card')
+      assert.equal(await thief.getByRole('dialog').locator('.timer').count(), 0)
+      await click(thief, 'Steal this card')
       await tv.locator('.steal-guess').waitFor({ timeout: 18000 })
       assert.equal(await tv.locator('.steal-guess h1').textContent(), word)
       await tv.locator('.secret-reveal').waitFor()

@@ -57,7 +57,7 @@ describe('The Terrible Bell Choir', () => {
       const p = party(count)
       p.start('choir')
       expect(p.get('choir').shakers).toEqual([])
-      p.tick()
+      p.step()
       const g = p.get('choir')
       const notes = highway(g)
       expect(performanceAt(g, notes, 0).percent).toBe(100)
@@ -69,7 +69,7 @@ describe('The Terrible Bell Choir', () => {
       })
       p.connect('p1', false)
       expect(p.get('choir').lanes).toEqual(g.lanes)
-      p.tick()
+      p.step()
       const result = p.get('choir')
       expect(result.hits).toEqual([])
       expect(result.performed).toBe(0)
@@ -110,7 +110,7 @@ describe('The Terrible Bell Choir', () => {
     // Waiting out the jam moves the next note from Perfect to Good.
     expect(p.score('p1')).toBe(35)
     expect(p.get('choir').hits).toEqual([0, 1, 3])
-    p.tick()
+    p.step()
     expect(p.get('choir').possible).toBe(notes.length + 2)
     expect(p.get('choir').performed).toBe(3)
     expect(p.get('choir').best).toBe(2)
@@ -148,8 +148,8 @@ describe('The Terrible Bell Choir', () => {
     expect(p.send({ type: 'ring', at, bell: 0 }, guest, at).error).toBeTruthy()
     expect(p.get('choir').shakers).not.toContain(guest)
     expect(p.get('choir').lanes).toEqual(g.lanes)
-    p.tick()
-    p.tick()
+    p.step()
+    p.step()
     expect(p.get('choir').lanes.some((l) => l.id === guest)).toBe(true)
   })
   it('keeps easy shaker opt-in, encore votes private and full human play capable of a perfect score', () => {
@@ -166,7 +166,7 @@ describe('The Terrible Bell Choir', () => {
         expect(p.get('choir', 'p2').myVote).toBeUndefined()
         expect(p.get('choir').myVote).toBeUndefined()
       }
-      p.tick()
+      p.step()
       const g = p.get('choir')
       expect(g.instrument).toBe(round === 2 ? 'cats' : 'bells')
       const t = p.r.phaseStartedAt
@@ -180,9 +180,9 @@ describe('The Terrible Bell Choir', () => {
         const hit = p.ok({ type: 'ring', at, bell: n.bell }, n.owner, at)
         expect(hit.burst).toMatchObject({ ring: { pitch: n.pitch, grade: 'PERFECT!', index: n.index } })
       }
-      p.tick()
+      p.step()
       expect(p.get('choir').performed).toBe(p.get('choir').possible)
-      p.tick()
+      p.step()
     }
     expect(p.r.phase).toBe('awards')
     expect(p.r.awards.some((a) => a.title === 'Golden Timing')).toBe(true)
@@ -191,13 +191,13 @@ describe('The Terrible Bell Choir', () => {
     const p = party(1)
     p.start('choir')
     p.ok({ type: 'shaker', on: true }, 'p1')
-    p.tick()
+    p.step()
     const note = highway(p.get('choir'))[0]
     const at = p.r.phaseStartedAt + note.at
     expect(p.ok({ type: 'ring', bell: 0, at }, 'p1', at).burst).toMatchObject({
       ring: { pitch: note.pitch, points: 10 },
     })
-    p.tick()
+    p.step()
     expect(p.get('choir').performed).toBe(1)
     expect(p.get('choir').possible).toBeGreaterThan(50)
   })
@@ -264,7 +264,7 @@ describe('Choir timing and fairness', () => {
     connection(p.r, phone('p1'), false, start + notes[0].at + missAfter + 1)
     connection(p.r, phone('p1'), true, start + notes[2].at + missAfter + 1)
     expect(p.get('choir').excused).toEqual([1, 2])
-    p.tick()
+    p.step()
     expect(p.get('choir').possible).toBe(notes.length - 2)
   })
   it('keeps distinct clamped taps delivered in the same packet batch', () => {
@@ -293,7 +293,7 @@ describe('Choir timing and fairness', () => {
         const at = start + n.at
         p.ok({ type: 'ring', at, bell: n.bell }, n.owner, at)
       }
-      p.tick()
+      p.step()
       const g = p.get('choir')
       const mashed = notes.filter((n) => n.owner === 'p1' && g.hits.includes(n.index)).length
       expect(g.possible).toBe(notes.length + mashed)

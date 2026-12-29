@@ -1,17 +1,16 @@
 import { hasWheelTeams } from '../shared/games/wheel'
 import { teamNames } from '../shared/teams'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { VolumeX, Volume2, Volume1, Music2, Video } from 'lucide-react'
 import { cups, tracks } from '../shared/games/kart'
 import { cameras } from './games/kart/Session'
 import { bgm, soundtrack } from './audio/bgm'
 import { games } from '../shared/catalog'
 import { ribbon } from '../shared/quips'
-import { bustDelay } from '../shared/games/stocking'
-import { gameShowCue, phaseCue, revealCue } from './audio/cues'
+import { useStageSounds } from './audio/useStageSounds'
 import { Character, GameArt } from './art/Characters'
 import { synth } from './audio/synth'
-import { useClock, useRoom } from './room'
+import { useRoom } from './room'
 import { Confetti, Crew, HostControls, Invite, LiveCheers, PlayerTag, Shelf, Timer } from './ui'
 import { GameScreen } from './games'
 import { Intro } from './Intro'
@@ -19,7 +18,7 @@ import { Gallery } from './games/sketch/Gallery'
 import { banned, harmony, rating } from '../shared/games/choir'
 
 function Sound() {
-  const { state, now } = useRoom()
+  const { state } = useRoom()
   const [volume, setVolume] = useState(synth.volume)
   const [muted, setMuted] = useState(synth.muted)
   const [music, setMusic] = useState(bgm.enabled)
@@ -29,9 +28,7 @@ function Sound() {
     bgm.enabled = music
     if (ready || !music || path === null) bgm.play(path, path === null)
   }, [path, music, ready])
-  const prev = useRef(state)
-  const time = useClock(200)
-  const seconds = state.phaseEndsAt ? Math.ceil((state.phaseEndsAt - time) / 1000) : 0
+  const time = useStageSounds()
   useEffect(() => {
     const play = () => {
       void synth.unlock().then(() => setReady(synth.ready))
@@ -49,64 +46,6 @@ function Sound() {
       window.removeEventListener('click', click)
     }
   }, [path])
-  useEffect(() => {
-    if (state.players.length > prev.current.players.length) synth.effect('join')
-    const showCue = gameShowCue(state, prev.current)
-    if (showCue) synth.effect(showCue)
-    if (state.turn !== prev.current.turn) {
-      if (state.phase === 'racing') synth.raceLight(true)
-      const cue = phaseCue(state)
-      if (cue) synth.effect(cue)
-    }
-    prev.current = state
-  }, [state])
-  const delayed = revealCue(state)
-  useEffect(() => {
-    const roll = state.phase === 'unmask' || state.phase === 'guesses'
-    if (!roll && !delayed) return
-    const duration =
-      state.phase === 'guesses'
-        ? 4000
-        : state.phase === 'unmask'
-          ? 2000
-          : state.phase === 'pull'
-            ? bustDelay
-            : 1900
-    let id: number
-    const beat = () => {
-      const t = (now() - state.phaseStartedAt) / duration
-      if (t >= 1) {
-        if (delayed && t < 1.15) synth.effect(delayed)
-        return
-      }
-      if (roll) synth.snare(0.32 + 0.65 * t)
-      id = window.setTimeout(beat, Math.min((1 - t) * duration, roll ? 145 - 95 * t : duration))
-    }
-    beat()
-    return () => window.clearTimeout(id)
-  }, [state.phase, state.phaseStartedAt, delayed, now])
-  useEffect(() => {
-    if (
-      seconds > 0 &&
-      seconds <= (state.phase === 'question' || state.phase === 'tabooTurn' ? 5 : 3) &&
-      ![
-        'song',
-        'unmask',
-        'guesses',
-        'pull',
-        'wrap',
-        'spinning',
-        'feudBoard',
-        'solved',
-        'tabooRecap',
-        'answer',
-      ].includes(state.phase)
-    ) {
-      if (state.phase === 'countdown') synth.raceLight(false)
-      else if (state.phase === 'question' || state.phase === 'wager') synth.effect('countdown')
-      else synth.effect('tick')
-    }
-  }, [seconds, state.phase])
   useEffect(() => {
     if (ready !== synth.ready) setReady(synth.ready)
   }, [ready, time])
@@ -169,7 +108,7 @@ function Lobby() {
     </main>
   )
 }
-function Awards() {
+export function Awards() {
   const { state } = useRoom()
   const players = state.podium
     .map((id) => state.players.find((p) => p.id === id)!)
@@ -255,7 +194,7 @@ function Awards() {
           </div>
         ))}
       </div>
-      <HostControls />
+      {!state.me && !state.displayOnly && <HostControls />}
     </main>
   )
 }
@@ -322,7 +261,7 @@ export function TVView() {
               <Video size={19} /> {cameras[camera]}
             </button>
           )}
-          {!lobby && state.phase !== 'awards' && <HostControls />}
+          {!lobby && state.phase !== 'awards' && !state.displayOnly && <HostControls />}
           <Sound />
           {!lobby && <Invite small />}
         </div>

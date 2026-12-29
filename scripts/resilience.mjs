@@ -35,6 +35,7 @@ async function inspect(label, selector) {
   for (const [width, height] of sizes) {
     await small.setViewportSize({ width, height })
     await small.waitForTimeout(100)
+    await small.locator(selector).last().scrollIntoViewIfNeeded()
     const r = await small.locator(selector).last().boundingBox()
     const { x, y } = await small.evaluate(() => ({
       x: document.documentElement.scrollWidth - innerWidth,
@@ -53,7 +54,7 @@ try {
     page.on('pageerror', (e) => errors.push(e.message))
   }
   await tv.goto(base)
-  await button(tv, 'Host on TV').click()
+  await button(tv, 'Host on a TV Screen').click()
   const code = await tv.locator('.room-code').textContent()
   for (const [i, p] of [small, child].entries()) {
     await p.goto(base + '/?room=' + code)
@@ -107,7 +108,8 @@ try {
   assert.equal(await small.locator('.secret-prompt h2').textContent(), prompts[0])
   assert.equal(await tv.locator('.art-frame').count(), 0)
   console.log('PASS private drawing restored after reload, Undo and Clear on a compact screen')
-  await tv.locator('.sketch-stage').waitFor({ timeout: 47000 })
+  await skip()
+  await tv.locator('.sketch-stage').waitFor()
   const artist = (await small.locator('figcaption').textContent()) === 'Your masterpiece!' ? 0 : 1
   const voter = artist === 0 ? child : small
   const title = 'The elves quit on Friday'
@@ -119,13 +121,14 @@ try {
     title,
   )
   assert(!(await tv.locator('body').textContent()).includes(title))
-  await tv.locator('.sketch-choices').waitFor({ timeout: 36000 })
+  await skip()
+  await tv.locator('.sketch-choices').waitFor()
   assert(await tv.getByText(title, { exact: true }).isVisible())
   assert.equal(await voter.getByText(title, { exact: true }).count(), 0)
   await button(voter, prompts[artist]).tap()
   await tv.locator('.reveal-title.real').waitFor()
   assert.equal(await voter.locator('.my-score').textContent(), '100')
-  console.log('PASS real deadlines for drawing and bluff autosave, private drafts and no self-votes')
+  console.log('PASS host skip for drawing and bluff autosave, private drafts and no self-votes')
   await button(tv, 'Shelf').click()
   await button(tv, 'Back to shelf').click()
   await tv.locator('.row-choir').click()
@@ -154,18 +157,16 @@ try {
   assert.equal(await small.getByRole('dialog', { name: /TV reconnecting/ }).count(), 0)
   await secondTV.close()
   await small.getByRole('dialog', { name: /TV reconnecting/ }).waitFor()
-  const frozen = await small.locator('.timer .clock').textContent()
+  assert.equal(await small.locator('.timer').count(), 0)
+  const frozen = await small.locator('.pace-pill').textContent()
   await small.waitForTimeout(1350)
-  assert.equal(await small.locator('.timer .clock').textContent(), frozen)
+  assert.equal(await small.locator('.pace-pill').textContent(), frozen)
   await small.screenshot({ path: out + '/tv-reconnecting.png' })
   await tv.goto(tvUrl)
   await small.getByRole('dialog').waitFor({ state: 'hidden' })
-  await small.waitForFunction(
-    (frozen) => document.querySelector('.timer .clock')?.textContent !== frozen,
-    frozen,
-  )
+  assert.equal(await small.locator('.pace-pill').textContent(), frozen)
   await small.locator('.choice:enabled').first().waitFor()
-  console.log('PASS TV disconnect pauses the phone with a frozen timer and resumes on the same turn')
+  console.log('PASS TV disconnect pauses the phone during an untimed pick and resumes on the same turn')
   await inspect('sleigh-pick', '.decision-foot')
   await small.locator('.choice').first().click()
   await child.goto('about:blank')

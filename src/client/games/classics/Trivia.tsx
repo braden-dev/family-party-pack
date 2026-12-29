@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Check, LockKeyhole, Sparkles } from 'lucide-react'
 import type { TriviaView } from '../../../shared/games/classics'
 import { Character, GameArt } from '../../art/Characters'
-import { useBeforeDeadline, usePhaseDelay, useRoom } from '../../room'
+import { usePhaseDelay, useRoom } from '../../room'
 import { playerById, Prop, ScoreStrip, StatusCount } from '../../ui'
 import { Handheld, signed } from './Stage'
 import './trivia.css'
@@ -46,7 +46,7 @@ function CategoryVote({ game: g }: { game: TriviaView }) {
             <button
               key={option}
               aria-pressed={picked}
-              disabled={!safe || g.mine !== undefined}
+              disabled={!g.eligible || !safe || g.mine !== undefined}
               onClick={() => send({ type: 'triviaVote', index: i })}
             >
               {face}
@@ -62,7 +62,6 @@ function Wager({ game: g }: { game: TriviaView }) {
   const { tv, send } = useRoom()
   const [percent, bet] = useState(50)
   const lock = () => send({ type: 'triviaWager', percent })
-  useBeforeDeadline(lock, !tv && g.eligible && g.myWager === undefined)
   const ready = usePhaseDelay(700)
   const amount = g.myWager ?? Math.round(((g.maxWager ?? 0) * percent) / 100)
   return (
@@ -78,7 +77,7 @@ function Wager({ game: g }: { game: TriviaView }) {
         <Prop symbol="⚡" /> Final Wager
       </h1>
       <h2>{g.category}</h2>
-      {tv ? (
+      {tv || !g.eligible ? (
         <>
           <p>Get it right to double your bet. Miss and you lose it.</p>
           <StatusCount ready={g.ready} needed={g.needed} verb="locked in" />
@@ -92,7 +91,7 @@ function Wager({ game: g }: { game: TriviaView }) {
       ) : (
         <>
           <div className="bet-card">
-            <strong>{amount.toLocaleString('en-US')}</strong> points · Auto-locks at 1s
+            <strong>{amount.toLocaleString('en-US')}</strong> points
             <input
               aria-label="Wager percentage"
               type="range"
@@ -135,7 +134,7 @@ function Choices({ game: g }: { game: TriviaView }) {
             <span className="trivia-shape">{shapes[i]}</span>
             <b>{choice}</b>
             {(correct || (!revealed && picked)) && <Check className="trivia-mark" />}
-            {tv && revealed && (
+            {revealed && (
               <div className="answer-stats">
                 <span className="answer-meter">
                   <i style={{ width: (100 * ids.length) / Math.max(1, total) + '%' }} />
@@ -160,7 +159,7 @@ function Choices({ game: g }: { game: TriviaView }) {
           <button
             key={i}
             className={className}
-            disabled={revealed || !safe || g.mine !== undefined}
+            disabled={!g.eligible || revealed || !safe || g.mine !== undefined}
             aria-pressed={picked}
             onClick={() => send({ type: 'triviaAnswer', index: i })}
           >
@@ -251,6 +250,12 @@ function Question({ game: g }: { game: TriviaView }) {
         )
       ) : (
         <div className="quiz-feedback">
+          {reveal && (
+            <div className="trivia-fact rise">
+              <Sparkles />
+              {g.funFact}
+            </div>
+          )}
           {reveal ? (
             <>
               <strong>{correct ? 'Correct!' : 'It was ' + g.choices![g.answer!]}</strong>
@@ -270,7 +275,7 @@ function Question({ game: g }: { game: TriviaView }) {
             <b>{g.myWager ?? 0} points on the line</b>
           ) : streak > 0 ? (
             <b>
-              <Prop symbol="🔥" /> Get this right for +150!
+              <Prop symbol="🔥" /> Keep your streak going!
             </b>
           ) : (
             <span>
@@ -301,7 +306,8 @@ export function Trivia({ game: g }: { game: TriviaView }) {
     (phase !== 'wager' || g.myWager === undefined)
   return (
     <Handheld active={active} className={'trivia-phone ' + phase}>
-      {g.eligible || phase === 'answer' ? contents : <h2>Join in next question!</h2>}
+      {contents}
+      {!g.eligible && <p>Watching this question</p>}
     </Handheld>
   )
 }

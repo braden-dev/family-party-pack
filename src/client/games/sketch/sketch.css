@@ -279,12 +279,12 @@
   gap: 12px;
   padding: 0 2px 9px;
 }
-.phone .sketch-choices button {
+.phone .sketch-choices > * {
   font-size: 1.16rem;
   min-height: 59px;
   padding: 0.6em 0.4em;
 }
-.phone .sketch-choices.picture-choices button {
+.phone .sketch-choices.picture-choices > * {
   min-height: clamp(106px, 17dvh, 163px);
   font-size: clamp(0.93rem, 2.14dvh, 1.18rem);
   padding: 0.5em 0.2em;
@@ -450,7 +450,7 @@
   .phone .guessing .sketch-prompt {
     gap: 1dvh;
   }
-  .phone .sketch-choices button {
+  .phone .sketch-choices > * {
     min-height: 49px;
     font-size: 1.03rem;
   }
@@ -479,7 +479,7 @@
   gap: 9px 8px;
   padding-bottom: 8px;
 }
-.phone .sketch-choices.many button {
+.phone .sketch-choices.many > * {
   font-size: clamp(0.9rem, 2.55dvh, 1.08rem);
   min-height: clamp(46px, 8.6dvh, 60px);
   line-height: 1.02;

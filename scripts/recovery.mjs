@@ -101,7 +101,7 @@ try {
     }
   })
   await tv.goto(origin)
-  await click(tv, 'Host on TV')
+  await click(tv, 'Host on a TV Screen')
   const code = await tv.locator('.room-code').textContent()
   for (const [i, p] of phones.entries()) {
     await p.goto(origin + '/?room=' + code)
@@ -144,7 +144,7 @@ try {
   await click(tv, 'Start game')
   await click(tv, "Got it — Let's Play! ▶")
   await tv.locator('.phase-deal').waitFor()
-  await click(tv, 'Skip')
+  await click(tv, 'Next')
   await host.locator('#clue').fill('Shiny')
   await click(host, 'Submit clue')
   await host.locator('.saved-clue').waitFor()

@@ -27,10 +27,15 @@ export default {
       if (request.method !== 'POST') return error('Use POST to create a room.', 405)
       for (let attempts = 0; attempts < 8; attempts++) {
         const code = newCode()
-        const result = await stub(code).fetch(`https://room.internal/init/${code}`, { method: 'POST' })
+        const result = await stub(code).fetch(
+          `https://room.internal/init/${code}` +
+            (url.searchParams.get('mode') === 'phone' ? '?mode=phone' : ''),
+          { method: 'POST' },
+        )
         if (result.status === 409) continue
         if (!result.ok) return error('Couldn’t start this party. Try again.', 503)
         const key = await result.text()
+        if (!key) return Response.json({ code }, { headers: { 'Cache-Control': 'no-store' } })
         // An invite shares the room code only. Host rights stay on the TV
         // that created this room, including across page reloads.
         return Response.json(

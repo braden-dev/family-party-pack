@@ -82,7 +82,19 @@ export function Timer({ compact = false }: { compact?: boolean }) {
   const { state } = useRoom(),
     time = useClock(100)
   const { phaseEndsAt: end, phaseStartedAt: start } = state
-  if (!end) return null
+  if (!end) {
+    const g = state.game
+    if (!g || state.phase === 'awards') return null
+    const count = 'ready' in g && 'needed' in g && g.needed > 0 && state.phase !== 'steal'
+    return (
+      <span className="pace-pill" role="status">
+        {count
+          ? g.ready + ' / ' + g.needed + (state.phase === 'deal' ? ' ready' : ' locked in')
+          : 'No rush'}
+      </span>
+    )
+  }
+  if (!['song', 'tabooTurn', 'racing', 'countdown'].includes(state.phase)) return null
   const left = Math.max(0, end - time)
   return (
     <div className={`timer ${left < 5100 ? 'last' : ''} ${compact ? 'compact' : ''}`}>
@@ -235,6 +247,7 @@ export function Shelf({ remote = false }: { remote?: boolean }) {
               type="button"
               className={`game-row row-${id}`}
               key={id}
+              disabled={state.displayOnly}
               onClick={() => send({ type: 'select', game: id })}
               aria-pressed={state.selected === id}
             >
@@ -267,10 +280,18 @@ export function Shelf({ remote = false }: { remote?: boolean }) {
       <div className="shelf-foot">
         {state.selected === 'grinch' ? (
           <div className="mode-choice">
-            <button aria-pressed={!state.spoken} onClick={() => send({ type: 'spoken', on: false })}>
+            <button
+              disabled={state.displayOnly}
+              aria-pressed={!state.spoken}
+              onClick={() => send({ type: 'spoken', on: false })}
+            >
               Typed clues
             </button>
-            <button aria-pressed={state.spoken} onClick={() => send({ type: 'spoken', on: true })}>
+            <button
+              disabled={state.displayOnly}
+              aria-pressed={state.spoken}
+              onClick={() => send({ type: 'spoken', on: true })}
+            >
               Spoken couch
             </button>
             <small>3+ best · 2 for practice</small>
@@ -284,39 +305,45 @@ export function Shelf({ remote = false }: { remote?: boolean }) {
               : `Needs ${min} player${min === 1 ? '' : 's'}`}
           </span>
         )}
-        <button className="gold-btn start" disabled={!enough} onClick={() => send({ type: 'start' })}>
+        <button
+          className="gold-btn start"
+          disabled={!enough || state.displayOnly}
+          onClick={() => send({ type: 'start' })}
+        >
           <Play fill="currentColor" />{' '}
-          {enough ? 'Start game' : `Waiting for ${min}${min === 1 ? ' player' : ' players'}`}
+          {state.displayOnly
+            ? 'Host starts on phone'
+            : enough
+              ? 'Start game'
+              : `Waiting for ${min}${min === 1 ? ' player' : ' players'}`}
         </button>
       </div>
     </div>
   )
 }
+export function advanceLabel(state: Snapshot) {
+  const { game, phase } = state
+  if (phase === 'debate') return 'Lock Votes'
+  if (phase === 'tabooReady') return 'Start turn'
+  if (phase === 'setup') return game?.id === 'choir' ? 'Start song' : 'Start race'
+  if (phase === 'standings') return 'Next Race'
+  if (phase === 'clue' && state.spoken) return 'Next speaker'
+  if (['truth', 'rating', 'verdict', 'wrap', 'feudBoard', 'tabooRecap', 'answer'].includes(phase))
+    return state.round === state.rounds ? 'Awards' : 'Next round'
+  return ['deal', 'reveal', 'solved'].includes(phase) ? 'Next' : 'Skip'
+}
 export function HostControls({ remote = false, onAction }: { remote?: boolean; onAction?: () => void }) {
   const { state, send } = useRoom()
   const [confirm, setConfirm] = useState(false)
   const { phase, game } = state
-  if (phase === 'lobby') return remote ? <Shelf remote /> : null
+  if (phase === 'lobby') return null
   const atEnd = phase === 'awards'
   const back = () => {
     send({ type: 'lobby' })
     setConfirm(false)
     onAction?.()
   }
-  const label =
-    game?.id === 'kart' && phase === 'setup'
-      ? 'Start race'
-      : phase === 'standings'
-        ? 'Next Race'
-        : phase === 'clue' && state.spoken
-          ? 'Next speaker'
-          : ['truth', 'rating', 'verdict', 'wrap', 'feudBoard', 'tabooRecap', 'answer'].includes(phase)
-            ? state.round === state.rounds
-              ? 'Awards'
-              : 'Next round'
-            : phase === 'reveal' || phase === 'solved'
-              ? 'Next'
-              : 'Skip'
+  const label = advanceLabel(state)
   return (
     <div className="host-actions">
       {game?.id === 'kart' && phase === 'setup' && remote && <KartOptions game={game} compact />}
@@ -332,11 +359,6 @@ export function HostControls({ remote = false, onAction }: { remote?: boolean; o
             </option>
           ))}
         </select>
-      )}
-      {game?.id === 'grinch' && phase === 'debate' && !game.locking && (
-        <button className="soft-btn" onClick={() => send({ type: 'extend' })}>
-          +30s
-        </button>
       )}
       {atEnd ? (
         <button
@@ -415,7 +437,12 @@ export function Crew({ players }: { players: Player[] }) {
           <button
             key={p.id}
             className={p.connected ? '' : 'absent'}
-            title={p.name + ' · ' + p.stars + ' party stars · Manage player'}
+            disabled={!!state.me || state.displayOnly}
+            title={
+              state.me || state.displayOnly
+                ? p.name
+                : p.name + ' · ' + p.stars + ' party stars · Manage player'
+            }
             style={{ '--phase': -i * 0.49 + 's' } as CSSProperties}
             onClick={() => {
               setRemoving(false)

@@ -11,7 +11,7 @@ import './kart.css'
 import './race.css'
 
 function Standings({ game }: { game: KartView }) {
-  const { state } = useRoom()
+  const { state, tv, me, send } = useRoom()
   const next = cupTracks(game.cup)[state.round]
   return (
     <main className="k-results rise">
@@ -22,12 +22,20 @@ function Standings({ game }: { game: KartView }) {
         <Postcard track={next} />
         <h2>{tracks[next].name}</h2>
         <p>{tracks[next].hint}</p>
+        {!tv &&
+          (state.host === me?.id ? (
+            <button className="gold-btn" onClick={() => send({ type: 'next' })}>
+              Next Race <span aria-hidden="true">▶</span>
+            </button>
+          ) : (
+            <small>Waiting for the host to start the next race</small>
+          ))}
       </div>
       <div className="k-table">
         <p className="kicker">
           {cups[game.cup]} · Race {state.round} complete
         </p>
-        <h1>Who’s insufferable now?</h1>
+        <h1>Cup standings</h1>
         <ol>
           {game.standings.map((p, i) => (
             <li
@@ -111,7 +119,7 @@ function Awards({ game }: { game: KartView }) {
           </article>
         ))}
       </div>
-      {tv && <HostControls />}
+      {tv && !state.displayOnly && <HostControls />}
     </main>
   )
 }

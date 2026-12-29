@@ -52,7 +52,6 @@ export function gameShowCue(state: Snapshot, previous: Snapshot): Effect | undef
     return 'card'
   }
   if (g?.id === 'wheel' && before?.id === 'wheel') {
-    if (g.speedUp && !before.speedUp) return 'ding'
     if (state.phase === 'tossup' && g.active && !before.active) return 'buzzIn'
     if (state.phase === 'solved' && previous.phase !== 'solved') return g.winner ? 'bank' : 'reveal'
     if (

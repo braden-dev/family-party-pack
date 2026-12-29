@@ -470,18 +470,25 @@
 .driving .phone-top > :is(.my-score, .timer) {
   display: none;
 }
-.driving .remote-toggle {
-  font-size: 0;
+.phone.driving .phone-top :is(.phone-sound, .remote-toggle) {
   position: fixed;
-  z-index: 5;
   bottom: max(12px, env(safe-area-inset-bottom));
-  left: calc(50% - 19px);
-  height: 38px;
   width: 38px;
+  height: 38px;
+  min-height: 0;
   padding: 0;
   border-radius: 50%;
   background: #0a163889;
   border-color: #fff7;
+}
+.phone.driving .phone-top .phone-sound {
+  color: white;
+  left: calc(50% + 25px);
+}
+.phone.driving .remote-toggle {
+  font-size: 0;
+  z-index: 5;
+  left: calc(50% - 19px);
 }
 .driving .remote-toggle svg:last-child {
   display: none;
@@ -515,6 +522,19 @@
   border-radius: 0.96em;
   font-family: var(--display);
   line-height: 1;
+}
+.k-phone .k-rank {
+  pointer-events: auto;
+}
+.k-phone .k-running {
+  top: calc(var(--top) + clamp(44px, 6.5vw, 70px));
+  left: var(--left);
+  width: min(17em, 48vw);
+  font-size: clamp(10px, 2.45dvh, 14px);
+  z-index: 2;
+}
+.k-phone:has(.k-running) :is(.k-rotate, .k-event) {
+  display: none;
 }
 .k-rank b {
   font-size: 1.68em;

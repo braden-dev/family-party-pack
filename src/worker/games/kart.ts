@@ -223,7 +223,7 @@ function score(r: Room, g: KartState, now: number) {
     points(r, row.id, row.gained)
   }
   g.standings.sort((a, b) => b.points - a.points || b.gained - a.gained)
-  if (r.round < r.rounds) phase(r, 'standings', now, 10)
+  if (r.round < r.rounds) phase(r, 'standings', now)
   else {
     const botIds = new Set(g.standings.filter((p) => p.bot).map((p) => p.id))
     const humanEntries = Object.entries(g.stats).filter(([id]) => !botIds.has(id))

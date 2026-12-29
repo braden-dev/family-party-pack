@@ -255,6 +255,7 @@ function RenderStage({ session, game, mode }: { session: Session; game: KartView
 }
 export function Race({ game, camera }: { game: KartView; camera: number }) {
   const { state, tv, me, connected } = useRoom()
+  const [showStandings, setShowStandings] = useState(false)
   const [session] = useState(() => new Session(game, me?.id))
   const [feed, setFeed] = useState<{ id: number; until: number; text: string }[]>([])
   const serial = useRef(0)
@@ -275,7 +276,7 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
     if ((event.type !== 'kartFrame' && event.type !== 'kartItem') || event.turn !== state.turn) return
     if (event.type === 'kartFrame') session.update(event)
     else {
-      if (tv) {
+      if (tv || (!state.tvConnected && (event.actor === me?.id || event.hit === me?.id))) {
         synth.effect(event.blocked ? 'sparkle' : event.hit ? 'bonk' : 'whoosh')
         if (event.hit && !event.blocked && event.item === 'fruitcake') synth.effect('warning')
       }
@@ -326,16 +327,23 @@ export function Race({ game, camera }: { game: KartView; camera: number }) {
       {d ? (
         <>
           <div className="k-phone-top">
-            <div className="k-rank">
+            <button
+              className="k-rank"
+              aria-label={`Live standings, ${place(position)} of ${game.grid.length}`}
+              aria-expanded={showStandings}
+              onClick={() => setShowStandings((open) => !open)}
+            >
               <b>{place(position)}</b>
               <small>/ {game.grid.length}</small>
-            </div>
+              <span aria-hidden="true">{showStandings ? '▴' : '▾'}</span>
+            </button>
             <div className="k-lap">
               <Flag /> <span>Lap</span> {driverLap(d, game.laps)} / {game.laps}
             </div>
             <MapHUD game={game} session={session} />
             <Assist session={session} />
           </div>
+          {showStandings && <Standings session={session} game={game} />}
           <div className="k-rotate">↻ Rotate sideways for wider view</div>
           {d.finishedAt ? (
             <div className="k-finished">

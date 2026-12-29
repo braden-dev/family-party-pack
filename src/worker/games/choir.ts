@@ -57,7 +57,7 @@ export function begin(r: Room, now: number, prev?: ChoirState) {
     performed: prev?.performed ?? 0,
     possible: prev?.possible ?? 0,
   }
-  phase(r, 'setup', now, 15)
+  phase(r, 'setup', now)
   rosterChanged(r, r.game)
 }
 export function rosterChanged(r: Room, g: ChoirState, now = r.phaseStartedAt) {

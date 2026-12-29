@@ -4,7 +4,7 @@ import { cardSeconds, type Picture, type SketchView } from '../../../shared/game
 import { drawingTips } from '../../../shared/quips'
 import { GameArt } from '../../art/Characters'
 import { synth } from '../../audio/synth'
-import { useBeforeDeadline, useClock, usePhaseDelay, useRoom } from '../../room'
+import { useClock, usePhaseDelay, useRoom } from '../../room'
 import { PlayerTag, Prop, StatusCount, Wait, playerById } from '../../ui'
 import { SketchPad } from '../SketchPad'
 import './sketch.css'
@@ -81,12 +81,6 @@ function Bluff({ game: g }: { game: SketchView }) {
   const { tv, send } = useRoom()
   const [text, setText] = useState(g.textDraft ?? '')
   const save = () => send({ type: 'bluff', text })
-  useBeforeDeadline(save, !tv && !g.myBluff && !!text.trim())
-  useEffect(() => {
-    if (tv || g.myBluff || text === (g.textDraft ?? '')) return
-    const timer = window.setTimeout(() => send({ type: 'bluff', text, draft: true }), 350)
-    return () => window.clearTimeout(timer)
-  }, [text, send, g.myBluff, tv, g.textDraft])
   if (g.myBluff)
     return (
       <Wait title="Bluff locked in!" symbol="🎭">
@@ -111,7 +105,10 @@ function Bluff({ game: g }: { game: SketchView }) {
             placeholder="Your sneaky fake…"
             value={text}
             maxLength={42}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value)
+              send({ type: 'bluff', text: e.target.value, draft: true })
+            }}
             autoComplete="off"
           />
           <small>{text.length} / 42</small>
@@ -124,7 +121,7 @@ function Bluff({ game: g }: { game: SketchView }) {
     </>
   )
 }
-function Vote({ game: g }: { game: SketchView }) {
+function Vote({ game: g, watching = false }: { game: SketchView; watching?: boolean }) {
   const { tv, send } = useRoom()
   const armed = usePhaseDelay(700)
   const options = g.options ?? []
@@ -142,7 +139,7 @@ function Vote({ game: g }: { game: SketchView }) {
               <span>{o.title}</span>
             </>
           )
-          return tv ? (
+          return tv || watching ? (
             <div key={o.index}>{contents}</div>
           ) : (
             <button
@@ -178,8 +175,8 @@ function Reveal({ game: g }: { game: SketchView }) {
   const pages = Math.max(1, Math.ceil(jokes.length / 3))
   const page = Math.min(pages - 1, Math.floor(Math.max(0, age) / ((5000 + cardSeconds * 1000) / pages)))
   useEffect(() => {
-    if (tv && stamped) synth.effect(real ? 'reveal' : 'bonk')
-  }, [step, real, stamped, tv])
+    if (stamped) synth.effect(real ? 'reveal' : 'bonk')
+  }, [step, real, stamped])
   return (
     <>
       <div key={step} className={`reveal-title rise ${real ? 'real' : 'fake'}`}>
@@ -273,14 +270,14 @@ export function Sketch({ game: g }: { game: SketchView }) {
       <section className="sketch-prompt" key={state.turn}>
         {revealing ? (
           <Reveal game={g} />
+        ) : voting ? (
+          <Vote game={g} watching={artist || watching} />
         ) : artist || watching ? (
           <>
             <h2>{artist ? 'Keep a straight face!' : 'Cheer them on!'}</h2>
-            <p>{voting ? 'They’re picking the real prompt.' : 'They’re writing fake titles.'}</p>
+            <p>They’re writing fake titles.</p>
             <StatusCount {...g} />
           </>
-        ) : voting ? (
-          <Vote game={g} />
         ) : (
           <Bluff game={g} />
         )}

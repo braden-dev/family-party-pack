@@ -38,11 +38,11 @@ describe('Grand Trivia Night', () => {
     }
   })
   it('clamps timed points and settles the wager without debt', () => {
-    expect(triviaPoints(true, 0, 1)).toBe(1000)
-    expect(triviaPoints(true, 10000, 2)).toBe(900)
-    expect(triviaPoints(true, 20000, 1)).toBe(500)
-    expect(triviaPoints(true, 30000, 8)).toBe(650)
-    expect(triviaPoints(false, 0, 1)).toBe(0)
+    expect(triviaPoints(true, 0)).toBe(1000)
+    expect(triviaPoints(true, 10000)).toBe(750)
+    expect(triviaPoints(true, 20000)).toBe(500)
+    expect(triviaPoints(true, 30000)).toBe(500)
+    expect(triviaPoints(false, 0)).toBe(0)
     expect(maxWager(200)).toBe(500)
     expect(settleWager(10, 500, false)).toBe(0)
     expect(settleWager(0, 500, true)).toBe(500)
@@ -78,15 +78,15 @@ describe('Grand Trivia Night', () => {
     expect(p.get('trivia')).toMatchObject({
       answer: q.answer,
       funFact: q.funFact,
-      gained: { p1: 980, p2: 0, p3: 530 },
+      gained: { p1: 975, p2: 0, p3: 525 },
     })
-    p.tick()
+    p.step()
     expect(p.get('trivia', late).eligible).toBe(true)
     p.answer('p1')
     p.answer('p2')
     p.answer('p3', false)
-    p.tick()
-    expect(p.get('trivia').gained).toMatchObject({ p1: 1130, p2: 980, p3: 0 })
+    p.step()
+    expect(p.get('trivia').gained).toMatchObject({ p1: 975, p2: 975, p3: 0 })
     expect(p.get('trivia').streaks).toMatchObject({ p1: 2, p2: 1, p3: 0 })
   })
   it('votes for four pairs with fresh categories and keeps final wagers private until the result', () => {
@@ -108,9 +108,10 @@ describe('Grand Trivia Night', () => {
       p.answer('p1')
       p.answer('p2', false)
       p.answer('p3')
-      p.tick()
+      p.step()
     }
     expect(p.r.phase).toBe('wager')
+    expect(p.r.phaseEndsAt).toBeNull()
     const before = p.score('p1')
     expect(seen.size).toBe(4)
     expect(seen.has(p.get('trivia').category!)).toBe(false)
@@ -135,7 +136,7 @@ describe('Grand Trivia Night', () => {
     expect(p.score('p2')).toBe(500)
     expect(p.score('p3')).toBe(before - Math.round(before * 0.25))
     expect(p.get('trivia').wagers).toMatchObject({ p1: before, p2: 500 })
-    p.tick()
+    p.step()
     expect(p.r.phase).toBe('awards')
     expect(p.r.podium[0]).toBe('p1')
   })
@@ -163,17 +164,17 @@ describe('Grand Trivia Night', () => {
       expect(parseMessage(JSON.stringify({ ...command, turn: 1 }))).toBeNull()
   })
 
-  it('accepts a last-second slider lock once and preserves an explicit zero', () => {
+  it('accepts a late slider lock once and preserves an explicit zero', () => {
     const p = quiz(3)
-    while (p.r.phase !== 'wager') p.tick()
+    while (p.r.phase !== 'wager') p.step()
     p.wager('p1', 0)
     const lock = { type: 'triviaWager', percent: 50 } as const
-    const at = p.r.phaseEndsAt! - 1050
+    expect(p.r.phaseEndsAt).toBeNull()
+    const at = p.r.phaseStartedAt + 60000
     expect(p.ok(lock, 'p1', at).ignore).toBe(true)
     p.ok(lock, 'p2', at)
     expect(p.ok(lock, 'p2', at + 1).ignore).toBe(true)
-    expect(p.ok(lock, 'p3', p.r.phaseEndsAt!).ignore).toBe(true)
-    p.tick()
+    p.ok({ type: 'next' }, 'p1', at + 2000)
     expect(p.g.wagers).toEqual({ p1: 0, p2: 250, p3: 0 })
     expect(p.get('trivia').wagers).toBeUndefined()
   })
@@ -183,27 +184,33 @@ describe('Grand Trivia Night', () => {
       if (p.r.phase === 'question') {
         p.answer('p1')
         p.answer('p2')
-      } else p.tick()
+      } else p.step()
     }
     const before = p.score('p1')
     expect(before).toBeGreaterThan(6000)
     p.wager('p2', 100)
-    p.tick()
+    p.step()
     p.answer('p1', true, 0)
     p.answer('p2', false)
     expect(p.get('trivia').gained).toEqual({ p1: 0, p2: -before })
     expect(p.score('p1')).toBe(before)
     expect(p.score('p2')).toBe(0)
   })
-  it('scores a response on server time and ignores it at or after the buzzer', () => {
+  it('accepts answers indefinitely at the 500 point floor', () => {
     const p = quiz(2)
-    p.tick()
+    p.step()
     p.answer('p1', true, 19999)
-    expect(p.answer('p2', true, 20000).ignore).toBe(true)
-    p.tick()
+    expect(p.r.phaseEndsAt).toBeNull()
+    p.answer('p2', true, 300000)
+    expect(p.r.phase).toBe('answer')
     expect(p.score('p1')).toBe(500)
-    expect(p.score('p2')).toBe(0)
+    expect(p.score('p2')).toBe(500)
     expect(p.get('trivia').picks).toHaveProperty('p1')
-    expect(p.get('trivia').picks).not.toHaveProperty('p2')
+    expect(p.get('trivia').picks).toHaveProperty('p2')
+    p.tick()
+    p.answer('p1', true, 20000)
+    p.answer('p2', true, 600000)
+    expect(p.get('trivia').gained).toEqual({ p1: 500, p2: 500 })
+    expect(p.get('trivia').streaks).toEqual({ p1: 2, p2: 2 })
   })
 })

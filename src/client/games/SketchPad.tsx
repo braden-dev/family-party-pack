@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Check, Trash2, Undo2 } from 'lucide-react'
-import { useBeforeDeadline } from '../room'
 const colors = ['#dd2e42', '#ffb12c', '#038968', '#286bd4', '#8c4fbf', '#342321']
 const palette = colors.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)))
 const size = 384
@@ -52,6 +51,7 @@ export function SketchPad({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const history = useRef<ImageData[]>([])
+  const lastDraft = useRef(0)
   const drawing = useRef<number | undefined>(undefined)
   const [color, pick] = useState(colors[5])
   const [ink, setInk] = useState(false)
@@ -75,7 +75,6 @@ export function SketchPad({
   const submit = () => {
     if (canvas.current && ink) onSave(compress(canvas.current))
   }
-  useBeforeDeadline(submit, ink)
   const save = () => {
     const stack = history.current
     stack.push(ctx().getImageData(0, 0, size, size))
@@ -102,6 +101,8 @@ export function SketchPad({
     p.beginPath()
     p.moveTo(...point(e))
     setInk(true)
+    lastDraft.current = performance.now()
+    onDraft?.(compress(e.currentTarget))
   }
   function move(e: PointerEvent<HTMLCanvasElement>) {
     if (drawing.current !== e.pointerId) return
@@ -111,6 +112,10 @@ export function SketchPad({
     p.stroke()
     p.beginPath()
     p.moveTo(x, y)
+    if (performance.now() - lastDraft.current > 250) {
+      lastDraft.current = performance.now()
+      onDraft?.(compress(e.currentTarget))
+    }
   }
   function end(e: PointerEvent<HTMLCanvasElement>) {
     if (drawing.current === e.pointerId) {

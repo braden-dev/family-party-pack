@@ -99,12 +99,12 @@ describe('one persistent room', () => {
   it.each(keys)(
     'finishes %s after host setup, survives storage cloning and replays without rejoining',
     (game) => {
-      const { r, start, tick, ok, snapshot } = party(Math.max(games[game].min, 3))
+      const { r, start, step, ok, snapshot } = party(Math.max(games[game].min, 3))
       start(game)
       if (game === 'kart') ok({ type: 'next' })
       for (let i = 0; i < 150 && r.phase !== 'awards'; i++) {
         expect(buildSnapshotFor(structuredClone(r), phone('p2'))).toEqual(snapshot('p2'))
-        tick()
+        step()
       }
       expect(r.phase).toBe('awards')
       expect(r.phaseEndsAt).toBeNull()
@@ -299,6 +299,7 @@ describe('A full night at the lodge', () => {
   it('freezes phase timers and inputs, even when player leases expire, until TV return', () => {
     const p = party(4)
     p.start('sleigh')
+    p.next()
     const end = p.r.phaseEndsAt!
     const turn = p.r.turn
     expect(connection(p.r, tv, false, 3000)).toBe(true)
@@ -316,7 +317,7 @@ describe('A full night at the lodge', () => {
     expect(p.r.phaseEndsAt).toBe(end + 100000)
     expect(expire(p.r, end + 99999)).toBe(false)
     expect(expire(p.r, end + 100000)).toBe(true)
-    expect(p.r.phase).toBe('guesses')
+    expect(p.r.phase).toBe('truth')
   })
   it('preserves the debate last call and running race effects across a TV outage', () => {
     const p = party(3)

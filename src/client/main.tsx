@@ -9,6 +9,7 @@ import { Party, ticket } from './room'
 import { bgm } from './audio/bgm'
 import './style.css'
 import './shell.css'
+import './phone.css'
 
 function Route() {
   const [url, navigate] = useState(() => new URL(location.href))

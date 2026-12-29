@@ -28,6 +28,8 @@ export function createRoom(code: string, tvKey: string, now = Date.now()): Room 
   return {
     code,
     tvKey,
+    tvConnected: false,
+    hadTv: false,
     credentials: {},
     connectedAt: {},
     nextSeat: 1,
@@ -80,6 +82,9 @@ export function buildSnapshotFor(r: Room, viewer: Viewer): Snapshot {
   const me = seat(r, viewer)?.id
   return {
     code: r.code,
+    tvConnected: r.tvConnected,
+    hadTv: r.hadTv,
+    displayOnly: viewer.role === 'tv' && !r.tvKey,
     players: r.players,
     me,
     host: r.host,
@@ -151,7 +156,7 @@ export function advance(r: Room, now: number) {
   }
 }
 export function deadline(r: Room) {
-  const lock = r.phase === 'debate' && r.game?.id === 'grinch' ? r.game.debate?.lockAt : undefined
+  const lock = r.phase === 'debate' && r.game?.id === 'grinch' ? r.game.lockAt : undefined
   const wheelTick = r.game?.id === 'wheel' ? r.game.revealAt : undefined
   // Network leases and the host remote run on wall time, even while the game is frozen.
   const game =
@@ -169,7 +174,9 @@ export function expire(r: Room, now: number) {
     delete r.handoffAt
   }
   if (r.pausedAt !== undefined) return true
-  if (r.phaseEndsAt !== null && r.phaseEndsAt <= now) advance(r, now)
+  if (r.phase === 'debate' && r.game?.id === 'grinch' && (r.game.lockAt ?? Infinity) <= now)
+    advance(r, now)
+  else if (r.phaseEndsAt !== null && r.phaseEndsAt <= now) advance(r, now)
   else {
     if (r.game?.id === 'wheel') wheel.reveal(r, r.game, now)
     rosterChanged(r, now)
@@ -196,7 +203,8 @@ function fastForward(r: Room, now: number) {
     (g.id === 'stocking' && r.phase === 'decision' && complete(stocking.readiness(r, g))) ||
     (g.id === 'sleigh' && r.phase === 'pick' && complete(sleigh.readiness(r, g))) ||
     (g.id === 'grinch' &&
-      ((r.phase === 'clue' && r.spoken && !present(r).includes(g.speaker ?? '')) ||
+      ((r.phase === 'deal' && complete(grinch.readiness(r, g))) ||
+        (r.phase === 'clue' && r.spoken && !present(r).includes(g.speaker ?? '')) ||
         (r.phase === 'clue' && !r.spoken && complete(grinch.readiness(r, g)))))
   if (ready) advance(r, now)
 }
@@ -226,22 +234,21 @@ function welcome(r: Room, id: string, now: number) {
   if (r.host === id) delete r.handoffAt
 }
 function television(r: Room, connected: boolean, now: number) {
-  if (!connected) {
-    if (r.pausedAt !== undefined) return false
+  const changed = r.tvConnected !== connected
+  r.tvConnected = connected
+  if (connected) r.hadTv = true
+  if (!connected && r.hadTv) {
+    if (r.pausedAt !== undefined) return changed
     r.pausedAt = now
     return true
   }
-  if (r.pausedAt === undefined) return false
+  if (r.pausedAt === undefined) return changed
   const delay = Math.max(0, now - r.pausedAt)
   delete r.pausedAt
   r.phaseStartedAt += delay
   if (r.phaseEndsAt !== null) r.phaseEndsAt += delay
   const g = r.game
-  if (g?.id === 'grinch' && g.debate) {
-    g.debate.earliest += delay
-    g.debate.deadline += delay
-    if (g.debate.lockAt !== undefined) g.debate.lockAt += delay
-  }
+  if (g?.id === 'grinch' && g.lockAt !== undefined) g.lockAt += delay
   if (g?.id === 'wheel') wheel.resume(g, delay)
   if (g?.id === 'taboo') g.shownAt += delay
   if (g?.id === 'kart') kart.resume(g, delay)
@@ -276,7 +283,7 @@ function join(r: Room, v: Viewer, c: Extract<Command, { type: 'join' }>, now: nu
     connection(r, v, true, now)
     return { privateOnly: true }
   }
-  if (r.players.length >= 48) return fail('All seats are full. Ask the TV to create a new room.')
+  if (r.players.length >= 48) return fail('All seats are full. Ask the host to create a new room.')
   const id = `p${r.nextSeat++}`
   const name = displayName(r, c, id)
   r.players.push({
@@ -304,6 +311,8 @@ function lobby(r: Room, now: number) {
 // Rooms can wake from SQLite after an update. Keep seats, scores and history,
 // but retire an incompatible live game safely back to the shelf.
 export function restoreRoom(r: Room, now: number) {
+  r.tvConnected ??= false
+  r.hadTv ??= !!r.tvKey
   r.grace ??= {}
   r.podium ??= []
   r.connectedAt ??= {}
@@ -329,9 +338,51 @@ export function restoreRoom(r: Room, now: number) {
   if (r.game?.id === 'kart') {
     r.game.assists ??= []
     for (const entry of Object.values(r.game.entries)) entry.driftCharge ??= 0
-    if (r.phase === 'setup') r.phaseEndsAt = null
   }
-  if (r.phase === 'intro') r.phaseEndsAt = null
+  if (
+    [
+      'intro',
+      'setup',
+      'draw',
+      'bluff',
+      'vote',
+      'pick',
+      'decision',
+      'deal',
+      'clue',
+      'debate',
+      'steal',
+      'faceoff',
+      'control',
+      'survey',
+      'feudSteal',
+      'tossup',
+      'spin',
+      'letter',
+      'mystery',
+      'solve',
+      'tabooReady',
+      'category',
+      'question',
+      'wager',
+      'standings',
+    ].includes(r.phase)
+  )
+    r.phaseEndsAt = null
+  if (r.game?.id === 'grinch') {
+    r.game.acknowledged ??= []
+    if (r.phase === 'debate') grinch.scheduleDebate(r, r.game, r.pausedAt ?? now)
+  }
+  if (r.game?.id === 'wheel') {
+    if (r.game.spin) {
+      r.game.spin.at ??= r.phaseStartedAt
+      r.game.spin.from ??= 0
+    }
+    if ('speedUp' in r.game) {
+      if (r.phase === 'letter' && r.game.speedUp) phase(r, 'spin', now)
+      delete r.game.speedUp
+    }
+  }
 }
 function hostAction(r: Room, c: Command, now: number): Change {
   switch (c.type) {
@@ -375,10 +426,6 @@ function hostAction(r: Room, c: Command, now: number): Change {
     case 'lobby':
       lobby(r, now)
       return {}
-    case 'extend':
-      if (r.game?.id !== 'grinch' || r.phase !== 'debate' || r.game.locking || !r.phaseEndsAt) break
-      grinch.scheduleDebate(r, r.game, now, true)
-      return {}
     case 'song':
       if (r.game?.id !== 'choir' || r.phase !== 'setup') break
       choir.changeSong(r, r.game, c.index)
@@ -417,9 +464,17 @@ function play(r: Room, p: Player, c: Command, now: number): Change {
   }
 }
 export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
+  // A TV added by room code is a display. Only the creating TV has admin rights.
+  if (v.role === 'tv' && !r.tvKey) return fail('Use the host phone to control this room.')
   if (c.type === 'join') return join(r, v, c, now)
   const p = seat(r, v)
   if (v.role !== 'tv' && !p?.connected) return fail('Join the party first!')
+  if (c.type === 'phoneOnly') {
+    if (!p || r.host !== p.id || r.tvConnected) return fail('Only the host can resume on phones.')
+    r.hadTv = false
+    television(r, false, now)
+    return {}
+  }
   if (r.pausedAt !== undefined) return { ignore: true }
   if (c.type === 'remove') {
     if (v.role !== 'tv' || r.phase !== 'lobby' || !player(r, c.id))
@@ -446,11 +501,9 @@ export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
     return {}
   }
   if (
-    ['select', 'sketchMode', 'spoken', 'start', 'next', 'lobby', 'song', 'extend', 'kartSetup'].includes(
-      c.type,
-    )
+    ['select', 'sketchMode', 'spoken', 'start', 'next', 'lobby', 'song', 'kartSetup'].includes(c.type)
   ) {
-    if (v.role !== 'tv' && r.host !== p?.id) return fail('The host controls the TV.')
+    if (v.role !== 'tv' && r.host !== p?.id) return fail('Only the host can do that.')
     return hostAction(r, c, now)
   }
   if (!p) return fail('Play from a phone.')

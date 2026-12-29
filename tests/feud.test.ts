@@ -73,9 +73,9 @@ describe('Holiday Feud', () => {
           expect(game.slots).toEqual(Array(6).fill(null))
           expect(JSON.stringify(game)).not.toContain('aliases')
         }
-        while (p.r.phase !== 'feudBoard') p.tick()
+        while (p.r.phase !== 'feudBoard') p.step()
         expect(p.get('feud').slots.every(Boolean)).toBe(true)
-        p.tick()
+        p.step()
       }
       expect(holidays).toBe(2)
       expect(p.r.phase).toBe('awards')
@@ -98,11 +98,11 @@ describe('Holiday Feud', () => {
     ).toBe(true)
     p.buzz()
     expect(g.active).toBe(a)
-    expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(15000)
+    expect(r.phaseEndsAt).toBeNull()
     expect(p.guess(0, b).ignore).toBe(true)
     p.guess(4)
     expect(g.active).toBe(b)
-    expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(15000)
+    expect(r.phaseEndsAt).toBeNull()
     p.guess(1)
     expect(r.phase).toBe('control')
     expect(g.active).toBe(b)
@@ -141,13 +141,13 @@ describe('Holiday Feud', () => {
       p.buzz(g.duel.indexOf(who))
       p.guess(0)
       expect(p.r.phase).toBe('control')
-      p.tick()
+      p.step()
       for (let i = 1; i < 6; i++) p.guess(i)
       expect(p.r.phase).toBe('feudBoard')
       expect(g.bank).toBe(
         feudBoards[g.board].answers.reduce((n, a) => n + a.points, 0) * (round === 4 ? 2 : 1),
       )
-      p.tick()
+      p.step()
     }
     expect(p.r.podium).toHaveLength(5)
     for (const id of p.ids) {
@@ -179,16 +179,16 @@ describe('Holiday Feud', () => {
     const p = match()
     p.buzz()
     p.guess(0)
-    p.tick()
+    p.step()
     const by = p.g.active!
     p.connect(by, false)
     expect(p.g.active).toBe(by)
     p.grace()
     expect(p.g.active).not.toBe(by)
     expect(p.g.strikes).toBe(0)
-    for (let i = 0; i < 3; i++) p.tick()
+    for (let i = 0; i < 3; i++) p.step()
     expect(p.r.phase).toBe('feudSteal')
-    p.tick()
+    p.step()
     expect(p.g.winner).toBe(p.g.control)
   })
 
@@ -211,7 +211,7 @@ describe('Holiday Feud', () => {
     const duelist = p.g.duel.findIndex((id) => p.g.teams![id] === side)
     p.buzz(duelist)
     p.guess(0)
-    p.tick()
+    p.step()
     expect(p.r.phase).toBe('survey')
     expect(p.g.active).toBe(active)
     const bank = p.g.bank

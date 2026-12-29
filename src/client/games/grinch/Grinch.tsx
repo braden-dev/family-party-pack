@@ -1,20 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Eye, EyeOff, Mic, Send, ShieldQuestion, ZoomIn, Grid2x2 } from 'lucide-react'
 import { boards, type GrinchView } from '../../../shared/games/grinch'
 import { grinchCaught, innocent, pick } from '../../../shared/quips'
 import { Character, GameArt } from '../../art/Characters'
-import { useBeforeDeadline, usePhaseDelay, useRoom } from '../../room'
-import {
-  Confetti,
-  Dialog,
-  playerById,
-  PlayerTag,
-  Prop,
-  ScoreStrip,
-  StatusCount,
-  Timer,
-  Wait,
-} from '../../ui'
+import { usePhaseDelay, useRoom } from '../../room'
+import { Confetti, Dialog, playerById, PlayerTag, Prop, ScoreStrip, StatusCount, Wait } from '../../ui'
 import './grinch.css'
 
 const props = ['📽️', '🧁', '🎁', '🗣️', '🔔', '🎁']
@@ -28,7 +18,6 @@ function Board({ g, choose }: { g: GrinchView; choose?: (index: number) => void 
     choose(pending)
     pick(undefined)
   }
-  useBeforeDeadline(confirm, !!choose && pending !== undefined)
   return (
     <>
       <section className={`word-board ${large ? 'enlarged' : ''}`} aria-label="16-card word board">
@@ -59,8 +48,7 @@ function Board({ g, choose }: { g: GrinchView; choose?: (index: number) => void 
         {pending !== undefined && choose && (
           <Dialog title="One chance!" onClose={() => pick(undefined)}>
             <h2 className="gold">{cards[pending]}</h2>
-            <Timer compact />
-            <p>This pick will send when time runs out.</p>
+            <p>Confirm your guess when you’re ready.</p>
             <button className="gold-btn" onClick={confirm}>
               Steal this card
             </button>
@@ -74,7 +62,7 @@ function Board({ g, choose }: { g: GrinchView; choose?: (index: number) => void 
         <button type="button" className="soft-btn label-size" onClick={() => enlarge(!large)}>
           {large ? (
             <>
-              <Grid2x2 /> Match TV layout
+              <Grid2x2 /> 4 × 4 board
             </>
           ) : (
             <>
@@ -138,7 +126,7 @@ function Secret({ g, compact = false }: { g: GrinchView; compact?: boolean }) {
     </button>
   )
 }
-function Notes({ g }: { g: GrinchView }) {
+function Notes({ g, ballots = false }: { g: GrinchView; ballots?: boolean }) {
   const { state } = useRoom()
   return (
     <div className="case-notes">
@@ -150,7 +138,7 @@ function Notes({ g }: { g: GrinchView }) {
             <Character index={p.avatar} />
             <div>
               <b>{p.name}</b>
-              {g.votes && state.phase !== 'steal' ? (
+              {g.votes && (ballots || state.phase !== 'steal') ? (
                 <p>{suspected ? `→ ${playerById(state, suspected)?.name}` : 'No vote'}</p>
               ) : g.clues ? (
                 <p>{g.clues[id] || 'No clue'}</p>
@@ -313,19 +301,11 @@ function Clue({ g }: { g: GrinchView }) {
   const { send, me, state } = useRoom()
   const [text, write] = useState('')
   const words = text.trim() ? text.trim().split(/\s+/).length : 0
-  const sent = useRef('')
   const valid = words > 0 && words <= 3
   const submit = () => {
     if (!valid) return
-    sent.current = text.trim()
-    send({ type: 'clue', text: sent.current })
+    send({ type: 'clue', text: text.trim() })
   }
-  useBeforeDeadline(
-    () => {
-      if (sent.current !== text.trim()) submit()
-    },
-    !g.spoken && !g.myClue && valid,
-  )
   if (g.spoken) {
     if (g.speaker !== me?.id)
       return (
@@ -414,13 +394,14 @@ function Debate({ g }: { g: GrinchView }) {
 }
 function OnPhone({ g }: { g: GrinchView }) {
   const { state, send, me } = useRoom()
-  const [board, show] = useState(false)
   const reveal = usePhaseDelay(2000)
-  if (!g.card && state.phase !== 'steal')
+  if (!g.card && !['steal', 'unmask'].includes(state.phase))
     return (
-      <Wait title="Next round is yours" symbol="🔍">
-        Keep an eye out for the bluffer!
-      </Wait>
+      <main className="mystery-phone">
+        <h2>Look for the bluffer!</h2>
+        <Board g={g} />
+        {g.clues && <Notes g={g} />}
+      </main>
     )
   const phase = state.phase,
     accused = playerById(state, g.accused)
@@ -453,7 +434,8 @@ function OnPhone({ g }: { g: GrinchView }) {
         <p className="kicker">Last-chance steal</p>
         <h2>{accused?.name} gets one guess.</h2>
         <p>Keep quiet!</p>
-        {g.clues ? <Notes g={g} /> : <GameArt game="grinch" />}
+        <Board g={g} />
+        {g.clues && <Notes g={g} />}
       </main>
     )
   return (
@@ -464,23 +446,43 @@ function OnPhone({ g }: { g: GrinchView }) {
       </p>
       {phase === 'deal' && <h2>Your secret role</h2>}
       <Secret g={g} key={state.turn} compact={phase !== 'deal'} />
-      {phase === 'clue' && <Clue g={g} />}
-      {phase === 'debate' && <Debate g={g} />}
-      {phase !== 'deal' && (
-        <button className="soft-btn check-board" onClick={() => show(true)}>
-          See the 16 cards
+      {phase === 'deal' && (
+        <button
+          className="gold-btn full"
+          disabled={g.acknowledged}
+          onClick={() => send({ type: 'gotIt' })}
+        >
+          {g.acknowledged ? 'Ready!' : 'Got it!'}
         </button>
       )}
-      {board && (
-        <Dialog title={boards[g.board].theme} onClose={() => show(false)}>
-          <Board g={g} />
-        </Dialog>
-      )}
+      <Board g={g} />
+      {phase === 'clue' && <Clue g={g} />}
+      {phase === 'debate' && <Debate g={g} />}
+      {phase === 'debate' && g.myClue && <p>Your clue · {g.myClue}</p>}
     </main>
   )
 }
 export function Grinch({ game: g }: { game: GrinchView }) {
   const { state, tv } = useRoom()
-  if (state.phase === 'verdict') return <Verdict g={g} />
-  return tv ? <OnTV g={g} /> : <OnPhone key={state.turn} g={g} />
+  const verdict = state.phase === 'verdict'
+  if (tv) return verdict ? <Verdict g={g} /> : <OnTV g={g} />
+  return (
+    <>
+      {verdict ? <Verdict g={g} /> : <OnPhone key={state.turn} g={g} />}
+      {g.votes && (
+        <section className="phone-ballots">
+          <h3>Who voted for whom</h3>
+          <Notes g={g} ballots />
+          <p>
+            {g.roster
+              .map((id) => ({ id, votes: Object.values(g.votes!).filter((pick) => pick === id).length }))
+              .filter((row) => row.votes)
+              .map((row) => playerById(state, row.id)?.name + ' · ' + row.votes)
+              .join('   ')}
+          </p>
+        </section>
+      )}
+      {(verdict || state.phase === 'unmask') && <Board g={g} />}
+    </>
+  )
 }

@@ -76,6 +76,9 @@ export type GameView =
   | TriviaView
 export type Snapshot = {
   code: string
+  tvConnected: boolean
+  hadTv: boolean
+  displayOnly?: boolean
   players: Player[]
   me?: string
   host?: string

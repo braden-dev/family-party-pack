@@ -29,7 +29,16 @@ class Synth {
   private context?: AudioContext
   private output?: GainNode
   volume = 0.54
-  muted = false
+  private silent = false
+  private userMuted = false
+  get muted() {
+    return this.userMuted || this.silent
+  }
+  // A shared screen takes over the entire output, including already playing effects.
+  routeToTV(connected: boolean) {
+    this.silent = connected
+    this.setVolume(this.volume)
+  }
   get ready() {
     return this.context?.state === 'running'
   }
@@ -55,7 +64,7 @@ class Synth {
       this.output.gain.setTargetAtTime(this.muted ? 0 : value, this.context.currentTime, 0.015)
   }
   mute(value: boolean) {
-    this.muted = value
+    this.userMuted = value
     this.setVolume(this.volume)
   }
   // Music and effects share the master gain, mute ramp and compressor.

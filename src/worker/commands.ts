@@ -75,7 +75,8 @@ const commands = z.discriminatedUnion('type', [
   z.object({ type: z.literal('choose'), index: index(4) }),
   z.object({ type: z.literal('clue'), text: label(42) }),
   z.object({ type: z.literal('said') }),
-  z.object({ type: z.literal('extend') }),
+  z.object({ type: z.literal('gotIt') }),
+  z.object({ type: z.literal('phoneOnly') }),
   z.object({ type: z.literal('accuse'), id: seat }),
   z.object({ type: z.literal('steal'), index: index(16) }),
   z.object({

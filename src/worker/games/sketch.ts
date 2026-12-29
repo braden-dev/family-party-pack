@@ -106,7 +106,7 @@ export function begin(r: Room, now: number) {
     likes: [],
     stats: Object.fromEntries(roster.map((id) => [id, newStats()])),
   }
-  phase(r, 'draw', now, 45)
+  phase(r, 'draw', now)
 }
 export function readiness(r: Room, g: SketchState) {
   const ids = online(r, g.roster).filter((id) => id !== artist(r, g))
@@ -124,7 +124,13 @@ function card(r: Room, picture: Picture): Picture {
 function choices(r: Room, g: SketchState) {
   const real = prompts[g.prompts[artist(r, g)]]
   const options: Option[] = [{ picture: real, real: true }]
-  // Drafts are private recovery data, never publish unfinished text as a vote.
+  // Moving on accepts valid unfinished titles under the same collision rules as Submit.
+  for (const [author, text] of Object.entries(g.textDrafts)) {
+    if (g.bluffs[author] || !meaningful(words(text)).length) continue
+    if ([real.title, ...Object.values(g.bluffs)].some((title) => tooClose(text, title))) continue
+    g.bluffs[author] = sentenceCase(text)
+  }
+  g.textDrafts = {}
   for (const [author, title] of Object.entries(g.bluffs)) options.push({ author, picture: { title } })
   const dealt = new Set(Object.values(g.prompts))
   const alternatives = shuffle(
@@ -214,8 +220,8 @@ function showtime(r: Room, g: SketchState, now: number) {
   g.options = []
   if (r.sketchMode === 'family') {
     choices(r, g)
-    phase(r, 'vote', now, 25)
-  } else phase(r, 'bluff', now, 35)
+    phase(r, 'vote', now)
+  } else phase(r, 'bluff', now)
 }
 function awards(r: Room, g: SketchState, now: number) {
   const misunderstood = g.show.filter((id) => !g.stats[id].matches)
@@ -241,7 +247,7 @@ export function next(r: Room, g: SketchState, now: number) {
       return showtime(r, g, now)
     case 'bluff':
       choices(r, g)
-      phase(r, 'vote', now, 25)
+      phase(r, 'vote', now)
       return
     case 'vote': {
       const who = artist(r, g)

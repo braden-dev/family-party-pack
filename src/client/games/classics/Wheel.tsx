@@ -21,14 +21,14 @@ function WheelFace({ game: g }: { game: WheelView }) {
   const { state, now } = useRoom()
   const ref = useRef<SVGSVGElement>(null)
   const pointer = useRef<SVGSVGElement>(null)
-  const angle = useRef(0)
-  const { phase, phaseStartedAt, phaseEndsAt } = state
+  const { phase, phaseEndsAt } = state
+  const phaseStartedAt = g.spin?.at ?? state.phaseStartedAt
+  const start = g.spin?.from ?? 0
   const landing = g.spin ? restAngle(g.spin.wedge, g.spin.spins, g.spin.drift) : 0
   // Animate from the last stop, even across snapshots. The TV's pointer and
   // the ticking sound both use the same 22.5-degree peg crossings.
   useEffect(() => {
     const wheel = ref.current!
-    const start = angle.current % 360
     let frame = 0,
       peg = Math.floor((start + 11.25) / 22.5)
     const roll = () => {
@@ -36,9 +36,9 @@ function WheelFace({ game: g }: { game: WheelView }) {
         phase === 'spinning' && phaseEndsAt
           ? clamp((now() - phaseStartedAt) / (phaseEndsAt - phaseStartedAt), 0, 1)
           : 1
-      angle.current = landing - (landing - start) * (1 - t) ** 3
-      wheel.style.transform = 'rotate(' + angle.current + 'deg)'
-      const next = Math.floor((angle.current + 11.25) / 22.5)
+      const angle = landing - (landing - start) * (1 - t) ** 3
+      wheel.style.transform = 'rotate(' + angle + 'deg)'
+      const next = Math.floor((angle + 11.25) / 22.5)
       if (t < 1 && next !== peg) {
         peg = next
         synth.wheelTick(1 - t)
@@ -50,7 +50,7 @@ function WheelFace({ game: g }: { game: WheelView }) {
     }
     roll()
     return () => cancelAnimationFrame(frame)
-  }, [landing, phase, phaseStartedAt, phaseEndsAt, now])
+  }, [landing, start, phase, phaseStartedAt, phaseEndsAt, now])
   return (
     <div className="noel-wheel" role="img" aria-label="Prize wheel with sixteen wedges">
       <svg viewBox="-245 -245 490 490" ref={ref}>
@@ -149,7 +149,7 @@ function useWheelCall(g: WheelView) {
     case 'spinning':
       return 'Round and round…'
     case 'letter':
-      return g.speedUp ? by + ', call any letter!' : by + ', call a consonant!'
+      return by + ', call a consonant!'
     case 'mystery':
       return by + ', keep it or open it?'
     case 'solve':
@@ -182,7 +182,7 @@ function Outcome({ game: g }: { game: WheelView }) {
   const { state } = useRoom()
   const wedge = g.spin && wedges[g.spin.wedge]
   const last = g.last
-  const label = state.phase === 'letter' && !g.speedUp && wedge ? wedge.label : lastResult(last)
+  const label = state.phase === 'letter' && wedge ? wedge.label : lastResult(last)
   if (!label || state.phase === 'solved') return null
   return (
     <span className={'wheel-result rise result-' + last?.result} key={state.turn}>
@@ -191,6 +191,31 @@ function Outcome({ game: g }: { game: WheelView }) {
   )
 }
 
+function WheelSeats({ game: g }: { game: WheelView }) {
+  const { state } = useRoom()
+  return (
+    <div className="wheel-seats">
+      {g.seats.map((s, i) => {
+        const playing = g.turn === i && !!(g.active || g.winner)
+        return (
+          <div
+            key={s.id}
+            className={(playing ? 'playing ' : '') + (g.lockedOut?.includes(s.id) ? 'locked-out' : '')}
+          >
+            <div className="wheel-members">
+              {s.members.map((id) => (
+                <Character key={id} index={playerById(state, id)?.avatar ?? 0} />
+              ))}
+            </div>
+            <b>{s.name}</b>
+            <strong>{dollars(g.toss || state.phase === 'solved' ? s.total : s.cash)}</strong>
+            {!g.toss && state.phase !== 'solved' && <span>Bank {dollars(s.total)}</span>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 function WheelTV({ game: g }: { game: WheelView }) {
   const { state } = useRoom()
   const call = useWheelCall(g)
@@ -200,13 +225,7 @@ function WheelTV({ game: g }: { game: WheelView }) {
       <section className="noel-spin">
         <WheelFace game={g} />
         <div className="wheel-ribbon">
-          {g.toss
-            ? 'Speed Toss-Up'
-            : g.speedUp
-              ? 'Speed round!'
-              : g.double
-                ? 'Double cash!'
-                : 'Wheel of Noel'}
+          {g.toss ? 'Toss-Up' : g.double ? 'Double cash!' : 'Wheel of Noel'}
         </div>
       </section>
       <section className="noel-puzzle">
@@ -216,28 +235,7 @@ function WheelTV({ game: g }: { game: WheelView }) {
           <StarPlayer id={g.active ?? g.winner}>{call}</StarPlayer>
           <Outcome game={g} />
         </div>
-        <div className="wheel-seats">
-          {g.seats.map((s, i) => {
-            const playing = g.turn === i && !!(g.active || g.winner)
-            return (
-              <div
-                key={s.id}
-                className={
-                  (playing ? 'playing ' : '') + (g.lockedOut?.includes(s.id) ? 'locked-out' : '')
-                }
-              >
-                <div className="wheel-members">
-                  {s.members.map((id) => (
-                    <Character key={id} index={playerById(state, id)?.avatar ?? 0} />
-                  ))}
-                </div>
-                <b>{s.name}</b>
-                <strong>{dollars(g.toss || state.phase === 'solved' ? s.total : s.cash)}</strong>
-                {!g.toss && state.phase !== 'solved' && <span>Bank {dollars(s.total)}</span>}
-              </div>
-            )
-          })}
-        </div>
+        <WheelSeats game={g} />
       </section>
     </main>
   )
@@ -294,16 +292,10 @@ function CallLetter({
 }) {
   const { send } = useRoom()
   const ready = usePhaseDelay(700)
-  const choices = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((l) => g.speedUp || isVowel(l) === vowel)
+  const choices = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((l) => isVowel(l) === vowel)
   return (
     <>
-      <h3>
-        {vowel
-          ? 'Buy a vowel · $250'
-          : g.speedUp
-            ? 'Call any letter'
-            : wedges[g.spin!.wedge].label + ' · Pick a consonant'}
-      </h3>
+      <h3>{vowel ? 'Buy a vowel · $250' : wedges[g.spin!.wedge].label + ' · Pick a consonant'}</h3>
       <div className={'wheel-keyboard' + (vowel ? ' vowels' : '')}>
         {choices.map((l) => (
           <button
@@ -344,11 +336,11 @@ function WheelPhone({ game: g }: { game: WheelView }) {
             ? 'Toss-up'
             : g.double
               ? 'Double cash'
-              : g.speedUp
-                ? 'Speed round'
-                : 'Puzzle ' + state.round}{' '}
+              : 'Puzzle ' + state.round}{' '}
         · {g.category}
       </p>
+      <WheelFace game={g} />
+      <WheelSeats game={g} />
       {seat && hasWheelTeams(g.seats) && <b className="mint">{seat.name}</b>}
       {solving ? (
         <Solve game={g} />
@@ -406,9 +398,8 @@ function WheelPhone({ game: g }: { game: WheelView }) {
             </>
           ) : (
             <>
-              {phase === 'spinning' && <GameArt game="wheel" className="watch-wheel" />}
               <h2>
-                {locked && phase === 'tossup'
+                {seat && locked && phase === 'tossup'
                   ? 'Locked out this toss-up'
                   : phase === 'spinning'
                     ? 'Watch the wheel!'

@@ -104,11 +104,11 @@ function duel(r: Room, g: FeudState, now: number) {
   g.active = g.first = undefined
   if (!g.duel.length) return settle(r, g, now)
   if (g.duel.length === 1) return ask(r, g, now, g.duel[0])
-  phase(r, 'faceoff', now, 15)
+  phase(r, 'faceoff', now)
 }
 function ask(r: Room, g: FeudState, now: number, id: string) {
   g.active = id
-  phase(r, 'faceoff', now, 15)
+  phase(r, 'faceoff', now)
 }
 function settle(r: Room, g: FeudState, now: number, winner?: Team) {
   g.winner = winner
@@ -117,7 +117,7 @@ function settle(r: Room, g: FeudState, now: number, winner?: Team) {
     syncTeams(r, g.teams, g.scores)
   }
   g.active = undefined
-  phase(r, 'feudBoard', now, 8)
+  phase(r, 'feudBoard', now, 5)
 }
 function survey(r: Room, g: FeudState, now: number, first?: string) {
   const ids = g.control ? members(r, g, g.control) : alive(r, g)
@@ -129,7 +129,7 @@ function survey(r: Room, g: FeudState, now: number, first?: string) {
     first && ids.includes(first)
       ? first
       : [...order.slice(index), ...order.slice(0, index)].find((id) => ids.includes(id))
-  phase(r, 'survey', now, 20)
+  phase(r, 'survey', now)
 }
 function control(r: Room, g: FeudState, now: number, play: boolean) {
   if (!play && g.control) g.control = otherTeam(g.control)
@@ -154,7 +154,7 @@ function faceResult(r: Room, g: FeudState, now: number, by: string, rank: number
   g.control = g.teams[winner]
   g.active = present(r).includes(winner) ? winner : members(r, g, g.control)[0]
   if (!g.active) return control(r, g, now, false)
-  phase(r, 'control', now, 8)
+  phase(r, 'control', now)
 }
 function guess(r: Room, g: FeudState, now: number, text?: string) {
   const by = g.active!
@@ -187,7 +187,7 @@ function guess(r: Room, g: FeudState, now: number, text?: string) {
     const rivals = members(r, g, otherTeam(g.control))
     g.active = g.duel.find((id) => rivals.includes(id)) ?? rivals[0]
     if (!g.active) return settle(r, g, now, g.control)
-    phase(r, 'feudSteal', now, 25)
+    phase(r, 'feudSteal', now)
     return
   }
   survey(r, g, now)
@@ -249,7 +249,7 @@ export function rosterChanged(r: Room, g: FeudState, now: number) {
 }
 
 export function play(r: Room, g: FeudState, p: Player, c: Command, now: number): Change {
-  if (now >= r.phaseEndsAt!) return { ignore: true }
+  if (r.phaseEndsAt !== null && now >= r.phaseEndsAt) return { ignore: true }
   if (
     c.type === 'buzz' &&
     r.phase === 'faceoff' &&

@@ -16,9 +16,29 @@ import {
   Vector3,
   type Scene,
 } from 'three'
-import { type TrackId } from '../../../shared/games/kart'
+import { course, type TrackId } from '../../../shared/games/kart'
 import { themes } from './theme'
+import { clear, lakeLevel, lakeSnow, sceneryLimit } from './Terrain'
 import { canvasMap, half, pi, randomSequence, Shapes } from './Shapes'
+
+// The mountains are real, solid cones. Place the entire base outside
+// the course's furthest extent in each direction, even on high ridges.
+export function mountains(track: TrackId) {
+  const random = randomSequence(271)
+  const { samples } = course(track)
+  if (track === 'starlight') return []
+  return Array.from({ length: 41 }, (_, i) => {
+    const angle = (i * pi * 2) / 41
+    const dx = Math.cos(angle),
+      dz = Math.sin(angle)
+    const radius = 36 + random() * 47,
+      h = random() * 32 + 27
+    let extent = 0
+    for (const p of samples) extent = Math.max(extent, (p.x - 111) * dx + p.z * dz)
+    const distance = Math.max(210 + random() * 39, extent + sceneryLimit(track, radius))
+    return { x: 111 + dx * distance, z: dz * distance, radius, angle, h }
+  })
+}
 
 export function buildSky(scene: Scene, b: Shapes, track: TrackId) {
   const theme = themes[track],
@@ -118,20 +138,16 @@ export function buildSky(scene: Scene, b: Shapes, track: TrackId) {
     sky.add(starsMesh)
   }
   if (!space) {
-    const base = track === 'chimney' ? -17 : track === 'reindeer' ? -24 : -2.4
+    const base =
+      track === 'chimney' ? -17 : track === 'reindeer' ? -24 : track === 'frostbite' ? lakeLevel : -2.4
     const floor = new Mesh(
-      new PlaneGeometry(1350, 1350),
+      track === 'frostbite' ? lakeSnow() : new PlaneGeometry(1350, 1350),
       new MeshBasicMaterial({ color: track === 'chimney' ? '#302458' : theme.ground }),
     )
     floor.rotation.x = -half
     floor.position.y = base
     scene.add(floor)
-    for (let i = 0; i < 41; i++) {
-      const angle = (i * pi * 2) / 41
-      const x = 111 + Math.cos(angle) * (210 + random() * 39),
-        z = Math.sin(angle) * (212 + random() * 38)
-      const w = 36 + random() * 47,
-        h = random() * 32 + 27
+    for (const { x, z, radius: w, angle, h } of mountains(track)) {
       b.add('cone', theme.shade, x, base + h / 2, z, w, h, w, 0, angle, 0, 'matte')
       b.add(
         'cone',
@@ -147,7 +163,7 @@ export function buildSky(scene: Scene, b: Shapes, track: TrackId) {
         0,
         'matte',
       )
-      if (!night) {
+      if (!night && clear(track, x * 0.78 + 9, z * 0.8, 21)) {
         const y = 36 + random() * 30
         for (let j = 0; j < 3; j++)
           b.add(

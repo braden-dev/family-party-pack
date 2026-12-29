@@ -27,6 +27,8 @@ export type Game =
   | TriviaState
 export type Room = {
   code: string
+  tvConnected: boolean
+  hadTv: boolean
   tvKey: string
   credentials: Record<string, string>
   players: Player[]

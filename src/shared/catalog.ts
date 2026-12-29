@@ -46,7 +46,7 @@ const taboo = [
   'Correct +1. Buzzed −1. Highest score wins.',
 ] as const
 const trivia = [
-  'Answer fast. Quicker is worth more.',
+  'Take your time. Quick answers earn a bonus.',
   'The room votes on what comes next.',
   'Bet up to everything on the final question. Top score wins.',
 ] as const
@@ -200,8 +200,12 @@ export const games = {
       'Hold Drift into turns, then release to boost',
       'Grab gifts and tap Item to fire',
     ],
-    stakes: 'Finish 1st to 6th for 15, 12, 10, 8, 6 or 4 points. Most points wins. Off-road slows you down!',
-    summary: ['Hold Gas to drive (press at GO for a Rocket Start!).', 'Hold Drift through turns, tap Item to fire!'],
+    stakes:
+      'Finish 1st to 6th for 15, 12, 10, 8, 6 or 4 points. Most points wins. Off-road slows you down!',
+    summary: [
+      'Hold Gas to drive (press at GO for a Rocket Start!).',
+      'Hold Drift through turns, tap Item to fire!',
+    ],
     icons: ['🏎️', '🔥', '🎁'],
   },
 } as const satisfies Record<
@@ -225,7 +229,7 @@ export const clamp = (n: number, low: number, high: number) => Math.min(high, Ma
 export const familyGuide = {
   steps: [
     'Draw the picture on your phone.',
-    'Look at the artwork on TV.',
+    'Look at the artwork.',
     'Tap the matching picture to score.',
   ],
   icons: ['🎨', '👀', '👆'],

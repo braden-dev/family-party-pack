@@ -182,7 +182,7 @@ export function next(r: Room, g: StockingState, now: number) {
       // Nine traps in eighteen cards guarantee a repeat before the deck runs out.
       if (!g.bust) bankAbsent(r, g)
       if (g.bust || !inside(g).length) phase(r, 'wrap', now, 4)
-      else phase(r, 'decision', now, 9)
+      else phase(r, 'decision', now)
       return
     case 'decision':
       return bank(r, g, now)

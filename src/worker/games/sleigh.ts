@@ -47,7 +47,7 @@ export function begin(r: Room, now: number, previous?: SleighState) {
     bonus: 0,
     stats: previous?.stats ?? {},
   }
-  phase(r, 'pick', now, 30)
+  phase(r, 'pick', now)
 }
 export const readiness = (r: Room, g: SleighState) =>
   progress(online(r, g.roster), (id) => g.choices[id] !== undefined)

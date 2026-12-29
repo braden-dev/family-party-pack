@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Mesh, Raycaster, Vector3 } from 'three'
 import {
   angleDelta,
   avoidTraffic,
@@ -22,6 +23,7 @@ import {
   rescueTime,
   rocketTime,
   sampleTrack,
+  snowWidth,
   steerCurve,
   trackIds,
   tracks,
@@ -30,6 +32,9 @@ import {
   type Settings,
   type TrackId,
 } from '../src/shared/games/kart'
+import { sceneryLayout } from '../src/client/games/kart/Scenery'
+import { mountains } from '../src/client/games/kart/Sky'
+import { lakeSnow, snowGeometry, roadSteps } from '../src/client/games/kart/Terrain'
 import { Session } from '../src/client/games/kart/Session'
 import type { Command } from '../src/shared/protocol'
 import { soundtrack } from '../src/client/audio/bgm'
@@ -81,6 +86,85 @@ describe('Sleigh Kart course geometry and local driving', () => {
   it('splits the eight original routes into two complete, disjoint cups', () => {
     expect([...cupTracks(0), ...cupTracks(1)]).toEqual(trackIds)
     expect(new Set(trackIds.map((id) => tracks[id].name)).size).toBe(8)
+  })
+  it('cuts the complete ice road out of the Frostbite snow floor', () => {
+    const floor = new Mesh(lakeSnow())
+    const ray = new Raycaster(new Vector3(), new Vector3(0, 0, -1))
+    const w = tracks.frostbite.halfWidth
+    for (let i = 0; i < roadSteps; i++) {
+      for (const lane of [-w - 2, -w - 1.5, 0, w + 1.5, w + 2]) {
+        const p = sampleTrack('frostbite', (i + 0.5) / roadSteps, lane)
+        // ShapeGeometry is in XY before Sky rotates the mesh into XZ.
+        ray.ray.origin.set(p.x, -p.z, 1)
+        expect(ray.intersectObject(floor).length > 0).toBe(Math.abs(lane) > w + 1.5)
+      }
+    }
+    floor.geometry.dispose()
+    if (!Array.isArray(floor.material)) floor.material.dispose()
+  })
+  it.each(trackIds)('keeps snow and scenery clear of the entire %s road', (track) => {
+    const { halfWidth, edge } = tracks[track]
+    const { samples, length } = course(track)
+    const verge = edge === 'snow' ? snowWidth : 0
+    const layout = sceneryLayout(track)
+    const peaks = mountains(track)
+    expect(peaks).toHaveLength(track === 'starlight' ? 0 : 41)
+    expect(layout.stars.length || layout.verges.length).toBeGreaterThan(0)
+    if (track !== 'starlight') {
+      expect(layout.houses.length).toBeGreaterThan(0)
+      expect(layout.mounds.length).toBeGreaterThan(0)
+    }
+    // Check the whole horizontal footprint regardless of elevation. A tall
+    // mountain's centre may be well clear while its base covers a hairpin.
+    const props = [...peaks, ...Object.values(layout).flat()]
+    const intrusions = props.filter(({ x, z, radius }) => {
+      const distance = Math.abs(projectTrack(track, x, z).lane)
+      return distance < halfWidth + verge + radius + 5 - 1e-6
+    })
+    expect(intrusions).toEqual([])
+    for (const side of [-1, 1]) {
+      const mesh = snowGeometry(track, side)
+      if (!mesh) {
+        expect(edge).not.toBe('snow')
+        continue
+      }
+      const pos = mesh.getAttribute('position')
+      const stride = pos.count / (roadSteps + 1)
+      expect(stride).toBeGreaterThan(1)
+      let minClearance = Infinity,
+        minRemote = Infinity,
+        maxExcess = -Infinity
+      for (let i = 0; i < pos.count; i++) {
+        const u = Math.floor(i / stride) / roadSteps
+        const x = pos.getX(i),
+          y = pos.getY(i),
+          z = pos.getZ(i)
+        const nearest = projectTrack(track, x, z, u)
+        if (y > nearest.y - 0.5)
+          minClearance = Math.min(minClearance, Math.abs(nearest.lane) - halfWidth)
+        const p = sampleTrack(track, u)
+        const curvature =
+          (side *
+            angleDelta(
+              sampleTrack(track, u + 0.5 / roadSteps).angle -
+                sampleTrack(track, u - 0.5 / roadSteps).angle,
+            ) *
+            roadSteps) /
+          length
+        maxExcess = Math.max(maxExcess, Math.hypot(p.x - x, p.z - z) - 0.72 / Math.max(0.001, curvature))
+        if (y <= -2.5) continue
+        for (const [j, q] of samples.entries()) {
+          const delta = Math.abs(j / samples.length - u)
+          if (Math.min(delta, 1 - delta) >= 0.04)
+            minRemote = Math.min(minRemote, (x - q.x) ** 2 + (z - q.z) ** 2)
+        }
+      }
+      expect(maxExcess).toBeLessThan(0.0001)
+      expect(Math.sqrt(minRemote)).toBeGreaterThanOrEqual(halfWidth + snowWidth + 2)
+      expect(minClearance).toBeGreaterThanOrEqual(1.5)
+      expect(minClearance).toBeLessThan(2)
+      mesh.dispose()
+    }
   })
   it.each(trackIds)(
     'closes and banks %s without tangent jumps, shortcuts or inverted inside curbs',
@@ -796,7 +880,7 @@ describe('the authoritative grid, relay and finish', () => {
     expect(d.boostUntil).toBe(until)
   })
   it.each([0, 1] as const)('awards 15/12/10/8/6/4 points and progresses cup %i exactly once', (cup) => {
-    const { r, start, ok, tick, get, state, score } = party(6)
+    const { r, start, ok, send, tick, get, state, score } = party(6)
     start('kart')
     ok({ type: 'kartSetup', cup })
     ok({ type: 'next' })
@@ -810,8 +894,12 @@ describe('the authoritative grid, relay and finish', () => {
       for (const [j, value] of cupPoints.entries()) expect(score('p' + (j + 1))).toBe(value * (i + 1))
       if (i < 3) {
         expect(r.phase).toBe('standings')
-        expect(r.phaseEndsAt! - r.phaseStartedAt).toBe(10000)
-        tick()
+        expect(r.phaseEndsAt).toBeNull()
+        expect(deadline(r)).toBe(Infinity)
+        expect(expire(r, r.phaseStartedAt + 60000)).toBe(false)
+        expect(send({ type: 'next' }, 'p2').error).toBeTruthy()
+        expect(r.phase).toBe('standings')
+        ok({ type: 'next' }, i % 2 ? undefined : 'p1')
       }
     }
     expect(r.phase).toBe('awards')

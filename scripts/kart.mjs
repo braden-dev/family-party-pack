@@ -183,6 +183,7 @@ async function hud(p) {
       '.k-phone-top .k-map',
       '.k-assist',
       '.remote-toggle',
+      '.phone-sound',
     ]
     return targets
       .map((selector) => {
@@ -393,10 +394,121 @@ async function freeDrive(tv, host, guest) {
   await click(tv, 'Back to game shelf')
   await phase(host, 'lobby')
 }
+// Exercise the actual chase camera under assisted driving. The sharpest
+// Frostbite corner is at 41.4%, immediately after the old mountain overlap.
+async function frostbiteLap(host, tv) {
+  await phase(host, 'racing')
+  const view = tv ?? host
+  console.log('WebGL', await raceView(view))
+  assert.equal(await host.evaluate(() => window.probe.state.game.track), 'frostbite')
+  const at = async (progress, name) => {
+    await host.waitForFunction(
+      (target) => {
+        const { poses, state } = window.probe
+        const last = poses.at(-1)
+        return last?.turn === state.turn && last.lap === 1 && last.progress >= target
+      },
+      progress,
+      { timeout: 30000 },
+    )
+    await capture(view, 'frostbite-' + name)
+    const lap = await host.evaluate(() => window.probe.poses.at(-1).progress)
+    console.log('Frostbite lap position', lap)
+    assert.ok(lap < progress + 0.025)
+  }
+  if (tv) {
+    await at(0.38, 'fixed-tv')
+    return
+  }
+  await at(0.12, 'north-phone')
+  await at(0.26, 'ridge-phone')
+  await at(0.38, 'fixed-phone')
+  await at(0.411, 'bend-phone')
+  await at(0.55, 'east-phone')
+  await at(0.69, 'south-phone')
+  await at(0.86, 'west-phone')
+  await at(0.96, 'home-phone')
+  await raceView(host)
+}
+
+async function phoneCup() {
+  const host = await client('Phone only', 844, 390, true)
+  await host.goto(origin)
+  await host.locator('.create-phone').tap()
+  await phase(host, 'lobby')
+  assert.equal(await host.evaluate(() => window.probe.state.tvConnected), false)
+  await setup(host, host)
+  assert.equal(await host.evaluate(() => window.probe.state.phaseEndsAt), null)
+  await click(host, '3 laps')
+  await host.waitForFunction(() => window.probe.state.game.laps === 3)
+  await click(host, '2 laps')
+  await click(host, 'Kid Assist')
+  await host.waitForFunction(() => window.probe.state.game.assists.includes('p1'))
+  await capture(host, 'phone-only-setup', 500)
+  await click(host, 'Start race')
+  for (let round = 1; round <= 3; round++) {
+    await phase(host, 'racing')
+    await raceView(host)
+    if (round === 1) {
+      await host.locator('.k-rank').tap()
+      await host.locator('.k-running li').nth(5).waitFor()
+      await capture(host, 'phone-only-live', 1200)
+      await host.locator('.k-rank').tap()
+      await orientations(host)
+    }
+    await click(host, 'Host Remote')
+    await click(host, 'Skip')
+    await phase(host, 'standings')
+    if (round === 1) {
+      await capture(host, 'phone-only-standings', 850)
+      await host.waitForTimeout(10500)
+    }
+    assert.equal(await host.evaluate(() => window.probe.state.phaseEndsAt), null)
+    assert.equal(await host.locator('.k-table li').count(), 6)
+    await click(host, 'Next Race')
+  }
+  await frostbiteLap(host)
+  await phase(host, 'awards', 100000)
+  assert.equal(await host.evaluate(() => window.probe.state.hadTv), false)
+  await host.locator('.k-platform .medal-0').first().waitFor()
+  await capture(host, 'phone-only-podium', 900)
+  console.log('PASS phone-only cup, host-paced standings, full Frostbite race and podium')
+}
+
+async function frostbiteTV() {
+  const tv = await client('TV', 1440, 810)
+  const host = await client('Driver', 844, 390, true)
+  await tv.goto(origin)
+  await click(tv, 'Host on a TV Screen')
+  const code = await tv.locator('.room-code').textContent()
+  await host.goto(origin + '/?room=' + code)
+  await host.locator('#name').fill('Holly')
+  await click(host, 'Join ' + code)
+  await phase(host, 'lobby')
+  await setup(tv, host)
+  await click(tv, 'Single Race 1 track')
+  await click(tv, 'Frostbite Ice Lake')
+  await click(host, 'Kid Assist')
+  await tv.waitForFunction(() => window.probe.state.game.assists.includes('p1'))
+  await click(tv, 'Start race')
+  await frostbiteLap(host, tv)
+}
+const frostbite = process.env.KART_FROSTBITE
+if (frostbite) {
+  try {
+    if (frostbite !== 'tv') await phoneCup()
+    if (frostbite !== 'phone') await frostbiteTV()
+    for (const p of clients) errors.push(...(await p.evaluate(() => window.probe.errors)))
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+  process.exit(0)
+}
 const tv = await client('TV', 1440, 810)
 try {
   await tv.goto(origin)
-  await click(tv, 'Host on TV')
+  await click(tv, 'Host on a TV Screen')
   const code = await tv.locator('.room-code').textContent()
   const phones = []
   for (const [index, name] of ['Holly', 'Leo'].entries()) {
@@ -768,7 +880,8 @@ try {
           assert.ok(clipping <= 1, 'Cup standings exceed their panel by ' + clipping + 'px')
         }
       }
-      if (i !== 0 || !long) await click(tv, 'Next Race')
+      assert.equal(await tv.evaluate(() => window.probe.state.phaseEndsAt), null)
+      await click(i === 0 ? host : tv, 'Next Race')
       await phase(tv, 'countdown')
     }
   }

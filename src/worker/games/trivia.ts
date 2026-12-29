@@ -1,13 +1,7 @@
 import type { TriviaView } from '../../shared/games/classics'
 import type { Command, Player } from '../../shared/protocol'
 import { triviaCategories, triviaQuestions, type TriviaCategory } from '../decks/trivia.deck'
-import {
-  answerSeconds,
-  difficultyRamp,
-  maxWager,
-  settleWager,
-  triviaPoints,
-} from '../decks/trivia.logic'
+import { difficultyRamp, maxWager, settleWager, triviaPoints } from '../decks/trivia.logic'
 import {
   best,
   drawIndex,
@@ -67,7 +61,7 @@ function vote(r: Room, g: TriviaState, now: number) {
   g.options = unplayed(g).slice(0, 3)
   g.votes = {}
   g.roster = present(r)
-  phase(r, 'category', now, 10)
+  phase(r, 'category', now)
 }
 function ask(r: Room, g: TriviaState, now: number) {
   const category = g.played.at(-1)!
@@ -86,7 +80,7 @@ function ask(r: Room, g: TriviaState, now: number) {
   g.gained = {}
   if (!final(r)) g.roster = present(r)
   for (const id of g.roster) stats(g, id)
-  phase(r, 'question', now, answerSeconds)
+  phase(r, 'question', now)
 }
 function reveal(r: Room, g: TriviaState, now: number) {
   const q = triviaQuestions[g.question]
@@ -105,7 +99,7 @@ function reveal(r: Room, g: TriviaState, now: number) {
     const score = player(r, id)!.score
     const change = final(r)
       ? settleWager(score, g.wagers[id] ?? 0, correct) - score
-      : triviaPoints(correct, g.elapsed[id], streak)
+      : triviaPoints(correct, g.elapsed[id])
     g.gained[id] = change
     points(r, id, change)
   }
@@ -133,7 +127,7 @@ export function next(r: Room, g: TriviaState, now: number) {
       g.played.push(g.options[plurality(Object.values(g.votes)) ?? 0])
       return ask(r, g, now)
     case 'wager':
-      // Phones auto-lock their slider before timeout. A missing phone risks nothing.
+      // Skipping leaves unconfirmed wagers at zero.
       for (const id of g.roster) g.wagers[id] ??= 0
       return ask(r, g, now)
     case 'question':
@@ -144,7 +138,7 @@ export function next(r: Room, g: TriviaState, now: number) {
       if (final(r)) {
         g.played.push(unplayed(g)[0])
         g.roster = present(r)
-        return phase(r, 'wager', now, 20)
+        return phase(r, 'wager', now)
       }
       if (r.round % 2) return vote(r, g, now)
       ask(r, g, now)
@@ -162,7 +156,12 @@ export function readiness(r: Room, g: TriviaState) {
 export function play(r: Room, g: TriviaState, p: Player, c: Command, now: number): Change {
   const id = p.id
   const replies = responses(r, g)
-  if (!replies || !g.roster.includes(id) || id in replies || now >= r.phaseEndsAt!)
+  if (
+    !replies ||
+    !g.roster.includes(id) ||
+    id in replies ||
+    (r.phaseEndsAt !== null && now >= r.phaseEndsAt)
+  )
     return { ignore: true }
   if (c.type === 'triviaVote' && r.phase === 'category') g.votes[id] = c.index
   else if (c.type === 'triviaWager' && r.phase === 'wager')

@@ -178,8 +178,10 @@ export class GameRoom extends DurableObject<Env> {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/init/') && request.method === 'POST') {
       if (this.room) return new Response(null, { status: 409 })
-      this.room = createRoom(url.pathname.slice(6), crypto.randomUUID())
-      connection(this.room, { role: 'tv' }, false, Date.now())
+      this.room = createRoom(
+        url.pathname.slice(6),
+        url.searchParams.get('mode') === 'phone' ? '' : crypto.randomUUID(),
+      )
       await this.save()
       return new Response(this.room.tvKey)
     }
@@ -192,6 +194,7 @@ export class GameRoom extends DurableObject<Env> {
           exists: true,
           playerCount: r.players.filter((p) => p.connected && !p.isSpectator).length,
           ownsTV,
+          ...(!r.tvKey && { canDisplay: true }),
         },
         { headers: { 'Cache-Control': 'no-store' } },
       )
@@ -201,7 +204,7 @@ export class GameRoom extends DurableObject<Env> {
     const role = url.searchParams.get('role'),
       playerId = url.searchParams.get('playerId')
     let v: Viewer
-    if (role === 'tv' && this.ownsTV(request, r)) v = { role }
+    if (role === 'tv' && (!r.tvKey || this.ownsTV(request, r))) v = { role }
     else if (
       role === 'player' &&
       playerId &&

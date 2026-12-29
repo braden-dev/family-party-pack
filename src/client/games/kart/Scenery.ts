@@ -1,5 +1,5 @@
 import { Group, InstancedMesh, Matrix4, MeshBasicMaterial, Object3D, type Scene } from 'three'
-import { course, sampleTrack, snowWidth, tracks, type TrackId } from '../../../shared/games/kart'
+import { sampleTrack, tracks, type TrackId } from '../../../shared/games/kart'
 import {
   candy,
   canvasMap,
@@ -15,6 +15,7 @@ import {
   type Palette,
 } from './Shapes'
 import { themes } from './theme'
+import { clear, sceneryLimit } from './Terrain'
 
 const snow = '#fffafa',
   pine = '#118678',
@@ -208,30 +209,98 @@ function starGate(b: Shapes, width: number) {
   }
 }
 
-export function scenery(scene: Scene, b: Shapes, palette: Palette, track: TrackId) {
+// Footprints include roof corners, splayed crystal tips, gift stacks and
+// the rock ledges beneath the props. Apply the instance scale before placement.
+const vergeRadius = {
+  evergreen: 2.5,
+  candycane: 3.6,
+  gingerbread: 3.6,
+  frostbite: 2.8,
+  workshop: 4,
+  reindeer: 7.1,
+  chimney: 6.9,
+  starlight: 0,
+}
+export function sceneryLayout(track: TrackId) {
   const random = randomSequence(33)
-  const w = tracks[track].halfWidth,
-    theme = themes[track],
-    { samples } = course(track)
-  const smoke: { x: number; y: number; z: number }[] = []
-  const clear = (x: number, z: number, distance: number) => {
-    for (let i = 0; i < samples.length; i += 3) {
-      const p = samples[i]
-      if ((p.x - x) ** 2 + (p.z - z) ** 2 < (w + distance) ** 2) return false
+  const stars = [],
+    planets = [],
+    verges = [],
+    houses = [],
+    mounds = []
+  if (track === 'starlight') {
+    for (let i = 0; i < 360; i++) {
+      const p = sampleTrack(
+        track,
+        random(),
+        (random() < 0.5 ? -1 : 1) * (sceneryLimit(track, 0) + random() * 68),
+      )
+      const y = p.y + random() * 48 - 23
+      const size = 0.28 + random() ** 4 * 2.73
+      const radius = size * 1.2
+      if (clear(track, p.x, p.z, radius)) stars.push({ ...p, i, y, size, radius })
     }
-    return true
+    for (const [x, y, z, scale] of [
+      [59, 33, -168, 12],
+      [120, 32, 200, 15],
+      [-65, -10, 44, 11],
+      [289, 34, -5, 15],
+    ]) {
+      const radius = scale * 1.61 * 1.14
+      if (clear(track, x, z, radius)) planets.push({ x, y, z, scale, radius })
+    }
+  } else {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 58; i++) {
+        const scale = 0.78 + random() * 0.37
+        const radius = Math.max(vergeRadius[track] * scale, tracks[track].edge === 'snow' ? 4.3 : 0)
+        const p = sampleTrack(
+          track,
+          (i + 0.43) / 58,
+          side * (sceneryLimit(track, radius) + random() * 1.6),
+        )
+        if (clear(track, p.x, p.z, radius)) verges.push({ ...p, side, i, scale, radius })
+      }
+      for (let i = 0; i < 36; i++) {
+        const house =
+          track === 'gingerbread' ||
+          track === 'chimney' ||
+          ((track === 'evergreen' || track === 'candycane' || track === 'workshop') && i % 5 === 1)
+        const scale = 1.18 + random() * 0.56
+        const radius = house ? Math.max(10.3, 6.4 * scale) : track === 'workshop' ? 8.3 * scale : 5.7
+        const p = sampleTrack(
+          track,
+          (i + 0.43) / 36,
+          side * (sceneryLimit(track, radius) + 6 + random() * 3.7),
+        )
+        if (clear(track, p.x, p.z, radius)) houses.push({ ...p, side, i, scale, radius, house })
+      }
+    }
+    for (let i = 0; i < 280; i++) {
+      const x = random() * 435 - 116,
+        z = random() * 435 - 219,
+        h = random() * 7
+      const radius = Math.max(10, 9 + h)
+      if (clear(track, x, z, radius)) mounds.push({ x, z, h, radius })
+    }
   }
+  return { stars, planets, verges, houses, mounds }
+}
+
+export function scenery(scene: Scene, b: Shapes, palette: Palette, track: TrackId) {
+  const random = randomSequence(43)
+  const w = tracks[track].halfWidth,
+    theme = themes[track]
+  const smoke: { x: number; y: number; z: number }[] = []
+  const { stars, planets, verges, houses, mounds } = sceneryLayout(track)
   gantry(scene, b, track)
   const space = track === 'starlight'
   if (space) {
     for (const t of [0.042, 0.155, 0.164, 0.314, 0.479, 0.488, 0.497, 0.675, 0.828, 0.934]) {
       b.on(sampleTrack(track, t), () => starGate(b, w + 0.91))
     }
-    for (let i = 0; i < 360; i++) {
-      const p = sampleTrack(track, random(), (random() < 0.5 ? -1 : 1) * (w + 5 + random() * 68))
-      const y = p.y + random() * 48 - 23
-      if (!clear(p.x, p.z, 3.6)) continue
-      const size = 0.28 + random() ** 4 * 2.73
+    for (const p of stars) {
+      const { i, size, y } = p
       b.add(
         'star',
         i % 4 ? '#ffe165' : '#84e7ff',
@@ -247,131 +316,87 @@ export function scenery(scene: Scene, b: Shapes, palette: Palette, track: TrackI
         i % 2 ? 'bright' : 'paint',
       )
     }
-    for (const [x, y, z, scale] of [
-      [59, 33, -145, 12],
-      [120, 32, 200, 15],
-      [-65, -10, 44, 11],
-      [289, 34, -5, 15],
-    ]) {
+    for (const { x, y, z, scale } of planets) {
       b.ball('#ec619a', x, y, z, scale)
       b.add('ring', '#ffdb8c', x, y, z, scale * 1.61, scale * 1.61, scale * 0.4, 1.2, 0, 0.5, 'bright')
     }
     return () => {}
   }
-  // Populate the verges in road coordinates. Reject placements encroaching
-  // on another segment, especially the inside of a hairpin.
-  const verge = tracks[track].edge === 'snow' ? snowWidth : 0
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 58; i++) {
-      const t = (i + 0.43) / 58,
-        p = sampleTrack(track, t, side * (w + verge + 3 + random() * 1.6))
-      const facing = -p.angle - side * half + side * 0.41
-      if (!clear(p.x, p.z, verge + 2.4)) continue
-      if (tracks[track].edge === 'snow') {
-        b.on(p, () => b.add('plane', '#aaaaff', 0, -0.045, 0, 6.4, 5.65, 1, -half, 0, 0, 'shadow'))
-      }
-      b.at(p.x, p.y - 0.32, p.z, facing, 0.78 + random() * 0.37, () => {
-        if (track === 'candycane') {
-          if (i % 3 === 0) candyCane(b)
-          else if (i % 3 === 1) gift(b, candy[i % 6], cream)
-          else tree(b, true, pine)
-        } else if (track === 'gingerbread') {
-          for (let k = -1; k <= 1; k++)
-            b.add('bead', candy[(i + k + 7) % 6], k * 2.1, 0.47, 0, 0.79, 1.44, 0.83)
-          if (i % 4 === 1) candyCane(b)
-        } else if (track === 'frostbite') {
-          if (i % 3 === 0) snowman(b, candy[i % 6])
-          else
-            for (let k = -1; k <= 1; k++) {
-              const h = k ? 2 + random() * 2 : 4 + random() * 4
-              b.add(
-                'rock',
-                k ? '#5cd9f7' : '#928df9',
-                k * 0.98,
-                h / 2,
-                0,
-                0.87,
-                h * 0.73,
-                0.94,
-                0,
-                0,
-                -k * 0.28,
-                'matte',
-              )
-              b.add(
-                'rock',
-                '#c5ffff',
-                k * 0.98,
-                h * 0.8,
-                0,
-                0.5,
-                h * 0.46,
-                0.49,
-                0,
-                0,
-                -k * 0.28,
-                'glass',
-              )
-            }
-        } else if (track === 'workshop') {
-          b.at(0, -2.4, 0, 0, 1.74, () => gift(b, candy[i % 6], i % 2 ? cream : gold))
-          if (i % 3 === 1) b.at(0, 2.69, 0, 0.2, 1.21, () => gift(b, candy[(i + 2) % 6]))
-        } else if (track === 'chimney') {
-          b.box(theme.shade, 0, -4.2, 0, 12, 8.4, 5.9)
-          b.box(snow, 0, 0, 0, 12.2, 0.47, 6.1)
-          chimney(b)
-          if (i % 2 === 0) smoke.push({ x: p.x, y: p.y + 3.6, z: p.z })
-        } else if (track === 'reindeer') {
-          b.add('rock', '#626186', 0, -7.6, 0, 7.1, 8.2, 4, 0, 0, 0, 'matte')
-          b.add('bead', snow, 0, -0.05, 0, 5.2, 1.2, 2.94)
-          if (i % 2 === 0) lantern(b)
-          else tree(b, false, pine)
-        } else if (i % 8 === 0) snowman(b, red)
-        else tree(b, i % 3 === 1, i % 2 ? pine : '#0b9e8a')
-      })
+  for (const p of verges) {
+    const { i, side, scale } = p
+    const facing = -p.angle - side * half + side * 0.41
+    if (tracks[track].edge === 'snow') {
+      b.on(p, () => b.add('plane', '#aaaaff', 0, -0.045, 0, 6.4, 5.65, 1, -half, 0, 0, 'shadow'))
     }
-    for (let i = 0; i < 36; i++) {
-      const t = (i + 0.43) / 36,
-        p = sampleTrack(track, t, side * (w + verge + 10.75 + random() * 3.7))
-      if (!clear(p.x, p.z, verge + 7.9)) continue
-      const house =
-        track === 'gingerbread' ||
-        track === 'chimney' ||
-        ((track === 'evergreen' || track === 'candycane' || track === 'workshop') && i % 5 === 1)
-      if (tracks[track].edge === 'snow') {
-        b.on(p, () =>
-          b.add(
-            'plane',
-            '#ffffff',
-            0,
-            -0.22,
-            0,
-            house ? 14 : 8,
-            house ? 15 : 8,
-            1,
-            -half,
-            0,
-            0,
-            'shadow',
-          ),
-        )
-      }
-      b.at(
-        p.x,
-        p.y - (track === 'chimney' ? 5 : 1.2),
-        p.z,
-        -p.angle - side * half + side * 0.46,
-        1.18 + random() * 0.56,
-        () => {
-          if (house) cottage(b, track === 'gingerbread', i % 2 ? '#cf3a4c' : '#146582')
-          else if (track === 'workshop') {
-            b.box('#88402b', 0, 5, 0, 15, 14, 4)
-            for (const j of [-4, 0, 4]) b.box('#fff499', j, 6, 2.02, 2.41, 6, 0.4, 0, 'bright')
-            b.box('#421733', 0, 12, 0, 15.8, 0.93, 4.38)
-          } else tree(b, false, i % 2 ? pine : '#126c72')
-        },
+    b.at(p.x, p.y - 0.32, p.z, facing, scale, () => {
+      if (track === 'candycane') {
+        if (i % 3 === 0) candyCane(b)
+        else if (i % 3 === 1) gift(b, candy[i % 6], cream)
+        else tree(b, true, pine)
+      } else if (track === 'gingerbread') {
+        for (let k = -1; k <= 1; k++)
+          b.add('bead', candy[(i + k + 7) % 6], k * 2.1, 0.47, 0, 0.79, 1.44, 0.83)
+        if (i % 4 === 1) candyCane(b)
+      } else if (track === 'frostbite') {
+        if (i % 3 === 0) snowman(b, candy[i % 6])
+        else
+          for (let k = -1; k <= 1; k++) {
+            const h = k ? 2 + random() * 2 : 4 + random() * 4
+            b.add(
+              'rock',
+              k ? '#5cd9f7' : '#928df9',
+              k * 0.98,
+              h / 2,
+              0,
+              0.87,
+              h * 0.73,
+              0.94,
+              0,
+              0,
+              -k * 0.28,
+              'matte',
+            )
+            b.add('rock', '#c5ffff', k * 0.98, h * 0.8, 0, 0.5, h * 0.46, 0.49, 0, 0, -k * 0.28, 'glass')
+          }
+      } else if (track === 'workshop') {
+        b.at(0, -2.4, 0, 0, 1.74, () => gift(b, candy[i % 6], i % 2 ? cream : gold))
+        if (i % 3 === 1) b.at(0, 2.69, 0, 0.2, 1.21, () => gift(b, candy[(i + 2) % 6]))
+      } else if (track === 'chimney') {
+        b.box(theme.shade, 0, -4.2, 0, 12, 8.4, 5.9)
+        b.box(snow, 0, 0, 0, 12.2, 0.47, 6.1)
+        chimney(b)
+        if (i % 2 === 0) smoke.push({ x: p.x, y: p.y + 3.6, z: p.z })
+      } else if (track === 'reindeer') {
+        b.add('rock', '#626186', 0, -7.6, 0, 7.1, 8.2, 4, 0, 0, 0, 'matte')
+        b.add('bead', snow, 0, -0.05, 0, 5.2, 1.2, 2.94)
+        if (i % 2 === 0) lantern(b)
+        else tree(b, false, pine)
+      } else if (i % 8 === 0) snowman(b, red)
+      else tree(b, i % 3 === 1, i % 2 ? pine : '#0b9e8a')
+    })
+  }
+  for (const p of houses) {
+    const { i, side, scale, house } = p
+    if (tracks[track].edge === 'snow') {
+      b.on(p, () =>
+        b.add('plane', '#ffffff', 0, -0.22, 0, house ? 14 : 8, house ? 15 : 8, 1, -half, 0, 0, 'shadow'),
       )
     }
+    b.at(
+      p.x,
+      p.y - (track === 'chimney' ? 5 : 1.2),
+      p.z,
+      -p.angle - side * half + side * 0.46,
+      scale,
+      () => {
+        if (house) cottage(b, track === 'gingerbread', i % 2 ? '#cf3a4c' : '#146582')
+        else if (track === 'workshop') {
+          b.box('#88402b', 0, 5, 0, 15, 14, 4)
+          for (const j of [-4, 0, 4]) b.box('#fff499', j, 6, 2.02, 2.41, 6, 0.4, 0, 'bright')
+          b.box('#421733', 0, 12, 0, 15.8, 0.93, 4.38)
+        } else tree(b, false, i % 2 ? pine : '#126c72')
+      },
+    )
   }
   if (track === 'candycane')
     for (const t of [0.052, 0.21, 0.355, 0.579, 0.71, 0.896]) {
@@ -400,11 +425,7 @@ export function scenery(scene: Scene, b: Shapes, palette: Palette, track: TrackI
           b.add('ring', mint, s * 1.6, w + 5.02, 0.61, 1.47, 0.86, 2, 0, 0, s * 0.46)
       })
     }
-  for (let i = 0; i < 280; i++) {
-    const x = random() * 435 - 116,
-      z = random() * 435 - 219
-    if (!clear(x, z, verge + 17)) continue
-    const h = random() * 7
+  for (const { x, z, h } of mounds) {
     b.add('rock', theme.shade, x, -5, z, 8 + h, 10 + h, 9 + h, 0, random() * pi, 0, 'matte')
     b.add('bead', theme.ground, x, h - 0.5, z, 9, 5, 10)
     if (track !== 'workshop' && track !== 'chimney')

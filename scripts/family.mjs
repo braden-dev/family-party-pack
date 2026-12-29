@@ -70,11 +70,10 @@ async function shot(name, selectors = []) {
   }
 }
 const skip = async () => {
-  await click(tv, 'Skip')
+  await tv.locator('.tv-controls .host-actions button').first().click()
   await delay(160)
 }
 async function start(id, phase) {
-  await click(phone, 'Host Remote')
   await phone.locator('button.row-' + id).click()
   await phone.locator('button.row-' + id + '[aria-pressed=true]').waitFor()
   await click(phone, 'Start game')
@@ -94,7 +93,7 @@ async function shelf() {
 }
 try {
   await tv.goto(origin)
-  await click(tv, 'Host on TV')
+  await click(tv, 'Host on a TV Screen')
   const code = await tv.locator('.room-code').textContent()
   await phone.goto(origin + '/?room=' + code)
   await phone.locator('#name').fill('Gingerbread Granny')
@@ -167,7 +166,7 @@ try {
   for (const g of family) g.send({ type: 'accuse', id: g === bad[0] ? nice.state.me : culprit })
   await click(phone, 'Accuse ' + bad[0].state.players.find((p) => p.id === culprit).name)
   await until(() => guest.state.game.ready === 8)
-  assert(!guest.state.game.locking)
+  assert(guest.state.game.locking)
   await skip()
   await tv.locator('.phase-unmask').waitFor()
   await shot('unmask', ['.case-notes'])

@@ -30,8 +30,8 @@ export type GrinchState = {
   accused?: string
   tied?: boolean
   result?: Outcome
-  locking?: boolean
-  debate?: { earliest: number; deadline: number; lockAt?: number }
+  acknowledged: string[]
+  lockAt?: number
   guess?: number
   stats: Record<string, { wins: number; detective: number; steals: number }>
 }
@@ -52,14 +52,21 @@ export function begin(r: Room, now: number, previous?: GrinchState) {
     secret: Math.floor(Math.random() * 16),
     culprits,
     roster,
+    acknowledged: [],
     clues: {},
     votes: {},
     stats: previous?.stats ?? {},
   }
-  phase(r, 'deal', now, 12)
+  phase(r, 'deal', now)
 }
 export function readiness(r: Room, g: GrinchState) {
-  return progress(online(r, g.roster), (id) => (r.phase === 'clue' ? !!g.clues[id] : !!g.votes[id]))
+  return progress(online(r, g.roster), (id) =>
+    r.phase === 'deal'
+      ? g.acknowledged.includes(id)
+      : r.phase === 'clue'
+        ? !!g.clues[id]
+        : !!g.votes[id],
+  )
 }
 export function view(r: Room, g: GrinchState, id?: string): GrinchView {
   const revealed = ['unmask', 'steal', 'verdict', 'awards'].includes(r.phase)
@@ -71,7 +78,7 @@ export function view(r: Room, g: GrinchState, id?: string): GrinchView {
     roster: g.roster,
     spoken: r.spoken,
     speaker: g.speaker,
-    locking: g.locking,
+    locking: r.phase === 'debate' && g.lockAt !== undefined,
     ...readiness(r, g),
   }
   // TV and bluffers receive the word only once scoring is irreversible.
@@ -79,6 +86,7 @@ export function view(r: Room, g: GrinchState, id?: string): GrinchView {
     info.card = g.culprits.includes(id)
       ? { role: 'grinch', partner: g.culprits.find((other) => other !== id) }
       : { role: 'nice', word: boards[g.board].cards[g.secret] }
+    info.acknowledged = g.acknowledged.includes(id)
     info.myClue = g.clues[id]
     info.myVote = g.votes[id]
   }
@@ -114,38 +122,26 @@ function verdict(r: Room, g: GrinchState, now: number, result: Outcome) {
   if (result === 'stolen' && g.accused) stats(g, g.accused).steals++
   phase(r, 'verdict', now, 8)
 }
-// Fast votes leave room for at least 30 seconds of discussion, followed by
-// a visible three-second last call. Remember the full deadline in case a
-// temporarily absent voter returns before the lock.
-export function scheduleDebate(r: Room, g: GrinchState, now: number, extend = false) {
-  if (g.locking || !r.phaseEndsAt) return
-  const debate = (g.debate ??= { earliest: r.phaseStartedAt + 30000, deadline: r.phaseEndsAt })
-  if (extend) {
-    debate.earliest = Math.max(now, debate.earliest) + 30000
-    debate.deadline += 30000
-  }
-  debate.lockAt = undefined
-  r.phaseEndsAt = debate.deadline
-  if (!complete(readiness(r, g))) return
-  if (now < debate.earliest) debate.lockAt = debate.earliest
-  else g.locking = true
-  r.phaseEndsAt = Math.min(debate.deadline, Math.max(now, debate.earliest) + 3000)
+// Only a complete vote starts the last call. Revisions restart it.
+export function scheduleDebate(r: Room, g: GrinchState, now: number) {
+  if (!complete(readiness(r, g))) delete g.lockAt
+  else g.lockAt ??= now + 3000
 }
 function speak(r: Room, g: GrinchState, now: number) {
   if (g.speaker) g.clues[g.speaker] = 'spoken'
   g.speaker = online(r, g.roster).find((id) => !g.clues[id])
   if (g.speaker) phase(r, 'clue', now)
-  else phase(r, 'debate', now, 75)
+  else phase(r, 'debate', now)
 }
 export function next(r: Room, g: GrinchState, now: number) {
   switch (r.phase) {
     case 'deal':
       if (r.spoken) speak(r, g, now)
-      else phase(r, 'clue', now, 45)
+      else phase(r, 'clue', now)
       break
     case 'clue':
       if (r.spoken) speak(r, g, now)
-      else phase(r, 'debate', now, 75)
+      else phase(r, 'debate', now)
       break
     case 'debate': {
       const result = pluralityResult(Object.values(g.votes))
@@ -156,7 +152,7 @@ export function next(r: Room, g: GrinchState, now: number) {
     }
     case 'unmask':
       if (g.accused && g.culprits.includes(g.accused)) {
-        if (present(r).includes(g.accused)) phase(r, 'steal', now, 15)
+        if (present(r).includes(g.accused)) phase(r, 'steal', now)
         else verdict(r, g, now, 'caught')
       } else verdict(r, g, now, 'escaped')
       break
@@ -218,6 +214,10 @@ export function boardClue(board: number, text: string) {
 
 export function play(r: Room, g: GrinchState, { id }: Player, c: Command, now: number): Change {
   if (!g.roster.includes(id)) return fail('You’ll get a role next round.')
+  if (c.type === 'gotIt' && r.phase === 'deal') {
+    if (!g.acknowledged.includes(id)) g.acknowledged.push(id)
+    return {}
+  }
   if (c.type === 'said' && r.phase === 'clue' && r.spoken && g.speaker === id) {
     speak(r, g, now)
     return {}
@@ -230,6 +230,7 @@ export function play(r: Room, g: GrinchState, { id }: Player, c: Command, now: n
     return {}
   }
   if (c.type === 'accuse' && r.phase === 'debate' && c.id !== id && g.roster.includes(c.id)) {
+    if (g.votes[id] !== c.id) delete g.lockAt
     g.votes[id] = c.id
     return {}
   }

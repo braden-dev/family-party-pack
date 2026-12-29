@@ -13,13 +13,14 @@ import {
   padHalfWidth,
   pads,
   sampleTrack,
-  snowWidth,
   tracks,
   type TrackId,
 } from '../../../shared/games/kart'
 import { canvasMap, half, randomSequence, Shapes } from './Shapes'
 
 import { themes } from './theme'
+import { clear, roadSteps, sceneryLimit, shoulderWidth, snowGeometry } from './Terrain'
+
 function roadMap(track: TrackId) {
   const random = randomSequence(318)
   const { road } = themes[track]
@@ -169,15 +170,15 @@ export function buildRoad(scene: Scene, b: Shapes, track: TrackId) {
     const xyz: number[] = [],
       uv: number[] = [],
       indices: number[] = []
-    for (let i = 0; i <= 640; i++) {
-      const u = i / 640,
+    for (let i = 0; i <= roadSteps; i++) {
+      const u = i / roadSteps,
         base = i * 2
       for (const s of [0, 1]) {
         const p = sampleTrack(track, u, s ? right : left)
         xyz.push(p.x, p.y + (s ? h1 : h0), p.z)
         uv.push(s, u * repeat)
       }
-      if (i < 640) indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3)
+      if (i < roadSteps) indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3)
     }
     const geo = new BufferGeometry()
     geo.setAttribute('position', new Float32BufferAttribute(xyz, 3))
@@ -187,14 +188,13 @@ export function buildRoad(scene: Scene, b: Shapes, track: TrackId) {
     material.side = DoubleSide
     scene.add(new Mesh(geo, material))
   }
+  // The sheen is in the texture. Keep the ice depth-writing and opaque.
   const road = space
     ? new MeshBasicMaterial({ map: pavement })
     : new MeshPhongMaterial({
         map: pavement,
         shininess: track === 'frostbite' ? 20 : 48,
         specular: track === 'frostbite' ? 0xabc7ff : 0x18222b,
-        transparent: track === 'frostbite',
-        opacity: track === 'frostbite' ? 0.88 : 1,
       })
   ribbon(-w, w, 0, 0, repeats, road)
   const band = new MeshBasicMaterial({ map: stripes })
@@ -206,14 +206,11 @@ export function buildRoad(scene: Scene, b: Shapes, track: TrackId) {
     ribbon((w + 0.18) * s, (w + 0.95) * s, 0.13, 0.15, Math.round(length / (space ? 2.5 : 5.8)), band)
     ribbon((w + 0.95) * s, (w + 1.08) * s, 0.15, 0.03, 1, light)
     ribbon((w + 1.08) * s, (w + 1.08) * s, 0.03, -1.2, 1, trim)
-    if (edge === 'snow') {
-      // Carry the powder all the way out to a visible, rounded snowbank.
-      const bank = w + snowWidth
-      const height = -snowWidth * 0.029
-      ribbon((w + 1.05) * s, bank * s, -0.03, height, 1, foundation)
-      ribbon(bank * s, (bank + 1.2) * s, height, 0.45, 1, foundation)
-      ribbon((bank + 1.2) * s, (bank + 2.4) * s, 0.45, 0.61, 1, foundation)
-      ribbon((bank + 2.4) * s, (bank + 11) * s, 0.61, -0.75, 1, foundation)
+    const snow = snowGeometry(track, s)
+    if (snow) {
+      // Seal the narrow shoulder between the curb and the start of the powder.
+      ribbon((w + 1.08) * s, (w + shoulderWidth) * s, -0.03, -0.029 * shoulderWidth, 1, foundation)
+      scene.add(new Mesh(snow, foundation))
     }
     if (edge === 'rail') {
       ribbon((w + 0.75) * s, (w + 0.75) * s, 0.66, 0.98, 1, trim)
@@ -291,7 +288,8 @@ export function buildRoad(scene: Scene, b: Shapes, track: TrackId) {
     const bend = sampleTrack(track, i / 64).bend
     if (Math.abs(bend) < 0.77 || space || i < 3) continue
     const s = Math.sign(bend)
-    const p = sampleTrack(track, i / 64, -s * (w + (edge === 'snow' ? snowWidth : 0) + 1.55))
+    const p = sampleTrack(track, i / 64, -s * (sceneryLimit(track, 2) + 0.5))
+    if (!clear(track, p.x, p.z, 2)) continue
     b.at(p.x, p.y, p.z, -p.angle + s * 0.72, 1, () => {
       b.box('#3d3457', 0, 1.45, 0, 0.18, 2.9, 0.18)
       b.add('soft', '#342550', 0, 2.4, 0, 3.6, 1.65, 0.21)

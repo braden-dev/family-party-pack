@@ -45,7 +45,7 @@ function FeudBoard({ game: g }: { game: FeudView }) {
   useEffect(() => {
     if (state.phase !== 'feudBoard') return
     const timers = Array.from({ length: flips }, (_, i) => {
-      const wait = state.phaseStartedAt + 1050 + i * 760 - now()
+      const wait = state.phaseStartedAt + 550 + i * 540 - now()
       if (wait > 0) return window.setTimeout(() => synth.effect('ding'), wait)
     })
     return () => timers.forEach((t) => window.clearTimeout(t))
@@ -54,7 +54,7 @@ function FeudBoard({ game: g }: { game: FeudView }) {
   const highlight =
     state.phase === 'feudSteal' && g.control ? otherTeam(g.control) : (g.winner ?? g.control)
   return (
-    <main className="classic-tv feud-tv">
+    <section className="classic-tv feud-tv">
       <div className="feud-tally">
         {g.teams && (
           <TeamScore team="red" teams={g.teams} scores={g.scores} active={highlight === 'red'} />
@@ -81,7 +81,7 @@ function FeudBoard({ game: g }: { game: FeudView }) {
                   className={'feud-tile' + (sequence.includes(i) ? ' late-flip' : '')}
                   style={{
                     animationDelay: sequence.includes(i)
-                      ? 1050 + sequence.indexOf(i) * 760 + 'ms'
+                      ? 550 + sequence.indexOf(i) * 540 + 'ms'
                       : '0ms',
                   }}
                 >
@@ -96,7 +96,7 @@ function FeudBoard({ game: g }: { game: FeudView }) {
         {miss && (
           <div className="strike-burst" key={last.seq} role="status">
             <span>{'✕'.repeat(Math.max(1, strikes))}</span>
-            <b>{last.text.trim() ? '“' + last.text + '”' : "Time's up!"}</b>
+            <b>{last.text.trim() ? '“' + last.text + '”' : 'Skipped'}</b>
           </div>
         )}
       </div>
@@ -133,7 +133,7 @@ function FeudBoard({ game: g }: { game: FeudView }) {
           )}
         </div>
       )}
-    </main>
+    </section>
   )
 }
 function Answer({ game: g, suggest }: { game: FeudView; suggest: boolean }) {
@@ -214,8 +214,13 @@ function FeudPhone({ game: g }: { game: FeudView }) {
   }
   return (
     <Handheld className="feud-phone" active={active || buzzing || suggest} team={team}>
-      <p className="kicker">{instruction()}</p>
-      <h2>{g.prompt}</h2>
+      {(suggest || buzzing || decision || !!teammate || g.out?.includes(id)) && (
+        <p className="kicker">{instruction()}</p>
+      )}
+      <FeudBoard game={g} />
+      {g.last?.result === 'miss' && g.last.text && (
+        <small className="last-miss">Missed · “{g.last.text}”</small>
+      )}
       {buzzing ? (
         <Buzzer
           opens={Math.max(0, Math.ceil((g.buzzOpensAt! - time) / 1000))}
@@ -240,19 +245,7 @@ function FeudPhone({ game: g }: { game: FeudView }) {
         </>
       ) : active || suggest ? (
         <Answer key={state.turn} game={g} suggest={suggest} />
-      ) : (
-        <div className="feud-pocket">
-          <b>{g.bank}</b> {g.double ? 'double points' : 'in the bank'}
-          {!!g.strikes && <strong>{'✕'.repeat(g.strikes)}</strong>}
-        </div>
-      )}
-      {!buzzing && !decision && !g.huddle && found.length > 0 && (
-        <div className="feud-found">
-          {found.map((a) => (
-            <span key={a.label}>{a.label}</span>
-          ))}
-        </div>
-      )}
+      ) : null}
     </Handheld>
   )
 }

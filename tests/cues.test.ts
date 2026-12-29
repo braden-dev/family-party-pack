@@ -98,7 +98,7 @@ it('plays only one horn for a Taboo card even with simultaneous judges and extra
   })
   expect(calls).toEqual(['tabooHorn', undefined, undefined])
 })
-it('sounds the Wheel letter tick, Bankrupt and speed-up bell once each', () => {
+it('sounds the Wheel letter tick and Bankrupt once each', () => {
   const p = party(3)
   p.start('wheel')
   const g = p.state('wheel')
@@ -111,21 +111,16 @@ it('sounds the Wheel letter tick, Bankrupt and speed-up bell once each', () => {
   p.ok({ type: 'spin' }, g.active)
   g.spin!.wedge = 14
   before = structuredClone(p.snapshot())
-  p.tick()
+  p.step()
   expect(gameShowCue(p.snapshot(), before)).toBe('bankrupt')
   expect(gameShowCue(p.snapshot(), p.snapshot())).toBeUndefined()
-  do {
-    before = structuredClone(p.snapshot())
-    p.tick()
-  } while (!g.speedUp)
-  expect(gameShowCue(p.snapshot(), before)).toBe('ding')
 })
 it('switches to sneaky music for the wager and keeps each trivia reveal to one cue', () => {
   const p = party(1)
   p.start('trivia')
   while (p.r.phase !== 'awards') {
     const before = structuredClone(p.snapshot())
-    p.tick()
+    p.step()
     const current = p.snapshot()
     const final = current.round === 8 && current.phase !== 'awards'
     expect(soundtrack(current)).toBe(final ? '/audio/sneaky.mp3' : '/audio/action.mp3')

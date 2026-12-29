@@ -33,7 +33,7 @@ export function Intro() {
   const game = games[state.selected]
   const sketch = state.selected === 'sketch'
   const guide = sketch && state.sketchMode === 'family' ? familyGuide : game
-  const host = tv || me?.id === state.host
+  const host = tv ? !state.displayOnly : me?.id === state.host
   const ready = !!me && state.ready.includes(me.id)
   const group = playing(state)
   const steps =
@@ -57,7 +57,7 @@ export function Intro() {
             ]
         : guide.steps
   useEffect(() => {
-    if (!tv) return
+    if (!tv || !host) return
     const key = (event: KeyboardEvent) => {
       if (
         event.repeat ||
@@ -71,7 +71,7 @@ export function Intro() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [tv, send])
+  }, [tv, host, send])
   const start = (
     <button className="gold-btn intro-start" onClick={() => send({ type: 'next' })}>
       Got it — Let's Play! ▶
@@ -112,7 +112,7 @@ export function Intro() {
   return (
     <main className="intro rise">
       <h1>How to play</h1>
-      {sketch && <ModePicker />}
+      {sketch && host && <ModePicker />}
       <div className="steps">
         {steps.map((step, i) => (
           <div className="step-card" key={step}>
@@ -137,7 +137,7 @@ export function Intro() {
           </span>
         ))}
       </div>
-      {start}
+      {host ? start : <p>The host starts the game on their phone.</p>}
     </main>
   )
 }

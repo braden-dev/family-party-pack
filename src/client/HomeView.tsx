@@ -12,17 +12,29 @@ export function HomeView({ initial = '' }: { initial?: string }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const previous = ticket()
-  async function host() {
+  async function host(phone: boolean) {
     if (busy) return
     setBusy(true)
     setMessage('')
     void synth.unlock()
-    bgm.play('/audio/lobby.mp3')
+    if (!phone) bgm.play('/audio/lobby.mp3')
     try {
-      const res = await fetch('/api/rooms', { method: 'POST', signal: AbortSignal.timeout(10000) })
+      const res = await fetch(phone ? '/api/rooms?mode=phone' : '/api/rooms', {
+        method: 'POST',
+        signal: AbortSignal.timeout(10000),
+      })
       if (!res.ok) throw Error()
       const { code } = await res.json()
-      go('/tv/' + code)
+      if (phone) {
+        saveTicket({
+          roomCode: code,
+          playerId: newSeat(),
+          name: previous?.name ?? '',
+          avatar: previous?.avatar ?? 0,
+          isSpectator: false,
+        })
+        go('/play/' + code)
+      } else go('/tv/' + code)
     } catch {
       setMessage('Couldn’t start a party. Check your connection and try again.')
       setBusy(false)
@@ -30,17 +42,18 @@ export function HomeView({ initial = '' }: { initial?: string }) {
   }
   async function join(e: FormEvent) {
     e.preventDefault()
+    void synth.unlock()
     if (busy) return
     const clean = code.trim().toUpperCase()
     if (!validCode(clean)) {
-      setMessage('Enter the four characters shown on the TV.')
+      setMessage('Enter the four-character room code.')
       return
     }
     setMessage('')
     setBusy(true)
     try {
       if (!(await status(clean)).exists) {
-        setMessage('No party found. Check the TV code.')
+        setMessage('No party found. Check the room code.')
         return
       }
       go('/play/' + clean)
@@ -62,9 +75,18 @@ export function HomeView({ initial = '' }: { initial?: string }) {
         <div className="icon-circle">
           <Smartphone size={31} />
         </div>
-        <h1>Join a Room</h1>
+        <button className="primary full create-phone" onClick={() => host(true)} disabled={busy}>
+          <Smartphone />{' '}
+          <span>
+            Create Room<small>Play on Phones</small>
+          </span>
+        </button>
+        <div className="divider">
+          <span>OR</span>
+        </div>
+        <h1>🎟️ Join with Code</h1>
         <form onSubmit={join}>
-          <label htmlFor="code">Enter the code from the TV</label>
+          <label htmlFor="code">Enter the four-character room code</label>
           <input
             id="code"
             name="code"
@@ -86,7 +108,7 @@ export function HomeView({ initial = '' }: { initial?: string }) {
               )
             }}
           />
-          <button type="submit" className="primary full" disabled={busy}>
+          <button type="submit" className="pine-btn full" disabled={busy}>
             Join <ArrowRight />
           </button>
         </form>
@@ -103,10 +125,9 @@ export function HomeView({ initial = '' }: { initial?: string }) {
         <div className="divider">
           <span>OR</span>
         </div>
-        <button type="button" className="pine-btn full" onClick={host} disabled={busy}>
-          <Tv /> Host on TV
+        <button type="button" className="tv-host full" onClick={() => host(false)} disabled={busy}>
+          <Tv /> Host on a TV Screen
         </button>
-        <p className="fine">Start a party on your biggest screen</p>
       </section>
       <div className="home-friends" aria-hidden="true">
         <Character index={0} />
@@ -166,10 +187,11 @@ export function JoinView({ code, onJoin }: { code: string; onJoin: () => void })
   const [message, setMessage] = useState('')
   async function join(e: FormEvent) {
     e.preventDefault()
+    void synth.unlock()
     setBusy(true)
     try {
       if (!(await status(code)).exists) {
-        setMessage('That room has closed. Check the code on the TV.')
+        setMessage('That room has closed. Check the room code.')
         return
       }
       saveTicket({ roomCode: code, playerId: newSeat(), name: name.trim(), avatar, isSpectator: watch })

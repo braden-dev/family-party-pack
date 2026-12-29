@@ -116,7 +116,8 @@ async function fit(page, name) {
       .map((e) => e.innerText)
     return { width: d.scrollWidth - innerWidth, height: d.scrollHeight - innerHeight, clipped }
   })
-  if (metrics.width > 1 || metrics.height > 2 || metrics.clipped.length)
+  // Phones scroll vertically to fit the shared stage and private controller.
+  if (metrics.width > 1 || (page === tv && metrics.height > 2) || metrics.clipped.length)
     errors.push(name + ' exceeds viewport ' + JSON.stringify(metrics))
   return metrics
 }
@@ -182,16 +183,17 @@ async function checkShelf() {
   }
   const host = phones[0].page
   await capture(host, 'v3-lobby-phone')
-  await tap(host, 'Host Remote')
   await host.locator('.remote-shelf').waitFor()
   assert.equal(await host.locator('.remote-shelf .game-row').count(), 10)
-  await capture(host, 'v3-host-remote')
-  assert(await host.locator('.party-dialog').evaluate((d) => d.scrollHeight <= d.clientHeight + 2))
   await host.locator('.remote-shelf .row-grinch').tap()
   await host.locator('.mode-choice').waitFor()
   await fit(host, 'Grinch options')
-  assert(await host.locator('.party-dialog').evaluate((d) => d.scrollHeight <= d.clientHeight + 2))
   await host.locator('.remote-shelf .row-feud').tap()
+  await tap(host, 'Host Remote')
+  // Only the original TV browser can open the display in a TV-hosted room.
+  assert.equal(await host.locator('.open-tv').count(), 0)
+  await host.getByText(/browser that created this room/).waitFor()
+  await capture(host, 'v3-host-remote')
   await tap(host, 'Close')
   await tv.setViewportSize({ width: 1280, height: 720 })
 }
@@ -409,9 +411,8 @@ async function trivia() {
       await Promise.all([capture(tv, 'trivia-wager-tv', 850), capture(host, 'trivia-wager-phone', 850)])
       await Promise.all(
         phones.map(async ({ page }, i) => {
-          if (i === 2) return // untouched default
-          await tap(page, i ? '25%' : 'All in')
-          if (i !== 3) await tap(page, 'LOCK IT IN')
+          if (i !== 2) await tap(page, i ? '25%' : 'All in')
+          await tap(page, 'LOCK IT IN')
         }),
       )
       await tv.waitForFunction(() => window.probe.state.phase === 'question', null, { timeout: 22000 })
@@ -539,7 +540,7 @@ async function privacy() {
 }
 try {
   await tv.goto(origin)
-  await click(tv, 'Host on TV')
+  await click(tv, 'Host on a TV Screen')
   await tv.locator('.room-code').waitFor()
   const code = await tv.locator('.room-code').textContent()
   for (const [i, name] of ['Holly', 'Leo', 'Maya', 'Grandpa', 'Jasper'].entries()) {

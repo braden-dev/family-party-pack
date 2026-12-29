@@ -89,7 +89,7 @@ export function Postcard({ track }: { track: TrackId }) {
 }
 export function KartOptions({ game, compact = false }: { game: KartView; compact?: boolean }) {
   const { tv, me, send, state } = useRoom()
-  const host = tv || state.host === me?.id
+  const host = tv ? !state.displayOnly : state.host === me?.id
   const gp = game.mode === 'cup'
   const change = (settings: Partial<Settings>) => send({ type: 'kartSetup', ...settings })
   const active = cupTracks(game.cup)

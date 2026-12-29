@@ -11,7 +11,7 @@ function studio(count = 4, family = false) {
   if (family) p.ok({ type: 'sketchMode', mode: 'family' }, 'p1')
   p.next()
   expect(p.r.phase).toBe('draw')
-  expect(p.r.phaseEndsAt! - p.r.phaseStartedAt).toBe(45000)
+  expect(p.r.phaseEndsAt).toBeNull()
   expect(soundtrack(p.snapshot())).toBe('/audio/action.mp3')
   const art = (id: string, draft = false) => p.ok({ type: 'drawing', png: 'ink-' + id, draft }, id)
   const vote = (id: string, index: number) =>
@@ -84,7 +84,7 @@ describe('Sketch & Bluff', () => {
     const view = p.get('sketch')
     expect(p.r.phase).toBe('bluff')
     expect(soundtrack(p.snapshot())).toBe('/audio/sneaky.mp3')
-    expect(p.r.phaseEndsAt! - p.r.phaseStartedAt).toBe(35000)
+    expect(p.r.phaseEndsAt).toBeNull()
     const artist = view.artist!
     const [a, b, c] = p.ids.filter((id) => id !== artist)
     const truth = prompts[p.g.prompts[artist]].title
@@ -99,7 +99,7 @@ describe('Sketch & Bluff', () => {
     p.ok({ type: 'bluff', text: 'Holiday hedgehog' }, b)
     p.ok({ type: 'bluff', text: 'Gingerbread fireworks' }, c)
     expect(p.r.phase).toBe('vote')
-    expect(p.r.phaseEndsAt! - p.r.phaseStartedAt).toBe(25000)
+    expect(p.r.phaseEndsAt).toBeNull()
     const options = p.get('sketch').options!
     expect(options).toHaveLength(4)
     for (const o of options) expect(Object.keys(o).sort()).toEqual(['index', 'title'])
@@ -154,19 +154,19 @@ describe('Sketch & Bluff', () => {
       '0 matches',
     ])
   })
-  it('keeps unfinished drafts private while providing distinct decoys', () => {
+  it('keeps drafts private until host skip and accepts a valid saved bluff', () => {
     const p = studio(3)
     p.draw()
     const voter = p.ids.find((id) => id !== p.get('sketch').artist)!
     p.ok({ type: 'bluff', text: 'My brave pudding', draft: true }, voter)
     expect(p.get('sketch', voter).textDraft).toBe('My brave pudding')
     expect(JSON.stringify(p.snapshot())).not.toContain('My brave pudding')
-    p.tick()
-    expect(p.get('sketch').options!.some((o) => o.title === 'My brave pudding')).toBe(false)
+    p.step()
+    expect(p.get('sketch').options!.some((o) => o.title === 'My brave pudding')).toBe(true)
     expect(new Set(p.get('sketch', voter).options!.map((o) => o.title)).size).toBeGreaterThanOrEqual(3)
-    p.tick()
+    p.step()
     p.next()
-    p.tick()
+    p.step()
     expect(new Set(p.get('sketch').options!.map((o) => o.title)).size).toBeGreaterThanOrEqual(3)
   })
   it('requires zero typing in Family Picture and gives three distinct illustrated decoys and matching rewards', () => {

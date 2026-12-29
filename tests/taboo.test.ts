@@ -45,7 +45,7 @@ describe('Festive Taboo', () => {
     p.connect(guesser, true)
     expect(p.get('taboo', guesser).card).toBeUndefined()
     expect(p.get('taboo').history).toHaveLength(6)
-    p.tick()
+    p.step()
     expect(p.get('taboo').recap).toHaveLength(10)
     expect(p.get('taboo', g.giver).card).toBeUndefined()
   })
@@ -82,8 +82,8 @@ describe('Festive Taboo', () => {
     for (let i = 0; i < 90; i++) {
       seen.add(p.get('taboo', p.g.giver).card!.word)
       if (i === 44) {
-        p.tick()
-        p.tick()
+        p.step()
+        p.step()
         p.go()
       } else p.judge(p.g.giver, 'skip')
     }
@@ -100,8 +100,8 @@ describe('Festive Taboo', () => {
         const score = p.score(p.g.guesser!)
         p.judge(p.g.giver, 'got')
         expect(p.score(p.g.guesser!)).toBe(score + 1)
-        p.tick()
-        p.tick()
+        p.step()
+        p.step()
       }
       for (const id of p.ids) {
         expect(p.g.stats[id].turns).toBe(2)
@@ -127,8 +127,8 @@ describe('Festive Taboo', () => {
     for (let i = 0; i < 8; i++) {
       p.go()
       if (i % 2 === 0) p.judge(p.g.giver, 'got')
-      p.tick()
-      p.tick()
+      p.step()
+      p.step()
     }
     expect(p.r.podium.length).toBe(5)
     for (const id of p.ids) {
@@ -142,7 +142,7 @@ describe('Festive Taboo', () => {
   it('gives all tied teammates identical podium and participation credit', () => {
     for (const count of [4, 9, 12]) {
       const p = start(count)
-      while (p.r.phase !== 'awards') p.tick()
+      while (p.r.phase !== 'awards') p.step()
       expect(new Set(p.r.podium)).toEqual(new Set(p.ids))
       for (const player of p.r.players) expect(player.stars).toBe(player.isSpectator ? 0 : 2)
     }
@@ -152,7 +152,7 @@ describe('Festive Taboo', () => {
       const p = start(2)
       p.go()
       for (let i = 0; i < got; i++) p.judge(p.g.giver, 'got')
-      while (p.r.phase !== 'awards') p.tick()
+      while (p.r.phase !== 'awards') p.step()
       expect(new Set(p.r.podium)).toEqual(new Set(p.ids))
       for (const player of p.r.players.filter((v) => !v.isSpectator)) {
         expect(player.score).toBe(got)
@@ -172,8 +172,8 @@ describe('Festive Taboo', () => {
         expect(p.get('taboo').history.some((h) => h.word === word)).toBe(false)
         p.judge(p.g.giver, 'skip')
       }
-      p.tick()
-      p.tick()
+      p.step()
+      p.step()
     }
   })
   it('admits late arrivals on the next turn, never retroactively as guessers or judges', () => {
@@ -183,8 +183,8 @@ describe('Festive Taboo', () => {
     expect(p.get('taboo', late).role).toBeUndefined()
     expect(p.get('taboo', late).card).toBeUndefined()
     expect(p.judge(late, 'buzz').ignore).toBe(true)
-    p.tick()
-    p.tick()
+    p.step()
+    p.step()
     expect(p.g.teams![late]).toBe('green')
     expect(p.get('taboo', late).role).toBeDefined()
   })

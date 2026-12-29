@@ -478,6 +478,9 @@
   .phone-kart .k-setup:has(.k-assist) > h2 {
     display: none;
   }
+  .phone-kart.phase-setup .phone-top .phone-sound {
+    margin-right: auto;
+  }
   .k-setup .k-assist {
     justify-self: start;
   }
@@ -555,7 +558,7 @@
   margin-top: 0.47em;
   font-size: 2.22em;
 }
-.k-next > p:last-child {
+.k-next > p:not(.kicker) {
   color: #c5ffdd;
   font-size: 1.06em;
 }
@@ -769,6 +772,10 @@
   transform: none;
   gap: 5px;
 }
+.phone-kart .k-next .gold-btn {
+  margin-top: 0.4em;
+  justify-self: center;
+}
 .phone-kart .k-next .k-art {
   display: none;
 }
@@ -776,8 +783,40 @@
   font-size: 1.56rem;
   margin-top: 0;
 }
+.phone-kart.phase-awards > .host-actions {
+  flex-direction: row;
+  min-width: 0;
+  gap: 8px;
+}
+.phone-kart.phase-awards > .host-actions button {
+  font-size: clamp(0.88rem, 2vw, 1rem);
+  min-height: 44px;
+  padding: 0.45em;
+}
 .phone-kart .k-ceremony h1 {
   font-size: 2rem;
+}
+.phone-kart.phase-awards .cheer-bar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.phone-kart.phase-awards .cheer-bar button {
+  width: 100%;
+  min-height: 44px;
+  font-size: 1.64rem;
+  border-radius: 14px;
+}
+@media (orientation: portrait) {
+  .phone-kart .medal-0 section {
+    height: 14dvh;
+  }
+  .phone-kart .medal-1 section {
+    height: 12dvh;
+  }
+  .phone-kart .medal-2 section {
+    height: 10dvh;
+  }
 }
 .phone-kart .k-platform {
   gap: 4px;
@@ -839,6 +878,15 @@
     font-size: min(0.84rem, 3.35dvh);
     padding-block: 0.09em;
   }
+  .phone.phone-kart.phase-awards:has(> .host-actions) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr auto;
+    gap: 6px 14px;
+  }
+  .phone-kart.phase-awards > :is(.phone-top, .k-ceremony) {
+    grid-column: 1/-1;
+  }
   .phone-kart .k-ceremony {
     display: grid;
     grid-template-columns: 1.66fr 1fr;
@@ -886,14 +934,18 @@
     padding: 1dvh 1vw;
     min-width: 0;
   }
-  .phone-kart.phase-awards .cheer-bar {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  .phone-kart .k-ceremony h1 {
+    font-size: 6.3dvh;
   }
-  .phone-kart.phase-awards .cheer-bar button {
-    width: 100%;
-    min-height: 44px;
-    font-size: 1.64rem;
-    border-radius: 14px;
+  .phone-kart .k-medal {
+    font-size: 3.6dvh;
+  }
+  .phone-kart .medal-0 .character {
+    width: 14dvh;
+  }
+  .phone-kart .medal-0 section {
+    height: 20dvh;
   }
 }

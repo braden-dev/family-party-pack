@@ -4,7 +4,7 @@ import { dilemmas, type SleighView } from '../../../shared/games/sleigh'
 import { dilemmaEveryone, dilemmaNobody, dilemmaSome, pick } from '../../../shared/quips'
 import { Character, Star } from '../../art/Characters'
 import { usePhaseDelay, useRoom } from '../../room'
-import { playerById, Prop, ScoreStrip, StatusCount, Wait } from '../../ui'
+import { playerById, Prop, ScoreStrip, StatusCount } from '../../ui'
 import './sleigh.css'
 
 const letters = ['A', 'B', 'C', 'D']
@@ -48,7 +48,7 @@ function Card({ g, index: i, canPick }: { g: SleighView; index: number; canPick:
         <i>✦</i>
       </div>
       <div className="choice-label">{choice.label}</div>
-      {tv && g.guesses && (
+      {g.guesses && (
         <div className="predictors">
           {voters.slice(0, voters.length > 12 ? 11 : 12).map((p) => (
             <div key={p.id}>
@@ -116,12 +116,7 @@ export function Sleigh({ game: g }: { game: SleighView }) {
       : g.bonus
         ? `Plot Twist! ${person} +${g.bonus}`
         : 'No points this time.'
-  if (!tv && !g.roster.includes(me!.id))
-    return (
-      <Wait symbol="🛷" title="Hang tight!">
-        You can guess in the next round.
-      </Wait>
-    )
+  const watcher = !tv && !g.roster.includes(me!.id)
   return (
     <main className={`dilemmas ${tv ? 'stage-cards' : 'phone-cards'} reveal-${phase}`}>
       <div className="question-heading">
@@ -141,11 +136,11 @@ export function Sleigh({ game: g }: { game: SleighView }) {
       </div>
       <section className="choice-deck" key={g.question}>
         {letters.map((letter, i) => (
-          <Card key={letter} index={i} g={g} canPick={phase === 'pick' && safeToTap} />
+          <Card key={letter} index={i} g={g} canPick={!watcher && phase === 'pick' && safeToTap} />
         ))}
       </section>
       <div className="decision-foot">
-        {tv ? (
+        {tv || watcher ? (
           <>
             {truth ? (
               <p key="truth" className="result-bonus rise">
