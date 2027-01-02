@@ -1,7 +1,7 @@
 # North Pole Party Pack — Design & Architecture Spec
 
 A Jackbox-style family party pack hosted on **Cloudflare Workers + Durable Objects + Static Assets** (`party.bradenk.dev`).
-One laptop plugged into the living-room TV hosts the shared stage; everyone joins **once** from their phone via QR code or 4-letter room code, then plays across 6 distinct Christmas games ranked by complexity (★ to ★★★★), returning to the same lobby without rejoining.
+One host starts a phone room or a shared TV. Everyone joins once via QR code or room code, plays across eleven party games and returns to the same shelf without rejoining.
 
 ---
 
@@ -73,7 +73,7 @@ One laptop plugged into the living-room TV hosts the shared stage; everyone join
 
 ---
 
-## 4. The 6 Games
+## 4. Eleven party games
 
 ### Game 1 · Sketch & Bluff
 
@@ -140,6 +140,22 @@ The room plays two short rounds, Classic Bells and Chaos Encore, using the four 
 
 Choose a single track or a four-race cup. Play two or three laps with up to six racers, optional bots, a live TV broadcast and touch, tilt or keyboard controls. See [the racing guide](README.md#race-a-sleigh).
 
+### Games 7–10 · Family game shows
+
+Family Feud, Wheel of Fortune, Party Taboo and Grand Trivia Night share the host controls, private Worker decks and team or individual awards. See [the game list](README.md#eleven-party-games).
+
+### Game 11 · Pioneers
+
+| Seats | Goal | How to play |
+| --- | --- | --- |
+| 1–4 humans, optional bots, additional watchers | 8 or 10 victory points | [Found two settlements, roll for resources, trade and build](README.md#play-pioneers). |
+
+The Worker deals 19 tiles, shuffles seats and runs founding in snake order. Phones use the same legal spot functions as the Worker. A settlement and its road travel together in one command. A knight and its target, or the roads from Road Building, also commit together. Undo stays local.
+
+Only the owning phone receives a hand, development cards and private total. Both participants learn which card was stolen. The TV shows counts, public points, production and the latest events. Offers and counters use the active seat’s perspective. A trade pauses the 120-second Classic Timed build clock, which resumes with at least 20 seconds.
+
+Bots use Durable Object alarms independent of the turn timer. Chill gives a disconnected player 45 seconds to return. Classic Timed keeps the six-second grace period and its normal deadlines. The host may advance immediately. Autopilot never spends resources to build or trade. Bots wait when every seated human is absent, and a lost TV pauses play.
+
 ---
 
 ## 5. Verification & Quality Standards
@@ -148,5 +164,6 @@ Choose a single track or a four-race cup. Play two or three laps with up to six 
 - `npm run build` — clean Vite production build into `dist/`.
 - `npm test` — Vitest unit/integration tests covering:
   - Room lifecycle (create, join, reconnect with saved `playerId`, drop-out without stalling, spectator reactions, host remote promotion, returning to lobby between games).
-  - Server-side state machine & private-view filtering for all 6 games (especially verifying the Grinch & TV NEVER receive the secret word early!).
+  - Server-side state machine & private-view filtering for all eleven games (especially verifying the Grinch & TV NEVER receive the secret word early!).
+- `npm run test:pioneers` runs real Chrome rooms against local Wrangler. `npm run test:recovery` checks saved boards, hands, deck counts and resumed bot turns in a disposable store.
 - Live `wrangler dev` smoke verification confirming HTTP assets + WebSocket room creation, player join, and game launch work end-to-end.

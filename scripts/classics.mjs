@@ -174,17 +174,17 @@ async function checkShelf() {
     const rects = await tv
       .locator('.game-row')
       .evaluateAll((nodes) => nodes.map((x) => x.getBoundingClientRect().toJSON()))
-    assert.equal(rects.length, 10)
+    assert.equal(rects.length, 11)
     assert.equal(new Set(rects.map((r) => Math.round(r.left))).size, 2)
     assert(rects.every((r) => r.top > 0 && r.width > 0 && r.height > 58 && r.right <= width))
     const start = (await tv.locator('.start').boundingBox()).y
     assert(rects.every((r) => r.bottom < start))
-    for (let i = 0; i < 8; i++) assert(rects[i].bottom < rects[i + 2].top)
+    for (let i = 0; i < rects.length - 2; i++) assert(rects[i].bottom < rects[i + 2].top)
   }
   const host = phones[0].page
   await capture(host, 'v3-lobby-phone')
   await host.locator('.remote-shelf').waitFor()
-  assert.equal(await host.locator('.remote-shelf .game-row').count(), 10)
+  assert.equal(await host.locator('.remote-shelf .game-row').count(), 11)
   await host.locator('.remote-shelf .row-grinch').tap()
   await host.locator('.mode-choice').waitFor()
   await fit(host, 'Grinch options')

@@ -400,6 +400,26 @@ export function GameArt({ game, className = '' }: { game: GameId; className?: st
         </g>
       )
       break
+    case 'pioneers':
+      art = (
+        <g>
+          <ellipse cx="70" cy="112" rx="63" ry="21" fill="#4fb0dc" />
+          <path d="M24 111q9-6 18 0t18 0 18 0 18 0 18 0" fill="none" stroke={cream} strokeWidth="3" />
+          <path d="M70 12L98 28V60L70 76 42 60V28Z" fill="#3c9a5f" />
+          <path d="M42 60L70 76V108L42 124 14 108V76Z" fill="#f2b41f" />
+          <path d="M98 60L126 76V108L98 124 70 108V76Z" fill="#cf6a42" />
+          <path d="M57 50l8-17 8 17ZM72 47l7-15 8 15Z" fill="#17593b" strokeWidth="3" />
+          <path d="M31 84v25M42 80v29M53 84v25" stroke="#a26b00" strokeWidth="5" />
+          <path d="M84 82h27M84 92h27M92 82v10M104 92v10M84 102h27" stroke="#8a3a1c" strokeWidth="4" />
+          <path d="M70 76L98 60" stroke={ink} strokeWidth="13" />
+          <path d="M70 76L98 60" stroke={red} strokeWidth="6.5" />
+          <path d="M52 86V66L70 51 88 66V86Z" fill={red} />
+          <path d="M65 86V74H75V86" fill={cream} strokeWidth="3" />
+          <Star x={116} y={25} size={14} />
+          <Star x={19} y={45} size={10} color={cream} />
+        </g>
+      )
+      break
     case 'kart':
       art = (
         <g transform="rotate(-8 70 70)">

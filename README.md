@@ -1,6 +1,6 @@
 # Family Party Pack
 
-Play ten party games on phones with one room code. Everyone sees the live board and their private controls. A shared TV is optional. Everyone keeps the same seat between games.
+Play eleven party games on phones with one room code. Everyone sees the live board and their private controls. A shared TV is optional. Everyone keeps the same seat between games.
 
 ## Run it locally
 
@@ -26,6 +26,8 @@ For a LAN rehearsal, use `npm run dev -- --ip 0.0.0.0 --port 8787` on a trusted 
 
 Open **Settings** from the theme pill on Home to preview General, Christmas, New Year’s Eve, Halloween, Thanksgiving, Spring or Summer. The new room inherits your selection. Use the gear on the TV or a phone to switch the room live or adjust that device’s audio. In the lobby, choose **Classic Timed** for countdowns or **Chill** for untimed input. The host phone and original TV can lock settings, close late player seats while keeping spectators and reconnects, and reset party stars without changing game scores.
 
+## Eleven party games
+
 | Game | Minimum | What happens |
 | --- | --- | --- |
 | Family Feud | 2 | Buzz in and name a top survey answer. At four or more, two teams can play, pass or steal after three strikes. Smaller groups play individually with two misses per board. Round four pays double. |
@@ -38,8 +40,17 @@ Open **Settings** from the theme pill on Home to preview General, Christmas, New
 | Hot Seat Dilemmas | 2 | Rotate the Hot Seat for four to eight rounds. A match in a two-player game earns 100 each. A Plot Twist needs at least three incorrect guesses and no matches. Everyone can change their pick until the last player answers. Family guesses appear for four seconds before the truth flips. |
 | Spy Undercover | 2 for practice, 3+ recommended | Select typed or spoken clues on the shelf. Play three rounds with five or more players, two with smaller groups. At seven players, two spies know each other. Avoid the words on the board. Correct voters earn 50 extra when the detectives win. Votes lock three seconds after everyone votes. Changing a vote restarts the grace period. The host can lock votes early. Only the verdict and awards identify the secret publicly. |
 | Grand Prix Kart | 1 | Race a four-track Candy Cane or North Star Cup, or pick any one of eight tracks. Choose two or three laps. Optional bots fill the grid to six. |
+| Island Pioneers | 1 | Found two settlements, trade resources and build across a shared island. Up to four people play, bots can fill empty seats and everyone else can watch and cheer. |
 
 Guests can cheer during play. Players join the next Vault round, Choir setup or race grid. Late arrivals can bluff and vote on the next Sketch drawing. Switch between playing and watching in the lobby. The room remembers songs, prompts and boards across replays.
+
+## Play Pioneers
+
+1. Pick **10 Classic** or **8 Quick**. Choose how many seats to fill with bots. With at least two people you can turn bots off. Choose **Balanced** or **Random**, then tap **Shuffle island** until you like the preview. Tap **Start game**.
+2. Pick a white corner, then a connecting road. Drag to magnify the board. Tap **Undo** to change your mind or **Settle here** to confirm. The second round goes in reverse order. Your second settlement gives you the resources it touches.
+3. Roll for everyone. Matching tiles pay one card per settlement and two per city. A seven makes everyone holding at least eight cards discard half, rounded down. Move the robber to block a tile and steal a random card from a neighbor there.
+4. Build and trade in any order. Ports improve bank rates automatically. A player offer stays open until the active player chooses a deal or closes it. Tap **Costs ?** for prices and rules, or a player's name to see their pieces and ports.
+5. Reach the goal on your own turn. Settlements earn one point each and cities earn two. Longest Road starts at five roads and Largest Army at three played knights. Each bonus is worth two points. Your private total includes victory cards.
 
 ## Race a sleigh
 
@@ -68,6 +79,7 @@ npm run playtest
 npm run test:resilience
 npm run test:family
 npm run test:classics
+npm run test:pioneers
 npm run test:kart
 npm run test:kart-load
 npm run test:recovery
@@ -76,6 +88,7 @@ npm run test:recovery
 - `smoke` creates a room, checks all SPA paths, opens TV and phone sockets, waits on the manual guide, and verifies a real pull alarm, safe bank and score restoration.
 - `playtest` decodes the QR code and uses four phones and a TV. It plays both Sketch modes, saves the PNG, plays five Stocking rounds with a natural bust, and checks silent Choir misses, clanks and pitched hits. It also tests private roles and both clue modes. Set `PARTY_DEADLINES=1` to check a full silent encore and automatic vote locking.
 - `test:resilience` checks drawing and bluff recovery, drafts on host skip, small phone controls, a short reconnect, a longer dropout, remote handoff and restoration, a two-TV pause, and removal of both offline and duplicate players.
+- `test:pioneers` checks touch and keyboard placement, trades, bots, spectators, socket privacy, reconnects and seven themes in Chrome. Allow just over two minutes for the real turn timer. Set `PARTY_ORIGIN` to your Worker and `PARTY_CAPTURE_DIR` for screenshots. `test:recovery` also restarts the Worker during a bot turn.
 - `test:classics` plays all four game shows with a TV, four phones and a spectator. It checks both shelf sizes, compact phones, private socket views, tied podiums, TV sound and the production bundle. Set `PARTY_CLASSICS="feud trivia"` to run a subset.
 - `test:family` checks two-bluffer privacy, an offline steal, simultaneous bluffs and the ten-player vault at 1280 × 720. It checks the Choir stage with one, two, eight and ten players and the bells and ten-player vote grid on a 375 × 553 controller.
 - `test:kart` uses Chrome, a TV and two phones in landscape and portrait. It exercises WebGL, the cameras, music crossfades, touch, keyboard, live poses, items, assists and the awards. Set `KART_ALL=1` for all eight tracks. Set `KART_FULL=1` for a real-time four-race cup, a mid-race join and reconnect, and a three-lap single race. On Linux the test enables Vulkan automatically when `/dev/nvidia0` is present. Use `KART_GPU=vulkan` for other Vulkan devices or `KART_GPU=software` for SwiftShader.
@@ -91,7 +104,7 @@ The release command is `npm run deploy` from an authenticated Wrangler environme
 - `src/worker/index.ts` routes room creation, status and WebSocket upgrades. Static assets provide fallback SPA routes.
 - `src/worker/room.ts` owns hibernatable sockets, heartbeats, storage, the next alarm and per-socket art delivery. It stores artwork independently from the frequently updated room record. A room expires after twelve empty hours.
 - `src/worker/engine.ts` owns the host permissions, phase changes and per-seat snapshots. A brief disconnect retains a player in rosters and ready checks for six seconds, even across phase changes. Only the last TV disconnecting pauses game deadlines. Phone grace and remote handoff keep running.
-- `src/worker/games/` contains the ten authoritative scoring and phase machines. The game shows keep private boards, puzzles, cards and questions in `src/worker/decks/`. Only the allowed fields reach each screen. `src/shared/games/` holds the public view types, note charts and shared motion math. `src/client/games/` contains the TV and phone renderers.
+- `src/worker/games/` contains the eleven authoritative scoring and phase machines. The game shows keep private boards, puzzles, cards and questions in `src/worker/decks/`. Only the allowed fields reach each screen. `src/shared/games/` holds the public view types, note charts and shared motion math. `src/client/games/` contains the TV and phone renderers.
 - The kart controller runs local 60 Hz physics against shared track splines. Each phone sends its own pose about 15 times per second. The room simulates bots, resolves items and relays one compact frame per tick. It checkpoints progress every two seconds and saves phase changes immediately.
 - `src/client/room.tsx` handles seat storage, reconnect, clock offset and screen wake lock. `src/client/audio/synth.ts` routes Web Audio effects and instrument sounds to the TV when connected and to phones otherwise. `src/client/audio/bgm.ts` streams the two sides of a music crossfade through the same volume control.
 

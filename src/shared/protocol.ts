@@ -7,6 +7,7 @@ import type { GrinchView } from './games/grinch'
 import type { KartFrame, KartItem, KartView } from './games/kart'
 import type { SleighView } from './games/sleigh'
 import type { StockingView } from './games/stocking'
+import type { PioneersView } from './games/pioneers'
 import type { Command } from '../worker/commands'
 export type { Command }
 export type Player = {
@@ -63,6 +64,12 @@ export type Phase =
   | 'question'
   | 'answer'
   | 'wager'
+  | 'settle'
+  | 'roll'
+  | 'discard'
+  | 'robber'
+  | 'build'
+  | 'trade'
 export type Award = { id: string; title: string; value: string }
 export type GameView =
   | SketchView
@@ -75,6 +82,7 @@ export type GameView =
   | WheelView
   | TabooView
   | TriviaView
+  | PioneersView
 export type Snapshot = {
   settings: RoomSettings
   code: string

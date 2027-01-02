@@ -169,6 +169,11 @@ const ribbons: Record<string, [string, string]> = {
   'Learned Nothing': ['Learned Nothing', 'Same stocking. Same mistake.'],
   'Fruitcake Magnet': ['Fruitcake Magnet', 'The cake chose them.'],
   'Misunderstood Genius': ['Misunderstood Genius', 'Worth millions after New Year’s.'],
+  'Road Tycoon': ['Would Rather Drive', 'Paved paradise. Forgot the parking lot.'],
+  'Wheeler Dealer': ['Sells Ice to Penguins', 'You all agreed to those trades.'],
+  'Robbed Blind': ['Human Piggy Bank', 'Keep an eye on their fries, too.'],
+  'Seven Magnet': ['Blame The Dice', 'Statistically, this is personal.'],
+  'Night Shift': ['Hired Muscle', 'Knows a knight. Knows several.'],
   'New Here?': ['New Here?', 'Has known these people for years.'],
 }
 export const ribbon = (title: string) => ribbons[title] ?? [title, '']

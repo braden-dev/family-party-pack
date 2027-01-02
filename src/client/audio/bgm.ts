@@ -14,6 +14,14 @@ export function soundtrack({ phase, selected, game, round }: Snapshot) {
     return '/audio/sneaky.mp3'
   if (selected === 'feud' || selected === 'wheel' || selected === 'trivia') return '/audio/action.mp3'
   if (selected === 'grinch' || selected === 'sleigh') return '/audio/sneaky.mp3'
+  // Cozy lodge music for a long game, until somebody is two points from winning.
+  if (
+    game?.id === 'pioneers' &&
+    phase !== 'awards' &&
+    phase !== 'setup' &&
+    round >= game.options.target - 2
+  )
+    return '/audio/action.mp3'
   if (game?.id === 'kart' && (phase === 'countdown' || phase === 'racing'))
     return '/audio/kart/' + game.track + '.mp3'
   return '/audio/lobby.mp3'

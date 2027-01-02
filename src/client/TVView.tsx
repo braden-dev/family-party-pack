@@ -77,9 +77,13 @@ function Lobby() {
 export function Awards() {
   const { state } = useRoom()
   const theme = getTheme(state.settings.theme)
+  // Pioneers are won by claiming the target first, so a rival may hold more points.
+  const island = state.game?.id === 'pioneers' ? state.game : undefined
+  const champion = island?.winner === undefined ? undefined : island.seats[island.winner].id
+  const rank = (p: { id: string; score: number }) => (p.id === champion ? Infinity : p.score)
   const players = state.podium
     .map((id) => state.players.find((p) => p.id === id)!)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => (rank(a) === rank(b) ? 0 : rank(b) - rank(a)))
   const choir = state.game?.id === 'choir' ? state.game : undefined
   const teamGame = state.game?.id === 'feud' || state.game?.id === 'taboo' ? state.game : undefined
   const winningTeam = teamGame?.teams?.[players[0]?.id]
@@ -118,12 +122,32 @@ export function Awards() {
             : 'So close to 15!'
           : 'Time’s up!',
       trivia: 'The final scores',
+      pioneers:
+        state.game?.id === 'pioneers' && state.game.winner !== undefined
+          ? state.game.seats[state.game.winner].name + ' rules the island!'
+          : 'Called on account of snacks',
     }[state.selected]
   return (
     <main className={`awards rise finale-${state.selected}`}>
       {(!choir || !banned(choir)) && <Confetti />}
       <p className="kicker">{theme.games[state.selected].title}</p>
       <h1>{headline}</h1>
+      {island && (
+        <section className="pn-standings" aria-label="Final standings">
+          {[...island.seats]
+            .sort((a, b) => (a.id === champion ? -1 : b.id === champion ? 1 : b.points - a.points))
+            .map((s) => (
+              <div key={s.id}>
+                <b>{s.name}</b>
+                <strong>{s.points} VP</strong>
+                <small>
+                  {s.bot && 'Bot · '}
+                  {s.victory ? 'Includes ' + s.victory + ' hidden VP' : 'No hidden VP'}
+                </small>
+              </div>
+            ))}
+        </section>
+      )}
       {state.game?.id === 'choir' && (
         <h3 className="gold">
           {rating(harmony(state.game.performed, state.game.possible))} ·{' '}
@@ -137,7 +161,7 @@ export function Awards() {
           {players.map((p) => (
             <div
               key={p.id}
-              className={`podium-step place-${players.findIndex((q) => q.score === p.score)}`}
+              className={`podium-step place-${players.findIndex((q) => rank(q) === rank(p))}`}
             >
               <Character index={p.avatar} />
               <div>
@@ -203,19 +227,24 @@ export function TVView() {
               <GameArt game={state.selected} />
               <span>
                 {theme.games[state.selected].title}
-                {state.round > 0 && state.phase !== 'awards' && (
-                  <small>
-                    {state.selected === 'sketch'
-                      ? 'Drawing'
-                      : state.selected === 'trivia'
-                        ? 'Question'
-                        : state.selected === 'taboo'
-                          ? 'Turn'
-                          : kart
-                            ? 'Race'
-                            : 'Round'}{' '}
-                    {state.round} / {state.rounds}
-                  </small>
+                {state.selected === 'pioneers' && state.phase !== 'awards' ? (
+                  <small>First to {state.rounds} points</small>
+                ) : (
+                  state.round > 0 &&
+                  state.phase !== 'awards' && (
+                    <small>
+                      {state.selected === 'sketch'
+                        ? 'Drawing'
+                        : state.selected === 'trivia'
+                          ? 'Question'
+                          : state.selected === 'taboo'
+                            ? 'Turn'
+                            : kart
+                              ? 'Race'
+                              : 'Round'}{' '}
+                      {state.round} / {state.rounds}
+                    </small>
+                  )
                 )}
               </span>
             </>

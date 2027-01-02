@@ -25,6 +25,7 @@ import * as choir from './games/choir'
 import * as sleigh from './games/sleigh'
 import * as grinch from './games/grinch'
 import * as kart from './games/kart'
+import * as pioneers from './games/pioneers'
 
 export function createRoom(code: string, tvKey: string, now = Date.now()): Room {
   return {
@@ -77,6 +78,8 @@ function gameView(r: Room, id?: string): GameView | undefined {
       return trivia.view(r, g, id)
     case 'kart':
       return kart.view(r, g)
+    case 'pioneers':
+      return pioneers.view(r, g, id)
   }
 }
 // Deliberately construct every public field. Internal credentials, unrevealed
@@ -131,8 +134,9 @@ export function advance(r: Room, now: number) {
       wheel: 3,
       taboo: tabooTurns(count),
       trivia: 8,
+      pioneers: 10,
     }[r.selected]
-    return { sketch, stocking, choir, sleigh, grinch, kart, feud, wheel, taboo, trivia }[
+    return { sketch, stocking, choir, sleigh, grinch, kart, feud, wheel, taboo, trivia, pioneers }[
       r.selected
     ].begin(r, now)
   }
@@ -158,15 +162,18 @@ export function advance(r: Room, now: number) {
       return trivia.next(r, g, now)
     case 'kart':
       return kart.next(r, g, now)
+    case 'pioneers':
+      return pioneers.next(r, g, now)
   }
 }
 export function deadline(r: Room) {
   const lock = r.phase === 'debate' && r.game?.id === 'grinch' ? r.game.lockAt : undefined
   const wheelTick = r.game?.id === 'wheel' ? r.game.revealAt : undefined
+  const botMove = r.game?.id === 'pioneers' ? r.game.botAt : undefined
   // Network leases and the host remote run on wall time, even while the game is frozen.
   const game =
     r.pausedAt === undefined
-      ? Math.min(r.phaseEndsAt ?? Infinity, lock ?? Infinity, wheelTick ?? Infinity)
+      ? Math.min(r.phaseEndsAt ?? Infinity, lock ?? Infinity, wheelTick ?? Infinity, botMove ?? Infinity)
       : Infinity
   return Math.min(game, r.handoffAt ?? Infinity, ...Object.values(r.grace))
 }
@@ -184,6 +191,7 @@ export function expire(r: Room, now: number) {
   else if (r.phaseEndsAt !== null && r.phaseEndsAt <= now) advance(r, now)
   else {
     if (r.game?.id === 'wheel') wheel.reveal(r, r.game, now)
+    if (r.game?.id === 'pioneers') pioneers.tick(r, r.game, now)
     rosterChanged(r, now)
   }
   return true
@@ -222,6 +230,7 @@ function rosterChanged(r: Room, now: number) {
   if (r.game?.id === 'stocking') stocking.rosterChanged(r, r.game, now)
   if (r.game?.id === 'kart') kart.checkFinish(r, r.game, now)
   if (r.game?.id === 'choir') choir.rosterChanged(r, r.game, now)
+  if (r.game?.id === 'pioneers') pioneers.rosterChanged(r, r.game, now)
   fastForward(r, now)
 }
 function nextHost(r: Room) {
@@ -257,6 +266,7 @@ function television(r: Room, connected: boolean, now: number) {
   if (g?.id === 'wheel') wheel.resume(g, delay)
   if (g?.id === 'taboo') g.shownAt += delay
   if (g?.id === 'kart') kart.resume(g, delay)
+  if (g?.id === 'pioneers' && g.botAt !== undefined) g.botAt += delay
   rosterChanged(r, now)
   return true
 }
@@ -270,6 +280,7 @@ export function connection(r: Room, v: Viewer, connected: boolean, now: number) 
     delete r.connectedAt[p.id]
     if (r.host === p.id) r.handoffAt = now + 30000
   }
+  if (r.game?.id === 'pioneers') pioneers.connection(r, r.game, p, now)
   if (!connected && !p.isSpectator) r.grace[p.id] = now + 6000
   else delete r.grace[p.id]
   rosterChanged(r, now)
@@ -418,6 +429,10 @@ function hostAction(r: Room, c: Command, now: number): Change {
       if (r.game?.id !== 'kart' || r.phase !== 'setup') break
       kart.configure(r, r.game, c)
       return {}
+    case 'pioneersSetup':
+      if (r.game?.id !== 'pioneers' || r.phase !== 'setup') break
+      pioneers.configure(r, r.game, c)
+      return {}
   }
   return fail('That option is unavailable now.')
 }
@@ -445,6 +460,8 @@ function play(r: Room, p: Player, c: Command, now: number): Change {
       return trivia.play(r, g, p, c, now)
     case 'kart':
       return kart.play(r, g, p, c, now)
+    case 'pioneers':
+      return pioneers.play(r, g, p, c, now)
   }
 }
 export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
@@ -508,7 +525,17 @@ export function act(r: Room, v: Viewer, c: Command, now = Date.now()): Change {
     return {}
   }
   if (
-    ['select', 'sketchMode', 'spoken', 'start', 'next', 'lobby', 'song', 'kartSetup'].includes(c.type)
+    [
+      'select',
+      'sketchMode',
+      'spoken',
+      'start',
+      'next',
+      'lobby',
+      'song',
+      'kartSetup',
+      'pioneersSetup',
+    ].includes(c.type)
   ) {
     if (v.role !== 'tv' && r.host !== p?.id) return fail('Only the host can do that.')
     return hostAction(r, c, now)

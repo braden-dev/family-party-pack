@@ -67,13 +67,14 @@ const phones = await Promise.all(
 )
 const [host] = phones
 const pages = [tv, ...phones]
-async function restart() {
+async function restart(beforeReload, clients = pages) {
   await stop()
-  await Promise.all(pages.map((p) => p.locator('.toast').waitFor({ timeout: 8000 })))
+  await Promise.all(clients.map((p) => p.locator('.toast').waitFor({ timeout: 8000 })))
   await start()
-  await Promise.all(pages.map((p) => p.locator('.toast').waitFor({ state: 'hidden', timeout: 14000 })))
+  await Promise.all(clients.map((p) => p.locator('.toast').waitFor({ state: 'hidden', timeout: 14000 })))
+  await beforeReload?.()
   // Drop the in-memory image cache and any transient private UI.
-  await Promise.all(pages.map((p) => p.reload()))
+  await Promise.all(clients.map((p) => p.reload()))
 }
 const role = async (p) => {
   await click(p, 'Peek at role')
@@ -159,10 +160,85 @@ try {
   console.log('PASS second restart, same private roles and secret, private clue and active phase')
   await click(tv, 'Shelf')
   await click(tv, 'Back to shelf')
+  // Record the first restored view on each socket before a bot can change it.
+  for (const page of pages) {
+    await page.addInitScript(() => {
+      window.island = []
+      window.WebSocket = class extends WebSocket {
+        constructor(...args) {
+          super(...args)
+          this.addEventListener('message', (event) => {
+            const { state } = JSON.parse(event.data)
+            if (state?.game?.id === 'pioneers') window.island.push(state)
+          })
+        }
+      }
+    })
+  }
+  await Promise.all(pages.map((p) => p.reload()))
+  await tv.locator('.row-pioneers').click()
+  await tv.locator('.row-pioneers[aria-pressed=true]').waitFor()
+  await click(tv, 'Start game')
+  await tv.locator('.intro-start').click()
+  await click(tv, 'Start game')
+  await tv.locator('.pn-table').waitFor()
+  const island = () => tv.evaluate(() => window.island.at(-1))
+  // Skip to the first bot roll, once everyone has a nonempty hand.
+  for (let i = 0; i < 24; i++) {
+    const { phase, game, turn } = await island()
+    if (phase === 'roll' && game.seats[game.active].bot) break
+    await tv.locator('.host-actions button').first().click()
+    await tv.waitForFunction((t) => window.island.at(-1).turn > t, turn)
+  }
+  const checkpoint = await island()
+  assert.equal(checkpoint.phase, 'roll')
+  assert(checkpoint.game.seats[checkpoint.game.active].bot)
+  const snapshots = () => Promise.all(pages.map((p) => p.evaluate(() => window.island.at(-1).game)))
+  const saved = await snapshots()
+  assert(saved.slice(1).every((g) => g.mine && Object.values(g.mine.cards).some(Boolean)))
+  // Hold the bot at its pending roll until all three phones have read their
+  // restored hands. Otherwise it can roll between socket reconnects.
+  const display = tv.url()
+  await tv.goto('about:blank')
+  await Promise.all(
+    phones.map(async (p) => {
+      await p.waitForFunction(() => window.island.at(-1).pausedAt !== undefined)
+      await p.evaluate(() => {
+        window.island = []
+      })
+    }),
+  )
+  await restart(async () => {
+    await tv.goto(display)
+    await tv.locator('.pn-table').waitFor()
+    for (const [i, p] of pages.entries()) {
+      const restored = await p.evaluate(() => window.island[0])
+      assert.equal(restored.turn, checkpoint.turn)
+      assert.deepEqual(restored.game.board, saved[i].board)
+      assert.equal(restored.game.deck, saved[i].deck)
+      assert.deepEqual(restored.game.mine, saved[i].mine)
+      assert.deepEqual(
+        restored.game.seats.map((s) => s.hand),
+        saved[i].seats.map((s) => s.hand),
+      )
+    }
+    await tv.waitForFunction(
+      (seat) =>
+        window.island.some(({ game }) => game.log.some((e) => e.kind === 'roll' && e.seat === seat)),
+      checkpoint.game.active,
+    )
+  }, phones)
+  console.log(
+    'PASS Worker restart during a bot turn, identical island, hands, deck count and automatic roll',
+  )
+  await click(tv, 'Shelf')
+  await click(tv, 'Back to shelf')
   await tv.locator('.row-kart').click()
   await tv.locator('.row-kart[aria-pressed=true]').waitFor()
   await click(tv, 'Start game')
   await click(tv, "Got it — Let's Play! ▶")
+  // Keep the test drivers on course while the Worker restarts.
+  for (const p of phones) await click(p, 'Kid Assist')
   await click(tv, 'Start race')
   await tv.waitForFunction(() => window.kartFrame?.poses[0][0] > 0.14, null, { timeout: 20000 })
   const race = await tv.evaluate(() => ({ ...window.kartFrame, start: window.raceStart }))
@@ -179,7 +255,7 @@ try {
   assert.equal(restored.poses.length, 6)
   // The last durable checkpoint can be up to two seconds behind the relay.
   assert(restored.poses[0][0] > race.poses[0][0] - 0.1)
-  console.log('PASS third restart, kart checkpoint, paused race clock and live six-racer relay')
+  console.log('PASS fourth restart, kart checkpoint, paused race clock and live six-racer relay')
 } finally {
   await browser.close()
   await stop()

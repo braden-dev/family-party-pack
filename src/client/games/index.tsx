@@ -9,6 +9,7 @@ import { Sketch } from './sketch/Sketch'
 import { Stocking } from './stocking/Stocking'
 import { useRoom } from '../room'
 import { Kart } from './kart/Kart'
+import { Pioneers } from './pioneers/Pioneers'
 
 export function GameScreen({ camera = 0 }: { camera?: number }) {
   const { state } = useRoom()
@@ -22,5 +23,6 @@ export function GameScreen({ camera = 0 }: { camera?: number }) {
   if (state.game?.id === 'wheel') return <Wheel game={state.game} />
   if (state.game?.id === 'taboo') return <Taboo game={state.game} />
   if (state.game?.id === 'trivia') return <Trivia game={state.game} />
+  if (state.game?.id === 'pioneers') return <Pioneers game={state.game} />
   return null
 }

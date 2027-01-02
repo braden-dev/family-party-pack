@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { avatars, cheers, keys } from '../shared/catalog'
 import { encore, songs } from '../shared/games/choir'
 import { trackIds } from '../shared/games/kart'
+import { boardModes, botModes, resources } from '../shared/games/pioneers'
 
 const index = (count: number) => z.number().int().min(0).lt(count)
 const seat = z.string().regex(/^p[1-9]\d{0,8}$/)
@@ -42,6 +43,15 @@ const png = z
       return false
     }
   })
+
+// Nineteen cards of each resource exist, so no pile can hold more.
+const amount = z.number().int().min(0).max(19)
+const cards = z.object({ wood: amount, brick: amount, wool: amount, grain: amount, ore: amount })
+const resource = z.enum(resources)
+const hex = index(19)
+const vertex = index(54)
+const edge = index(72)
+const tableSeat = index(4)
 
 export const settingsPatch = z.object({
   theme: z.enum(themeIds).optional(),
@@ -131,6 +141,42 @@ const commands = z.discriminatedUnion('type', [
   z.object({ type: z.literal('triviaWager'), percent: z.number().int().min(0).max(100) }),
   z.object({ type: z.literal('kartAssist'), on: z.boolean() }),
   z.object({ type: z.literal('kartFire') }),
+  z.object({
+    type: z.literal('pioneersSetup'),
+    target: z.union([z.literal(8), z.literal(10)]).optional(),
+    bots: z.enum(botModes).optional(),
+    board: z.enum(boardModes).optional(),
+  }),
+  z.object({ type: z.literal('pioneersFound'), vertex, edge }),
+  z.object({ type: z.literal('pioneersRoll') }),
+  z.object({ type: z.literal('pioneersDiscard'), cards }),
+  z.object({ type: z.literal('pioneersRobber'), hex, from: tableSeat.optional() }),
+  z.object({
+    type: z.literal('pioneersBuild'),
+    piece: z.enum(['road', 'town', 'city']),
+    at: edge, // an edge for roads, a vertex otherwise
+  }),
+  z.object({ type: z.literal('pioneersDev') }),
+  z.object({ type: z.literal('pioneersKnight'), hex, from: tableSeat.optional() }),
+  z.object({ type: z.literal('pioneersRoads'), edges: z.array(edge).min(1).max(2) }),
+  z.object({ type: z.literal('pioneersPlenty'), take: z.array(resource).min(1).max(2) }),
+  z.object({ type: z.literal('pioneersMonopoly'), resource }),
+  z.object({ type: z.literal('pioneersBank'), give: resource, want: resource }),
+  z.object({
+    type: z.literal('pioneersOffer'),
+    give: cards,
+    want: cards,
+    to: tableSeat.optional(),
+  }),
+  z.object({
+    type: z.literal('pioneersReply'),
+    answer: z.enum(['yes', 'no', 'counter']),
+    give: cards.optional(),
+    want: cards.optional(),
+  }),
+  z.object({ type: z.literal('pioneersDeal'), seat: tableSeat }),
+  z.object({ type: z.literal('pioneersCancel') }),
+  z.object({ type: z.literal('pioneersEnd') }),
 ])
 export type Command = z.infer<typeof commands>
 export type WireMessage = { type: 'ping'; sent: number } | { turn?: number; command: Command }

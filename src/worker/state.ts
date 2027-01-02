@@ -14,6 +14,7 @@ import type { StockingState } from './games/stocking'
 import type { SleighState } from './games/sleigh'
 import type { GrinchState } from './games/grinch'
 import type { KartState } from './games/kart'
+import type { PioneersState } from './games/pioneers'
 
 export type Viewer = { role: 'player'; playerId: string } | { role: 'tv' }
 export type Game =
@@ -27,6 +28,7 @@ export type Game =
   | WheelState
   | TabooState
   | TriviaState
+  | PioneersState
 export type Room = {
   settings: RoomSettings
   code: string
@@ -124,6 +126,12 @@ export const turnSeconds: Partial<Record<Phase, number>> = {
   category: 10,
   question: answerSeconds,
   wager: 20,
+  settle: 60,
+  roll: 20,
+  discard: 30,
+  robber: 30,
+  build: 120,
+  trade: 30,
 }
 export const chillTime = (r: Room, seconds: number | undefined) =>
   r.settings.pace === 'timed' ? seconds : undefined
@@ -175,9 +183,11 @@ export function finish(r: Room, now: number, awards: (Nomination | undefined)[])
     const ranked =
       game?.id === 'kart'
         ? game.standings.filter((p) => !p.bot).map((p) => ({ id: p.id, score: p.points }))
-        : r.players
-            .filter((p) => !p.isSpectator && (!game || p.score > 0 || p.id in game.stats))
-            .sort((a, b) => b.score - a.score)
+        : game?.id === 'pioneers'
+          ? game.ranking
+          : r.players
+              .filter((p) => !p.isSpectator && (!game || p.score > 0 || p.id in game.stats))
+              .sort((a, b) => b.score - a.score)
     // Competition ranks: 1, 1, 3, 3 share gold and bronze, including the fourth player.
     r.podium = []
     for (const { id, score } of ranked) {

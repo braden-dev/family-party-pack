@@ -129,3 +129,24 @@ it('switches to sneaky music for the wager and keeps each trivia reveal to one c
     expect(gameShowCue(current, current)).toBeUndefined()
   }
 })
+
+it('plays just the strongest new island cue and ignores repeated snapshots', () => {
+  const p = party(2)
+  p.start('pioneers')
+  const g = p.state('pioneers')
+  let previous = structuredClone(p.snapshot())
+  const check = (sound: string) => {
+    const current = structuredClone(p.snapshot())
+    expect(gameShowCue(current, previous)).toBe(sound)
+    expect(gameShowCue(p.snapshot(), current)).toBeUndefined()
+    previous = current
+  }
+  g.log.push({ kind: 'roll', seq: 1, seat: 0, dice: [3, 5], gains: [], short: [] })
+  check('dice')
+  g.log.push({ kind: 'roll', seq: 2, seat: 0, dice: [3, 4], gains: [], short: [] })
+  check('warning')
+  g.log.push({ kind: 'town', seq: 3, seat: 0, at: 12 })
+  check('hammer')
+  g.log.push({ kind: 'road', seq: 4, seat: 0, at: 12 }, { kind: 'longest', seq: 5, seat: 0, length: 5 })
+  check('reveal')
+})

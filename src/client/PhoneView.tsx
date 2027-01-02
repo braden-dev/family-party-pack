@@ -163,6 +163,7 @@ export function PhoneView() {
   const paused = state.pausedAt !== undefined
   const shelf = state.phase === 'lobby'
   const kart = state.game?.id === 'kart'
+  const pioneers = state.game?.id === 'pioneers' ? state.game : undefined
   const race = kart && ['countdown', 'racing'].includes(state.phase)
   const sketch = state.game?.id === 'sketch' ? state.game : undefined
   const sketchWaiting =
@@ -175,6 +176,7 @@ export function PhoneView() {
     state.phase !== 'intro' &&
     (me.isSpectator ||
       sketchWaiting ||
+      (state.phase !== 'setup' && pioneers && !pioneers.mine) ||
       shelf ||
       ['awards', 'rating', 'truth', 'verdict', 'unmask'].includes(state.phase))
   return (
@@ -213,7 +215,7 @@ export function PhoneView() {
             shelf && <span className="online-dot" aria-label="Connected" />
           )}
         </header>
-        {!shelf && state.phase !== 'intro' && state.phase !== 'awards' && !kart && (
+        {!shelf && state.phase !== 'intro' && state.phase !== 'awards' && !kart && !pioneers && (
           <div className="phone-pace">
             <span>
               {getTheme(state.settings.theme).games[state.selected].title} · {state.round}/{state.rounds}

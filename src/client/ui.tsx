@@ -332,7 +332,19 @@ export function advanceLabel(state: Snapshot) {
   const { game, phase } = state
   if (phase === 'debate') return 'Lock Votes'
   if (phase === 'tabooReady') return 'Start turn'
-  if (phase === 'setup') return game?.id === 'choir' ? 'Start song' : 'Start race'
+  if (phase === 'setup')
+    return game?.id === 'choir' ? 'Start song' : game?.id === 'pioneers' ? 'Start game' : 'Start race'
+  if (game?.id === 'pioneers') {
+    const seat = game.seats[game.active]
+    if (seat?.bot && phase !== 'discard') return 'Hurry ' + seat.name
+    if (phase === 'build') return 'End turn'
+    if (phase === 'trade') return 'Close offer'
+    return (
+      { settle: 'Place for them', roll: 'Roll for them', discard: 'Discard for them' }[
+        phase as string
+      ] ?? 'Move robber'
+    )
+  }
   if (phase === 'standings') return 'Next Race'
   if (phase === 'clue' && state.spoken) return 'Next speaker'
   if (['truth', 'rating', 'verdict', 'wrap', 'feudBoard', 'tabooRecap', 'answer'].includes(phase))

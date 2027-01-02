@@ -14,6 +14,8 @@ export function phaseCue({ phase, game }: Snapshot): Effect | undefined {
   if (phase === 'awards') {
     if (game?.id === 'choir' && banned(game)) return 'sad'
     if (game?.id === 'kart' && game.standings[0]?.bot) return 'groan'
+    if (game?.id === 'pioneers' && game.winner !== undefined && game.seats[game.winner].bot)
+      return 'groan'
     return 'winner'
   }
   if (phase === 'truth' && game?.id === 'sleigh')
@@ -68,6 +70,20 @@ export function gameShowCue(state: Snapshot, previous: Snapshot): Effect | undef
       return 'pop'
     }
     if (g.called.length > before.called.length) return g.last?.hits ? 'letter' : 'bonk'
+  }
+  if (g?.id === 'pioneers' && before?.id === 'pioneers') {
+    // One broadcast can hold several deeds. Sound only the biggest of them.
+    const since = before.log.at(-1)?.seq ?? 0
+    const fresh = g.log.filter((d) => d.seq > since)
+    const has = (...kinds: string[]) => fresh.some((d) => kinds.includes(d.kind))
+    const roll = fresh.find((d) => d.kind === 'roll')
+    if (has('longest', 'army')) return 'reveal'
+    if (roll) return roll.dice[0] + roll.dice[1] === 7 ? 'warning' : 'dice'
+    if (has('robber', 'monopoly')) return 'groan'
+    if (has('found', 'road', 'roads', 'town', 'city')) return 'hammer'
+    if (has('trade', 'bank', 'plenty')) return 'bank'
+    if (has('dev', 'discard')) return 'card'
+    if (state.phase === 'trade' && previous.phase !== 'trade') return 'ding'
   }
   if (g?.id === 'trivia' && state.turn !== previous.turn) {
     if (state.phase === 'answer') return 'answer'

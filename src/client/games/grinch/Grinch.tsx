@@ -233,7 +233,7 @@ function OnTV({ g }: { g: GrinchView }) {
     <main className={`mystery phase-${phase}`}>
       <section className="board-side">
         <div className="case-heading">
-          <Prop symbol={props[g.board]} />
+          <Prop symbol={props[g.board] ?? getTheme(boards[g.board].pack).icon} />
           <h2>{boards[g.board].theme}</h2>
           <span>{two ? `2 ${spyPlural}!` : `1 ${spyName}`}</span>
         </div>

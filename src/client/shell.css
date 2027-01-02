@@ -1728,6 +1728,11 @@
   --accent: #ed624f;
   --deep: #7d2830;
 }
+.row-pioneers {
+  --stock: #b8e0ef;
+  --accent: #3f9cc4;
+  --deep: #17506b;
+}
 .row-trivia {
   --stock: #bfdaff;
   --accent: #749fde;

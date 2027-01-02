@@ -1,6 +1,8 @@
 import type { Instrument } from '../../shared/games/choir'
 
 export type Effect =
+  | 'dice'
+  | 'hammer'
   | 'ding'
   | 'strike'
   | 'buzzIn'
@@ -205,6 +207,21 @@ class Synth {
       case 'ding':
         this.bell(1130, 0.95)
         this.voice(2690, 0.27, 0.16, 'sine')
+        break
+      case 'dice':
+        // Two wooden cubes rattle, then land a beat apart.
+        for (const at of [0, 0.07, 0.15, 0.24, 0.35]) this.noise(0.045, 0.3, 2600 - at * 2400, at)
+        for (const at of [0.62, 0.78]) {
+          this.noise(0.06, 0.42, 1500, at)
+          this.voice(310, 0.11, 0.3, 'triangle', at, 170)
+        }
+        break
+      case 'hammer':
+        for (const at of [0, 0.14]) {
+          this.noise(0.05, 0.34, 2100, at)
+          this.voice(430, 0.12, 0.3, 'triangle', at, 210)
+        }
+        this.bell(784, 0.4, 0.26)
         break
       case 'strike':
         for (const hz of [98, 103]) {

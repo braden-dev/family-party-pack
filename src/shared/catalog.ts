@@ -27,6 +27,7 @@ export const keys = [
   'choir',
   'sleigh',
   'grinch',
+  'pioneers',
 ] as const
 export type GameId = (typeof keys)[number]
 // Three lines each: the goal, the twist, how you win. Nothing else on the intro.
@@ -207,6 +208,23 @@ export const games = {
       'Release Drift to boost. Tap Item to fire!',
     ],
     icons: ['🏎️', '🔥', '🎁'],
+  },
+  pioneers: {
+    title: 'North Pole Pioneers',
+    age: 8,
+    minutes: '30–60',
+    stars: 4,
+    min: 1,
+    hook: 'Settle the snow, swap the sheep and blame the dice.',
+    steps: [
+      'Roll for resources. Your towns collect from the tiles they touch.',
+      'Trade, then build roads, settlements and cities.',
+      'Roll a 7 and the robber moves. First to the target wins!',
+    ],
+    icons: ['🎲', '🏠', '🏆'],
+    stakes:
+      'Settlement 1. City 2. Longest Road 2. Largest Army 2. Hidden cards 1 each. Win on your own turn!',
+    summary: ['Collect, trade and build on your turn.', 'First to the target score wins!'],
   },
 } as const satisfies Record<
   GameId,
