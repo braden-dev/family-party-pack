@@ -12,7 +12,7 @@ import {
   latePacket,
   performanceAt,
   recordRing,
-  songs,
+  songPool,
   type ChoirView,
   type Encore,
   type Ring,
@@ -39,10 +39,17 @@ export type ChoirState = Omit<ChoirView, 'myVote'> & {
   lastJingle: Record<string, number>
   stats: Record<string, { perfect: number; clanks: number; shakes: number; last: number }>
 }
+function choirPoolKey(r: Room) {
+  if (r.settings.content === 'mix') return 'choir:mix'
+  return r.settings.theme === 'christmas' && r.settings.content !== 'general'
+    ? 'choir:xmas'
+    : 'choir'
+}
 export function begin(r: Room, now: number, prev?: ChoirState) {
+  const pool = songPool(r.settings.theme, r.settings.content)
   r.game = {
     id: 'choir',
-    song: drawIndex(r, 'choir', songs.length),
+    song: pool[drawIndex(r, choirPoolKey(r), pool.length)],
     instrument: 'bells',
     shakers: prev?.shakers ?? [],
     lanes: [],
@@ -111,12 +118,14 @@ export function view(g: ChoirState, id?: string): ChoirView {
 }
 export function changeSong(r: Room, g: ChoirState, index: number) {
   g.song = index
-  const history = r.drawn?.choir
-  if (history) {
+  const pool = songPool(r.settings.theme, r.settings.content)
+  const history = r.drawn?.[choirPoolKey(r)]
+  const pos = pool.indexOf(index)
+  if (history && pos >= 0) {
     history.pop()
-    const existing = history.indexOf(index)
+    const existing = history.indexOf(pos)
     if (existing >= 0) history.splice(existing, 1)
-    history.push(index)
+    history.push(pos)
   }
   rosterChanged(r, g)
 }

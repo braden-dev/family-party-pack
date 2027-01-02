@@ -14,7 +14,7 @@ import { Confetti, Crew, HostControls, Invite, LiveCheers, PlayerTag, Prop, Shel
 import { GameScreen } from './games'
 import { Intro } from './Intro'
 import { Gallery } from './games/sketch/Gallery'
-import { banned, harmony, rating } from '../shared/games/choir'
+import { banned, harmony, themedRating } from '../shared/games/choir'
 
 function Sound() {
   const { state } = useRoom()
@@ -150,7 +150,7 @@ export function Awards() {
       )}
       {state.game?.id === 'choir' && (
         <h3 className="gold">
-          {rating(harmony(state.game.performed, state.game.possible))} ·{' '}
+          {themedRating(harmony(state.game.performed, state.game.possible), state.settings.theme === 'christmas')} ·{' '}
           {harmony(state.game.performed, state.game.possible)}% Harmony
         </h3>
       )}

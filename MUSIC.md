@@ -9,20 +9,25 @@ The TV synthesizes single notes from simplified, transposed versions of these pu
 
 The fourth selection replaces “We Wish You a Merry Christmas.” The [University of Bristol's history](https://www.bristol.ac.uk/news/2017/december/we-wish-merry-christmas.html) dates the first identified score for the familiar arrangement to 1935. This set uses editions at least 95 years old.
 
+- **Ode to Joy** uses the familiar public-domain theme from Ludwig van Beethoven's Symphony No. 9 (1824).
+- **When the Saints Go Marching In**, **Twinkle, Twinkle, Little Star**, and **Yankee Doodle** use traditional public-domain melodies (18th–19th century).
+
 ## TV background recordings
 
 Music by **Kevin MacLeod** ([incompetech.com](https://incompetech.com/)), licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). The supplied MP3 recordings are loudness-normalized and looped in the game.
 
-| Scene | Recording |
-| --- | --- |
-| Home and lobby | Deck the Halls A |
-| Sketch drawing and reveals, Greedy Stocking until the second warning | Deck the Halls B |
-| Sketch bluffs and voting, Greedy Stocking at two warnings, Sleigh Dilemmas and Grinch Undercover | Sneaky Snitch |
-| Evergreen Meadow | Jingle Bells |
-| Candy Cane Circuit | Pixel Peeker Polka - faster |
-| Gingerbread Village | Up on a Housetop |
-| Frostbite Ice Lake | Dance of the Sugar Plum Fairies |
-| Toy Workshop Express | Run Amok |
-| Reindeer Ridge | 8bit Dungeon Boss |
-| Chimney Top Sprint | Cipher |
-| Starlight Sleighway | Neon Laser Horizon |
+Non-Christmas themes (General, New Year's Eve, Halloween, Thanksgiving, Spring, Summer) play year-round music; switching to the Christmas theme swaps in the holiday recordings under `public/audio/christmas/`.
+
+| Scene | General / Year-Round | Christmas Theme |
+| --- | --- | --- |
+| Home, lobby, and Island Pioneers | Lobby Time | Deck the Halls A |
+| Game-show rounds, Sketch drawing, Greedy Vault, late-game Pioneers | Wallpaper | Deck the Halls B |
+| Bluffs, voting, Dilemmas, Undercover, Taboo, Final Trivia | Sneaky Snitch | Sneaky Snitch |
+| Track 1 (Evergreen Meadow) | Carefree | Jingle Bells |
+| Track 2 (Candy Cane Circuit) | Pixel Peeker Polka - faster | Pixel Peeker Polka - faster |
+| Track 3 (Gingerbread Village) | Bit Quest | Up on a Housetop |
+| Track 4 (Frostbite Ice Lake) | Digital Lemonade | Dance of the Sugar Plum Fairies |
+| Track 5 (Toy Workshop Express) | Run Amok | Run Amok |
+| Track 6 (Reindeer Ridge) | 8bit Dungeon Boss | 8bit Dungeon Boss |
+| Track 7 (Chimney Top Sprint) | Cipher | Cipher |
+| Track 8 (Starlight Sleighway) | Neon Laser Horizon | Neon Laser Horizon |

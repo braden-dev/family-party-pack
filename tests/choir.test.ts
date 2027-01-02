@@ -321,4 +321,13 @@ describe('Choir timing and fairness', () => {
     }
     expect(p.score('p1')).toBeGreaterThan(p.score('p10'))
   })
+  it('picks year-round songs outside Christmas and carols in Christmas theme', () => {
+    const p = party(2)
+    p.start('choir')
+    expect(songs[p.get('choir').song].holiday).toBeFalsy()
+    p.ok({ type: 'lobby' })
+    p.ok({ type: 'settings', theme: 'christmas' })
+    p.start('choir')
+    expect(songs[p.get('choir').song].holiday).toBe(true)
+  })
 })

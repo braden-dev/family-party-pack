@@ -36,13 +36,39 @@ const wassail = `g-ab-a g-ab-a g-22-2 2-----
   b-1- 2---5-3- 2---b-1- 2-2-5-3-
   2---b-1- 2---3-b- 1-a-g-f-
   g--ab-g- 1---b-1- 2---3-b- 1-a-g-f- g---`
-type Song = { title: string; music: string; step: number }
+// Public-domain year-round classics (indices 4-7) for non-Christmas themes.
+const odeToJoy = `3-3- 4-5- 5-4- 3-2- 1-1- 2-3- 3--2 2---
+  3-3- 4-5- 5-4- 3-2- 1-1- 2-3- 2--1 1---
+  2-2- 3-1- 2-34 3-1- 2-34 3-2- 1-2- g---
+  3-3- 4-5- 5-4- 3-2- 1-1- 2-3- 2--1 1---`
+const saints = `1-3- 4-5- 5--1 3-4- 5--- 1-3- 4-5- 3-1-
+  3-2- 2--3 3-2- 1--1 3-5- 5-4- 4--3 4-5-
+  3-1- 2-1- 1-2- 3-4- 5--6 5-3- 1-3- 4-5-
+  3-1- 3-2- 2-3- 2-1- 1-3- 5-6- 5-4- 3-2- 1---`
+const twinkle = `1-1- 5-5- 6-6- 5--- 4-4- 3-3- 2-2- 1---
+  5-5- 4-4- 3-3- 2--- 5-5- 4-4- 3-3- 2---
+  1-1- 5-5- 6-6- 5--- 4-4- 3-3- 2-2- 1---
+  5-4- 3-2- 1-2- 3-4- 5-6- 5-4- 3-2- 1---`
+const yankee = `1-1- 2-3- 1-3- 2-g- 1-1- 2-3- 1--- b---
+  1-1- 2-3- 4-3- 2-1- b-g- a-b- 1--- 1---
+  a--b a-g- a-b- 1--- g--a g-f- g--- ----
+  a--b a-g- a-b- 1-a- g-1- 2-b- 1--- 1---`
+type Song = { title: string; music: string; step: number; holiday?: boolean }
 export const songs: Song[] = [
-  { title: 'Jingle Bells', music: jingle, step: 315 },
-  { title: 'Deck the Halls', music: deck, step: 315 },
-  { title: 'Joy to the World', music: joy, step: 244 },
-  { title: 'Here We Come A-Wassailing', music: wassail, step: 290 },
+  { title: 'Jingle Bells', music: jingle, step: 315, holiday: true },
+  { title: 'Deck the Halls', music: deck, step: 315, holiday: true },
+  { title: 'Joy to the World', music: joy, step: 244, holiday: true },
+  { title: 'Here We Come A-Wassailing', music: wassail, step: 290, holiday: true },
+  { title: 'Ode to Joy', music: odeToJoy, step: 310 },
+  { title: 'When the Saints Go Marching In', music: saints, step: 290 },
+  { title: 'Twinkle, Twinkle, Little Star', music: twinkle, step: 310 },
+  { title: 'Yankee Doodle', music: yankee, step: 310 },
 ]
+export function songPool(theme: string, content: string) {
+  if (content === 'mix') return songs.map((_, i) => i)
+  const holiday = theme === 'christmas' && content !== 'general'
+  return songs.flatMap((s, i) => (Boolean(s.holiday) === holiday ? [i] : []))
+}
 export const encore = ['cats', 'chickens', 'retro', 'kazoo', 'turbo'] as const
 export type Encore = (typeof encore)[number]
 export type Instrument = 'bells' | Encore
@@ -159,16 +185,25 @@ export function highway({ song, instrument, lanes }: Pick<ChoirView, 'song' | 'i
   })
 }
 export type Note = ReturnType<typeof highway>[number]
-export function rating(percent: number) {
+export function themedRating(percent: number, christmas: boolean) {
   return percent >= 90
     ? 'Carnegie Hall'
     : percent >= 75
-      ? 'Holiday Magic'
+      ? christmas
+        ? 'Holiday Magic'
+        : 'Standing Ovation'
       : percent >= 55
         ? 'Charming Trainwreck'
         : percent >= 35
-          ? 'Neighbors Called Ho-Ho-911'
-          : 'BANNED FROM THE NORTH POLE!'
+          ? christmas
+            ? 'Neighbors Called Ho-Ho-911'
+            : 'Neighbors Called 911'
+          : christmas
+            ? 'BANNED FROM THE NORTH POLE!'
+            : 'BANNED FROM THE STAGE!'
+}
+export function rating(percent: number) {
+  return themedRating(percent, true)
 }
 export function harmony(hits: number, possible: number) {
   return possible === 0 ? 0 : Math.min(100, Math.round((100 * hits) / possible))

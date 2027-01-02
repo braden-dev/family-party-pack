@@ -4,7 +4,7 @@ import QRCode from 'qrcode'
 import { Check, Clock3, Copy, Crown, LayoutGrid, Play, RotateCcw, SkipForward, X } from 'lucide-react'
 import { cheers, complexity, games, keys } from '../shared/catalog'
 import { propKey } from '../shared/props'
-import { songs } from '../shared/games/choir'
+import { songPool, songs } from '../shared/games/choir'
 import { KartOptions } from './games/kart/Setup'
 import type { Player, Snapshot } from '../shared/protocol'
 import { synth } from './audio/synth'
@@ -372,9 +372,11 @@ export function HostControls({ remote = false, onAction }: { remote?: boolean; o
           value={game.song}
           onChange={(e) => send({ type: 'song', index: Number(e.target.value) })}
         >
-          {songs.map((s, i) => (
+          {Array.from(
+            new Set([...songPool(state.settings.theme, state.settings.content), game.song]),
+          ).map((i) => (
             <option key={i} value={i}>
-              {s.title}
+              {songs[i].title}
             </option>
           ))}
         </select>

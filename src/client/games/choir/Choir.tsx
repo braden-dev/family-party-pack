@@ -9,9 +9,9 @@ import {
   harmony,
   highway,
   noteName,
-  rating,
   songs,
   tapInterval,
+  themedRating,
   type ChoirView,
 } from '../../../shared/games/choir'
 import { crowd, crowdTier, pick, trainwrecks, verdicts } from '../../../shared/quips'
@@ -117,7 +117,7 @@ export function Choir({ game: g }: { game: ChoirView }) {
     <main className="choir-rating rise">
       <Prop symbol={percent >= 75 ? '🏆' : '💫'} />
       <p className="kicker">Choir rating</p>
-      <h1>{rating(percent)}</h1>
+      <h1>{themedRating(percent, state.settings.theme === 'christmas')}</h1>
       <p>{pick(verdicts[crowdTier(percent)], state.turn)}</p>
       <h3>
         {percent}% harmony · Best streak {g.best}
