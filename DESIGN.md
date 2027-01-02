@@ -1,6 +1,6 @@
 # North Pole Party Pack — Design & Architecture Spec
 
-A Jackbox-style Christmas family party pack hosted on **Cloudflare Workers + Durable Objects + Static Assets** (`christmas.bradenk.dev`).
+A Jackbox-style family party pack hosted on **Cloudflare Workers + Durable Objects + Static Assets** (`party.bradenk.dev`).
 One laptop plugged into the living-room TV hosts the shared stage; everyone joins **once** from their phone via QR code or 4-letter room code, then plays across 6 distinct Christmas games ranked by complexity (★ to ★★★★), returning to the same lobby without rejoining.
 
 ---
